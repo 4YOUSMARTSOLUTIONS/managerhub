@@ -406,6 +406,45 @@ function dizeresDoChamado(l: LinhaDoAviso, papel: PapelNoAviso, item: ItemDoAvis
   }
 }
 
+/**
+ * Um ícone por passo (LUIZ, 30/11/2026), para a pessoa reconhecer o assunto
+ * antes de abrir. Só emojis que já nascem coloridos: os que dependem de um
+ * caractere extra (como o lápis e a engrenagem) saem em preto e branco em
+ * alguns programas de e-mail.
+ */
+const ICONE_DA_ACAO: Record<EventoDaAcao, string> = {
+  criada: "🆕", entrou: "👤", saiu: "👋", copia: "👀", editada: "📝", comentario: "💬", status: "📋",
+  pedido_conclusao: "🔔", pedido_prazo: "📅", pedido_reatribuicao: "🔀",
+  conclusao_aprovada: "👍", conclusao_reprovada: "🔁",
+  prazo_aprovado: "👍", prazo_reprovado: "🚫",
+  reatribuicao_aprovada: "👍", reatribuicao_reprovada: "🚫",
+  concluida: "✅", reaberta: "🔓", cancelada: "❌", prazo_proximo: "⏳", prazo_hoje: "⏰",
+};
+const ICONE_DO_CHAMADO: Record<EventoDoChamado, string> = {
+  aberto: "🆕", confirmacao: "📨", responsavel: "👤", status: "📋", classificacao: "📝", comentario: "💬",
+  aguardando_acordo: "🤝", lembrete_acordo: "🔔", acordo_dado: "✅", acordo_recusado: "🔁",
+  prazo_proximo: "⏳", prazo_vencido: "🚨",
+};
+/** na mudança de status, o ícone é o do status novo */
+const ICONE_DO_STATUS: Record<"acao" | "chamado", Record<string, string>> = {
+  acao: { open: "📂", in_progress: "🚧", blocked: "⛔", done: "✅", cancelled: "❌" },
+  chamado: { open: "📂", in_progress: "🔧", waiting: "⌛", resolved: "✅", closed: "🔒", cancelled: "❌" },
+};
+const ICONE_DE_VARIAS = "📋";
+
+function iconeDe(l: LinhaDoAviso, tipo: "acao" | "chamado", papel: PapelNoAviso): string {
+  if (l.evento === "status") return ICONE_DO_STATUS[tipo][l.para ?? ""] ?? "📋";
+  if (tipo === "acao") {
+    // para os outros responsáveis, a prorrogação aprovada é um prazo novo
+    if (l.evento === "prazo_aprovado" && !l.voce) return "📅";
+    return ICONE_DA_ACAO[l.evento as EventoDaAcao] ?? ICONE_DE_VARIAS;
+  }
+  if (l.evento === "responsavel" && !l.para) return l.voce ? "👋" : "❗";
+  if (l.evento === "responsavel" && papel === "ex_responsavel") return "👋";
+  if (l.evento === "classificacao" && papel === "gestor_setor") return "📥";
+  return ICONE_DO_CHAMADO[l.evento as EventoDoChamado] ?? ICONE_DE_VARIAS;
+}
+
 const PORQUE: Record<"acao" | "chamado", Partial<Record<PapelNoAviso, string>>> = {
   acao: {
     responsavel: "você é responsável por esta ação",
@@ -476,7 +515,7 @@ function camposEmHtml(campos: CampoMudado[]): string {
   }).join("");
 }
 
-function linhaEmHtml(l: LinhaDoAviso, d: Dizeres, mostraQuando: boolean): string {
+function linhaEmHtml(l: LinhaDoAviso, d: Dizeres, icone: string): string {
   const quemFez = l.ator ? `<strong>${esc(nomeProprio(l.ator))}</strong> ` : "";
   const parte = l.parte ? `<span style="color:${COR.suave}">${esc(l.parte)}</span> &nbsp;` : "";
   const ponto = /[.!?]$/.test(d.frase) || (l.evento === "comentario" && l.texto) || l.campos?.length ? "" : ".";
@@ -486,8 +525,8 @@ function linhaEmHtml(l: LinhaDoAviso, d: Dizeres, mostraQuando: boolean): string
         d.rotuloDoTexto ? `<strong>${esc(d.rotuloDoTexto)}:</strong> ` : ""
       }${esc(cortar(l.texto.trim(), MAX_COMENTARIO)).replace(/\r?\n/g, "<br>")}</td></tr></table>`
     : "";
-  const quando = mostraQuando ? `<div style="margin-top:4px;font-size:12px;color:${COR.suave}">${esc(dataBr(l.quando))}</div>` : "";
-  return `<tr><td style="padding:10px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.5;color:${COR.texto}">${parte}${quemFez}${esc(d.frase)}${dois}${ponto}${
+  const quando = `<div style="margin-top:4px;font-size:12px;color:${COR.suave}">${esc(dataBr(l.quando))}</div>`;
+  return `<tr><td style="padding:10px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.5;color:${COR.texto}">${icone}&nbsp; ${parte}${quemFez}${esc(d.frase)}${dois}${ponto}${
     l.campos?.length ? camposEmHtml(l.campos) : ""
   }${texto}${quando}</td></tr>`;
 }
@@ -525,11 +564,12 @@ export function montarAvisoDeItem(a: AvisoDeItem, appUrl: string): EmailPronto {
   const pesa = (PESO[principal.evento] ?? 9) < 9;
   const extras = linhas.length - 1;
   const eMais = `e mais ${extras} ${extras === 1 ? "atualização" : "atualizações"}`;
+  const icone = varias && !pesa ? ICONE_DE_VARIAS : iconeDe(principal, a.tipo, a.papel);
 
   const assunto = umaLinha(
-    !varias ? `${nomeDoItem} ${a.item.numero}: ${d0.assunto}`
-      : pesa ? `${nomeDoItem} ${a.item.numero}: ${d0.assunto} (${eMais})`
-      : `${nomeDoItem} ${a.item.numero}: ${linhas.length} atualizações`,
+    !varias ? `${icone} ${nomeDoItem} ${a.item.numero}: ${d0.assunto}`
+      : pesa ? `${icone} ${nomeDoItem} ${a.item.numero}: ${d0.assunto} (${eMais})`
+      : `${icone} ${nomeDoItem} ${a.item.numero}: ${linhas.length} atualizações`,
   );
   const titulo = varias && !pesa
     ? `${linhas.length} atualizações ${ehAcao ? "nesta ação" : "neste chamado"}`
@@ -543,12 +583,12 @@ export function montarAvisoDeItem(a: AvisoDeItem, appUrl: string): EmailPronto {
   const tituloDoItem = cortar(a.item.titulo.trim(), 400);
   const campos = camposDoItem(a);
 
-  const corpo = `<p style="margin:0 0 14px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">${esc(titulo)}</p>
+  const corpo = `<p style="margin:0 0 14px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">${icone}&nbsp; ${esc(titulo)}</p>
 ${pendencia ? quadroDePendencia(pendencia) : ""}
 <p style="margin:0 0 2px;font-size:13px;color:${COR.suave}">${nomeDoItem} ${esc(a.item.numero)}</p>
 <p style="margin:0 0 4px;font-size:15px;font-weight:bold">${esc(tituloDoItem).replace(/\r?\n/g, "<br>")}</p>
 ${tituloDeSecao(varias ? "O que mudou" : "Detalhe")}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${linhas.map((l) => linhaEmHtml(l, dizer(l), true)).join("")}</table>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${linhas.map((l) => linhaEmHtml(l, dizer(l), iconeDe(l, a.tipo, a.papel))).join("")}</table>
 ${tituloDeSecao("Como está agora")}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0">${campos.map(([r, v, perigo]) =>
     `<tr><td valign="top" style="padding:3px 16px 3px 0;${FONTE};font-size:14px;color:${COR.suave};white-space:nowrap">${esc(r)}</td><td style="padding:3px 0;${FONTE};font-size:14px;color:${perigo ? COR.perigo : COR.texto}"><strong>${esc(v)}</strong></td></tr>`).join("")}</table>
@@ -559,14 +599,14 @@ ${botao(url, rotuloDoBotao)}`;
   const rodape = `Você recebeu este e-mail porque ${esc(porque)}.<br>E-mail automático: as respostas não são lidas. Para responder, ${comentar}.`;
 
   const texto = [
-    titulo, "",
+    `${icone} ${titulo}`, "",
     ...(pendencia ? [`Depende de você. ${pendencia}`, ""] : []),
     `${nomeDoItem} ${a.item.numero}`, tituloDoItem, "",
     varias ? "O que mudou:" : "Detalhe:",
     ...linhas.flatMap((l) => {
       const d = dizer(l);
       return [
-        `- ${l.parte ? `${l.parte} ` : ""}${l.ator ? `${nomeProprio(l.ator)} ` : ""}${d.frase} (${dataBr(l.quando)})`,
+        `${iconeDe(l, a.tipo, a.papel)} ${l.parte ? `${l.parte} ` : ""}${l.ator ? `${nomeProprio(l.ator)} ` : ""}${d.frase} (${dataBr(l.quando)})`,
         ...(l.campos ?? []).map((c) => `  ${NOME_DO_CAMPO[c.campo]}: ${c.campo === "descricao" || c.campo === "contexto"
           ? cortar(valorDoCampo(c.campo, c.para), 600)
           : `${valorDoCampo(c.campo, c.de)} -> ${valorDoCampo(c.campo, c.para)}`}`),
@@ -612,19 +652,19 @@ export function montarResumoSemanal(r: ResumoSemanal, appUrl: string): EmailPron
   const espera = (n: number) => (n <= 0 ? "enviada hoje" : `esperando há ${dias(n)}`);
 
   const vencidas = r.totalVencidas > 0
-    ? `${tituloDeSecao(`Vencidas (${r.totalVencidas}), das mais antigas para as mais novas`)}${tabelaDoResumo(r.vencidas.map((v) => ({
+    ? `${tituloDeSecao(`⏰ Vencidas (${r.totalVencidas}), das mais antigas para as mais novas`)}${tabelaDoResumo(r.vencidas.map((v) => ({
         url: urlDa(v.id), numero: v.numero, titulo: v.titulo, perigo: true,
         detalhe: `Prazo ${dataBr(v.prazo)}, ${atraso(v.dias)}`,
       })))}${sobra(r.totalVencidas - r.vencidas.length, "ação vencida", "ações vencidas")}`
     : "";
   const aprovacoes = r.totalAprovacoes > 0
-    ? `${tituloDeSecao(`Conclusões para você aprovar (${r.totalAprovacoes})`)}${tabelaDoResumo(r.aprovacoes.map((v) => ({
+    ? `${tituloDeSecao(`🔔 Conclusões para você aprovar (${r.totalAprovacoes})`)}${tabelaDoResumo(r.aprovacoes.map((v) => ({
         url: urlDa(v.id), numero: v.numero, titulo: v.titulo, perigo: false,
         detalhe: `Enviada por ${nomeProprio(v.quem)} em ${dataBr(v.desde)}, ${espera(v.dias)}`,
       })))}${sobra(r.totalAprovacoes - r.aprovacoes.length, "conclusão", "conclusões")}`
     : "";
 
-  const corpo = `<p style="margin:0 0 8px;font-size:19px;line-height:1.35;font-weight:bold">${primeiro ? `${esc(primeiro)}, você` : "Você"} tem ${esc(frase)}</p>
+  const corpo = `<p style="margin:0 0 8px;font-size:19px;line-height:1.35;font-weight:bold">📊&nbsp; ${primeiro ? `${esc(primeiro)}, você` : "Você"} tem ${esc(frase)}</p>
 <p style="margin:0;color:${COR.suave}">Este resumo chega às segundas-feiras. Conclua a ação, peça uma prorrogação ou decida as aprovações para ela sair da lista.</p>
 ${vencidas}${aprovacoes}
 ${botao(`${appUrl}/acoes`, "Ver as minhas ações")}`;
@@ -642,7 +682,7 @@ ${botao(`${appUrl}/acoes`, "Ver as minhas ações")}`;
   ].join("\n");
 
   return {
-    assunto: `Resumo da semana: ${frase}`,
+    assunto: `📊 Resumo da semana: ${frase}`,
     html: moldura({
       empresa: r.empresa, resumo: `Você tem ${frase}.`, corpo,
       rodape: "Você recebeu este e-mail porque é responsável ou solicitante dessas ações.<br>E-mail automático: as respostas não são lidas.",
