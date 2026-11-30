@@ -20,6 +20,8 @@ const MAX_DESTINATARIOS = 50;
 async function postResend(
   apiKey: string,
   payload: Record<string, unknown>,
+  /** a mesma chave em 24 h não manda o e-mail de novo */
+  idempotencyKey?: string,
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     const resp = await fetch("https://api.resend.com/emails", {
@@ -27,11 +29,15 @@ async function postResend(
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
+        ...(idempotencyKey ? { "Idempotency-Key": idempotencyKey } : {}),
       },
       body: JSON.stringify(payload),
     });
     if (!resp.ok) {
       const corpo = await resp.text().catch(() => "");
+      // a tentativa anterior com esta chave já foi aceita (o conteúdo é que mudou
+      // de lá para cá): o e-mail saiu, e insistir não manda outro
+      if (idempotencyKey && resp.status === 409 && corpo.includes("invalid_idempotent_request")) return { ok: true };
       console.error("[mailer] Resend falhou:", resp.status, corpo);
       return { ok: false, error: `${resp.status} ${corpo}`.trim().slice(0, 300) };
     }
@@ -91,6 +97,10 @@ export type SendMailInput = {
   html: string;
   /** para quem responder: sem isto a resposta cai em `noreply@` e morre */
   replyTo?: string;
+  /** a versão em texto puro, para quem não abre HTML */
+  text?: string;
+  /** identifica o envio: repetir a chamada não manda o e-mail duas vezes */
+  idempotencyKey?: string;
 };
 
 /**
@@ -112,6 +122,7 @@ export async function sendMail(input: SendMailInput): Promise<{ ok: boolean; err
     to,
     subject: input.subject,
     html: input.html,
+    ...(input.text ? { text: input.text } : {}),
     ...(input.replyTo ? { reply_to: input.replyTo } : {}),
-  });
+  }, input.idempotencyKey);
 }
