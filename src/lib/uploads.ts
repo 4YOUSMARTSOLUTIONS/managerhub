@@ -29,6 +29,10 @@ export const MIMES_ANEXO = [
 
 export const MIMES_FOTO = ["image/jpeg", "image/png", "image/webp", "image/heic"];
 
+/** O que a regra precisa saber do arquivo: serve o próprio `File` ou só os dados dele. */
+export type DadosDoArquivo = Pick<File, "name" | "size" | "type">;
+
+export const BUCKET_CHAMADOS = "ticket-attachments";
 /** Anexos de chamado: imagens e PDF (LUIZ, 23/11/2026). */
 export const MIMES_CHAMADO = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "application/pdf"];
 export const ACCEPT_CHAMADO = "image/jpeg,image/png,image/webp,image/gif,image/heic,.heic,application/pdf,.pdf";
@@ -48,7 +52,7 @@ function mb(bytes: number): string {
 
 /** Devolve a mensagem de recusa, ou null quando o arquivo passa. */
 export function recusaDeUpload(
-  file: File,
+  file: DadosDoArquivo,
   limiteBytes: number,
   mimesAceitos: string[],
 ): string | null {
@@ -65,7 +69,7 @@ export function recusaDeUpload(
 }
 
 /** Como `recusaDeUpload`, mas sem tipo informado pelo navegador vale a extensão. */
-export function recusaDeAnexoDeChamado(file: File): string | null {
+export function recusaDeAnexoDeChamado(file: DadosDoArquivo): string | null {
   const tipo = (file.type || "").split(";")[0].trim().toLowerCase();
   const aceito = tipo ? MIMES_CHAMADO.includes(tipo) : /\.(jpe?g|png|webp|gif|heic|pdf)$/i.test(file.name);
   if (!aceito) return `"${file.name}" não é imagem nem PDF.`;

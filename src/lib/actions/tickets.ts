@@ -10,7 +10,7 @@ import { PRIORITY } from "@/lib/constants";
 import { numeroChamado } from "@/lib/format";
 import type { ActionState } from "./types";
 import type { Database, Enums, Json } from "@/types/database";
-import { ehPdf, recusaDeAnexoDeChamado } from "@/lib/uploads";
+import { BUCKET_CHAMADOS, recusaDeAnexoDeChamado, type DadosDoArquivo } from "@/lib/uploads";
 
 type TicketUpdate = Database["public"]["Tables"]["tickets"]["Update"];
 type Ctx = Awaited<ReturnType<typeof actionContext>>;
@@ -50,7 +50,7 @@ async function podeTratarChamado(ctx: Ctx, ticketId: string): Promise<boolean> {
   return Boolean(t.sector_id && (await managedSectorIds(ctx)).includes(t.sector_id));
 }
 
-const BUCKET = "ticket-attachments";
+const BUCKET = BUCKET_CHAMADOS;
 const RP = "/configuracoes";
 
 type SlaUnit = Enums<"ticket_sla_unit">;
@@ -103,9 +103,26 @@ async function dueFromSla(
   return sla ? computeDueDate(fromISO, sla.sla_value, sla.sla_unit) : null;
 }
 
-export async function createTicket(_prev: ActionState, formData: FormData): Promise<ActionState> {
+/** Endereço assinado para o navegador subir um anexo; null = este não pode subir. */
+export type EnvioDeAnexo = { path: string; token: string } | null;
+
+/**
+ * Abre o chamado e devolve onde subir cada anexo. Aqui chegam só os dados dos
+ * arquivos: o conteúdo vai do navegador direto para o Storage, porque a Vercel
+ * recusa (413) todo envio acima de 4,5 MB antes de chegar a esta função.
+ * Depois de subir, `registrarAnexosDoChamado` liga os anexos ao chamado.
+ */
+export async function createTicket(
+  _prev: ActionState, formData: FormData, anexos: DadosDoArquivo[] = [],
+): Promise<ActionState & { ticketId?: string; envios?: EnvioDeAnexo[] }> {
   try {
     const { supabase, tenantId, userId } = await actionContext();
+
+    // tela aberta antes desta versão ainda manda o arquivo junto: sem a recusa,
+    // o chamado seria aberto e o anexo se perderia calado
+    if (formData.has("files")) {
+      return { error: "O sistema foi atualizado. Recarregue a página e abra o chamado de novo." };
+    }
 
     const title = String(formData.get("title") ?? "").trim();
     if (!title) return { error: "Informe o título do chamado." };
@@ -142,40 +159,63 @@ export async function createTicket(_prev: ActionState, formData: FormData): Prom
     const numero = numeroChamado(ticket.code);
     const message = numero ? `Chamado ${numero} criado.` : "Chamado criado.";
 
-    // anexos: imagens e PDF
-    const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-    let falhas = 0;
-    for (const file of files) {
-      if (recusaDeAnexoDeChamado(file)) { falhas += 1; continue; }
-      const safe = file.name.replace(/[^\w.\-]+/g, "_");
+    // o chamado já existe: anexo que não puder subir vira aviso, nunca erro
+    const envios = await Promise.all(anexos.map(async (a): Promise<EnvioDeAnexo> => {
+      if (recusaDeAnexoDeChamado(a)) return null;
+      const safe = a.name.replace(/[^\w.\-]+/g, "_");
       const path = `${tenantId}/${ticketId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
-      // há navegador que não informa o tipo do PDF, e o bucket recusaria sem ele
-      const contentType = file.type || (ehPdf(file.name) ? "application/pdf" : undefined);
-      const up = await supabase.storage.from(BUCKET).upload(path, file, { contentType, upsert: false });
-      if (up.error) { falhas += 1; continue; }
-      const { error: erroAnexo } = await supabase.from("ticket_attachments").insert({
-        tenant_id: tenantId,
-        ticket_id: ticketId,
-        path,
-        filename: file.name,
-        size: file.size,
-        content_type: contentType ?? null,
-        uploaded_by: userId,
-      });
-      if (erroAnexo) {
-        falhas += 1;
-        await supabase.storage.from(BUCKET).remove([path]);
-      }
-    }
+      // com o cliente da pessoa: quem confere se ela pode gravar aqui é a policy do bucket
+      const { data, error: erroEnvio } = await supabase.storage.from(BUCKET).createSignedUploadUrl(path);
+      if (erroEnvio) { console.error("[chamados] anexo: endereço de envio", erroEnvio.message); return null; }
+      return { path: data.path, token: data.token };
+    }));
 
     revalidatePath("/chamados");
     revalidatePath("/dashboard");
-    return falhas
-      ? { ok: true, message, warning: `O chamado foi aberto, mas ${falhas === 1 ? "1 anexo não foi enviado" : `${falhas} anexos não foram enviados`}.` }
-      : { ok: true, message };
+    return { ok: true, message, ticketId, envios };
   } catch (e) {
     return { error: (e as Error).message };
   }
+}
+
+/**
+ * Liga ao chamado os anexos que o navegador acabou de subir e devolve quantos
+ * entraram. Tamanho e tipo vêm do Storage, não do navegador, e o que não subiu
+ * de fato fica de fora.
+ */
+export async function registrarAnexosDoChamado(
+  ticketId: string, anexos: { path: string; nome: string }[],
+): Promise<number> {
+  const { supabase, tenantId, userId } = await actionContext();
+  const prefixo = `${tenantId}/${ticketId}/`;
+  const bucket = supabase.storage.from(BUCKET);
+  // só para conferir o arquivo; quem decide se a pessoa pode ligar o anexo a este
+  // chamado é a RLS, no insert
+  const conferencia = createServiceClient().storage.from(BUCKET);
+  let registrados = 0;
+  for (const a of anexos) {
+    if (!a.path.startsWith(prefixo)) continue;
+    const { data: arquivo, error: erroArquivo } = await conferencia.info(a.path);
+    if (erroArquivo) { console.error("[chamados] anexo: leitura", erroArquivo.message); continue; }
+    const { error } = await supabase.from("ticket_attachments").insert({
+      tenant_id: tenantId,
+      ticket_id: ticketId,
+      path: a.path,
+      filename: a.nome,
+      size: arquivo.size ?? null,
+      content_type: arquivo.contentType ?? null,
+      uploaded_by: userId,
+    });
+    if (error) {
+      console.error("[chamados] anexo: registro", error.message);
+      // sem a linha o arquivo ficaria órfão no bucket, sem ninguém conseguir abrir
+      await bucket.remove([a.path]);
+      continue;
+    }
+    registrados += 1;
+  }
+  if (registrados) revalidatePath("/chamados");
+  return registrados;
 }
 
 export type TriageInput = {
