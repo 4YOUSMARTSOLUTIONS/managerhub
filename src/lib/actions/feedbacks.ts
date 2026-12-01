@@ -45,15 +45,33 @@ type FeedbackPayload = {
 
 const clean = (v: string | null | undefined) => (v ?? "").trim() || null;
 
-async function uploadFiles(ctx: Ctx, feedbackId: string, files: File[]) {
+/**
+ * Os anexos, lidos e conferidos ANTES de gravar o feedback. O recusado vira
+ * mensagem: antes ele era pulado, e o feedback era salvo sem ele.
+ */
+async function lerAnexos(formData: FormData, userId: string): Promise<{ anexos: File[]; recusa?: string }> {
+  const anexos = (await arquivosDoFormulario(formData, "files", userId)).filter((f) => f.size > 0);
+  for (const f of anexos) {
+    const recusa = recusaDeUpload(f, TAMANHO_ANEXO, MIMES_ANEXO);
+    if (recusa) return { anexos, recusa };
+  }
+  return { anexos };
+}
+
+/** O aviso de que o feedback foi salvo sem algum anexo; vazio quando todos entraram. */
+const avisoDeAnexos = (perdidos: number) => (perdidos
+  ? { warning: `O feedback foi salvo, mas ${perdidos === 1 ? "1 anexo não foi enviado" : `${perdidos} anexos não foram enviados`}.` }
+  : {});
+
+/** Grava os anexos e devolve quantos ficaram de fora. */
+async function uploadFiles(ctx: Ctx, feedbackId: string, files: File[]): Promise<number> {
+  let perdidos = 0;
   for (const file of files) {
-    if (file.size === 0) continue;
-    if (recusaDeUpload(file, TAMANHO_ANEXO, MIMES_ANEXO)) continue;
     const safe = file.name.replace(/[^\w.\-]+/g, "_");
     const path = `${ctx.tenantId}/${feedbackId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
     const up = await ctx.supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
-    if (up.error) continue;
-    await ctx.supabase.from("feedback_attachments").insert({
+    if (up.error) { console.error("[feedbacks] anexo", up.error.message); perdidos += 1; continue; }
+    const { error } = await ctx.supabase.from("feedback_attachments").insert({
       tenant_id: ctx.tenantId,
       feedback_id: feedbackId,
       path,
@@ -62,7 +80,13 @@ async function uploadFiles(ctx: Ctx, feedbackId: string, files: File[]) {
       content_type: file.type || null,
       uploaded_by: ctx.userId,
     });
+    if (error) {
+      console.error("[feedbacks] registro do anexo", error.message);
+      perdidos += 1;
+      await ctx.supabase.storage.from(BUCKET).remove([path]);
+    }
   }
+  return perdidos;
 }
 
 export async function createFeedback(formData: FormData): Promise<ActionState> {
@@ -80,7 +104,8 @@ export async function createFeedback(formData: FormData): Promise<ActionState> {
     const hasContent = [p.situation, p.behavior, p.impact, p.next_steps, p.notes].some((x) => (x ?? "").trim());
     if (!hasContent) return { error: "Preencha ao menos um campo do feedback (situação, comportamento, impacto ou observações)." };
 
-    const anexos = await arquivosDoFormulario(formData, "files", ctx.userId);
+    const { anexos, recusa } = await lerAnexos(formData, ctx.userId);
+    if (recusa) return { error: recusa };
     const { data: fb, error } = await ctx.supabase
       .from("feedbacks")
       .insert({
@@ -109,10 +134,10 @@ export async function createFeedback(formData: FormData): Promise<ActionState> {
         compIds.map((competency_id) => ({ feedback_id: fb.id, competency_id, tenant_id: ctx.tenantId })),
       );
     }
-    await uploadFiles(ctx, fb.id, anexos);
+    const perdidos = await uploadFiles(ctx, fb.id, anexos);
 
     revalidatePath("/feedbacks");
-    return { ok: true };
+    return { ok: true, ...avisoDeAnexos(perdidos) };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -129,7 +154,8 @@ export async function updateFeedback(formData: FormData): Promise<ActionState> {
     const hasContent = [p.situation, p.behavior, p.impact, p.next_steps, p.notes].some((x) => (x ?? "").trim());
     if (!hasContent) return { error: "Preencha ao menos um campo do feedback." };
 
-    const anexos = await arquivosDoFormulario(formData, "files", ctx.userId);
+    const { anexos, recusa } = await lerAnexos(formData, ctx.userId);
+    if (recusa) return { error: recusa };
     const { error } = await ctx.supabase
       .from("feedbacks")
       .update({
@@ -156,10 +182,10 @@ export async function updateFeedback(formData: FormData): Promise<ActionState> {
         compIds.map((competency_id) => ({ feedback_id: p.id!, competency_id, tenant_id: ctx.tenantId })),
       );
     }
-    await uploadFiles(ctx, p.id, anexos);
+    const perdidos = await uploadFiles(ctx, p.id, anexos);
 
     revalidatePath("/feedbacks");
-    return { ok: true };
+    return { ok: true, ...avisoDeAnexos(perdidos) };
   } catch (e) {
     return { error: (e as Error).message };
   }

@@ -180,9 +180,16 @@ async function persistRun(ctx: Ctx, formData: FormData, p: RunPayload, finalize:
   // fotos só na finalização (não são guardadas no rascunho), e lidas antes de
   // gravar: se uma não chegar, a execução não fica concluída sem ela
   const fotos = new Map<string, File[]>();
+  let fotosPerdidas = 0;
   if (finalize) {
     for (const item of new Set(p.answers.map((a) => a.item_id))) {
-      fotos.set(item, await arquivosDoFormulario(formData, `photo:${item}`, ctx.userId));
+      const doItem = (await arquivosDoFormulario(formData, `photo:${item}`, ctx.userId)).filter((f) => f.size > 0);
+      // recusada aqui, com mensagem: antes ela era pulada e a execução concluía sem ela
+      for (const f of doItem) {
+        const recusa = recusaDeUpload(f, TAMANHO_FOTO, MIMES_FOTO);
+        if (recusa) return { error: recusa };
+      }
+      fotos.set(item, doItem);
     }
   }
 
@@ -242,15 +249,18 @@ async function persistRun(ctx: Ctx, formData: FormData, p: RunPayload, finalize:
   if (finalize) {
     for (const a of p.answers) {
       for (const file of fotos.get(a.item_id) ?? []) {
-        if (file.size === 0) continue;
-        if (recusaDeUpload(file, TAMANHO_FOTO, MIMES_FOTO)) continue;
         const safe = file.name.replace(/[^\w.\-]+/g, "_");
         const path = `${ctx.tenantId}/${runId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
         const up = await ctx.supabase.storage.from(BUCKET).upload(path, file, { contentType: file.type || undefined, upsert: false });
-        if (up.error) continue;
-        await ctx.supabase.from("checklist_answer_photos").insert({
+        if (up.error) { console.error("[checklists] foto", up.error.message); fotosPerdidas += 1; continue; }
+        const { error: erroFoto } = await ctx.supabase.from("checklist_answer_photos").insert({
           tenant_id: ctx.tenantId, run_id: runId!, item_id: a.item_id, path, filename: file.name, size: file.size, content_type: file.type || null, uploaded_by: ctx.userId,
         });
+        if (erroFoto) {
+          console.error("[checklists] registro da foto", erroFoto.message);
+          fotosPerdidas += 1;
+          await ctx.supabase.storage.from(BUCKET).remove([path]);
+        }
       }
     }
 
@@ -280,7 +290,9 @@ async function persistRun(ctx: Ctx, formData: FormData, p: RunPayload, finalize:
   }
 
   revalidatePath("/checklists");
-  return { ok: true, runId: runId! };
+  return fotosPerdidas
+    ? { ok: true, runId: runId!, warning: `O checklist foi concluído, mas ${fotosPerdidas === 1 ? "1 foto não foi enviada" : `${fotosPerdidas} fotos não foram enviadas`}.` }
+    : { ok: true, runId: runId! };
 }
 
 export async function submitRun(formData: FormData): Promise<ActionState> {

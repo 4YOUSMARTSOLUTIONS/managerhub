@@ -23,6 +23,8 @@ import {
   PDI_STATUS_LABEL, PDI_STATUS_TONE,
 } from "@/lib/constants";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
+import { prepararArquivos } from "@/lib/reduzir-imagem";
+import { MIMES_ANEXO, TAMANHO_ANEXO } from "@/lib/uploads";
 import { shortName, formatDate, formatDateTime } from "@/lib/format";
 import type { Enums } from "@/types/database";
 import { confirmDialog } from "@/components/ui/confirm";
@@ -765,6 +767,25 @@ function FeedbackDialog({ mode, row, subjectOptions, competencies, aiEnabled, on
   const [compIds, setCompIds] = useState<string[]>(row?.competencyIds ?? []);
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState<string | null>(null);
+  // enquanto a foto grande é reduzida não dá para salvar, senão ela ficaria de fora
+  const [preparando, setPreparando] = useState(false);
+  const escolherAnexos = async (campo: HTMLInputElement) => {
+    const escolhidos = Array.from(campo.files ?? []);
+    setFiles([]);
+    setError(null);
+    if (escolhidos.length === 0) return;
+    setPreparando(true);
+    const { aceitos, recusas } = await prepararArquivos(escolhidos, TAMANHO_ANEXO, MIMES_ANEXO, true);
+    setPreparando(false);
+    if (recusas.length) {
+      // o campo mostra os nomes escolhidos: com um recusado, limpa tudo, para não
+      // parecer que ele vai junto
+      campo.value = "";
+      setError(`${recusas.join(" ")} Escolha os anexos de novo, sem ${recusas.length === 1 ? "esse arquivo" : "esses arquivos"}.`);
+      return;
+    }
+    setFiles(aceitos);
+  };
   const [aiDraft, setAiDraft] = useState("");
   const [aiMsg, setAiMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -805,6 +826,7 @@ function FeedbackDialog({ mode, row, subjectOptions, competencies, aiEnabled, on
       if (naoFoi) { setError(naoFoi); return; }
       const r = mode === "edit" ? await updateFeedback(fd) : await createFeedback(fd);
       if (r?.error) { setError(r.error); return; }
+      if (r.warning) toast.warning(r.warning);
       onClose(); router.refresh();
     });
   };
@@ -812,7 +834,7 @@ function FeedbackDialog({ mode, row, subjectOptions, competencies, aiEnabled, on
   return (
     <Modal title={mode === "edit" ? "Editar feedback" : "Novo feedback"} onClose={onClose} footer={<>
       <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
-      <button type="button" className="btn btn-primary" disabled={pending} onClick={submit}>{mode === "edit" ? "Salvar" : "Registrar"}</button>
+      <button type="button" className="btn btn-primary" disabled={pending || preparando} onClick={submit}>{preparando ? "Preparando os anexos…" : mode === "edit" ? "Salvar" : "Registrar"}</button>
     </>}>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.8rem" }}>
         <div>
@@ -873,7 +895,7 @@ function FeedbackDialog({ mode, row, subjectOptions, competencies, aiEnabled, on
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>{row.attachments.map((a) => <ExistingAttachment key={a.id} att={a} onDeleted={() => router.refresh()} />)}</div>
         </div>
       )}
-      <div><label className="label">{mode === "edit" ? "Adicionar anexos" : "Anexos"}</label><input type="file" multiple className="input" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></div>
+      <div><label className="label">{mode === "edit" ? "Adicionar anexos" : "Anexos"}</label><input type="file" multiple className="input" disabled={preparando} onChange={(e) => void escolherAnexos(e.currentTarget)} /></div>
       {error && <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0 }}>{error}</p>}
     </Modal>
   );

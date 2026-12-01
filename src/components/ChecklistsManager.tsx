@@ -20,7 +20,10 @@ import {
   CHECKLIST_TASK_STATUS_LABEL, CHECKLIST_TASK_STATUS_TONE,
 } from "@/lib/constants";
 import { currentOccurrence, type Occurrence } from "@/lib/checklist-schedule";
+import { toast } from "sonner";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
+import { prepararArquivos } from "@/lib/reduzir-imagem";
+import { MIMES_FOTO, TAMANHO_FOTO } from "@/lib/uploads";
 import { formatDate, formatDateTime, formatDuration, shortName } from "@/lib/format";
 
 /** duração em segundos entre início e conclusão (null se faltar dado) */
@@ -726,6 +729,16 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
   const [pending, start] = useTransition();
   const router = useRouter();
   const set = (itemId: string, patch: Partial<RunAnswerState>) => setAns((s) => ({ ...s, [itemId]: { ...(s[itemId] ?? { files: [] as File[] }), ...patch } }));
+  // enquanto a foto é reduzida não dá para concluir, senão ela ficaria de fora
+  const [preparando, setPreparando] = useState(false);
+  const escolherFotos = async (itemId: string, escolhidas: File[]) => {
+    if (escolhidas.length === 0) return;
+    setPreparando(true);
+    const { aceitos, recusas } = await prepararArquivos(escolhidas, TAMANHO_FOTO, MIMES_FOTO);
+    setPreparando(false);
+    if (aceitos.length) set(itemId, { files: aceitos });
+    for (const r of recusas) toast.error(r);
+  };
   const toggleNote = (itemId: string) => setNoteOpen((s) => {
     const open = !s[itemId];
     if (!open) set(itemId, { note: "" }); // ao desmarcar, limpa a observação
@@ -810,6 +823,7 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
       if (naoFoi) { setError(naoFoi); return; }
       const r = await submitRun(fd);
       if (r?.error) { setError(r.error); return; }
+      if (r.warning) toast.warning(r.warning);
       onClose(); router.refresh();
     });
   };
@@ -822,7 +836,7 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
       </span>
       {(hasContent || runId) && <button type="button" className="btn btn-ghost" style={{ color: "var(--mh-danger)" }} disabled={pending} onClick={discardDraft}>Descartar</button>}
       <button type="button" className="btn btn-ghost" disabled={pending} onClick={closeSavingDraft}>Fechar</button>
-      <button type="button" className="btn btn-primary" disabled={pending} onClick={submit}>Concluir</button>
+      <button type="button" className="btn btn-primary" disabled={pending || preparando} onClick={submit}>{preparando ? "Preparando a foto…" : "Concluir"}</button>
     </>}>
       {checklist.description && <div className="soft" style={{ fontSize: "0.85rem" }}>{checklist.description}</div>}
       {checklist.autoOpenTasks && <div className="soft" style={{ fontSize: "0.78rem" }}>Itens marcados como “Não conforme” abrem automaticamente uma tarefa para o responsável tratar.</div>}
@@ -877,12 +891,23 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
                 </button>
               )}
               {it.allowPhoto && (
-                <label className={`mh-mini-action${photoMissing ? " mh-attn" : ""}`} style={{ cursor: "pointer" }}>
+                <label className={`mh-mini-action${photoMissing ? " mh-attn" : ""}`} style={{ cursor: preparando ? "default" : "pointer" }}>
                   <Paperclip size={12} /> Foto{isNc && it.requirePhotoOnNc ? " *" : ""}
-                  <input type="file" accept="image/*" multiple hidden onChange={(e) => set(it.id, { files: Array.from(e.target.files ?? []) })} />
+                  <input
+                    type="file" accept="image/*" multiple hidden disabled={preparando}
+                    // a lista do navegador esvazia junto com o campo: guardada antes de limpar
+                    onChange={(e) => { const escolhidas = Array.from(e.target.files ?? []); e.target.value = ""; void escolherFotos(it.id, escolhidas); }}
+                  />
                 </label>
               )}
-              {(a?.files?.length ?? 0) > 0 && <span className="soft" style={{ fontSize: "0.72rem" }}>{a?.files.length} foto(s)</span>}
+              {(a?.files?.length ?? 0) > 0 && (
+                <span className="soft" style={{ fontSize: "0.72rem", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
+                  {a?.files.length} foto(s)
+                  <button type="button" className="mh-mini-action" title="Remover as fotos deste item" aria-label="Remover as fotos deste item" onClick={() => set(it.id, { files: [] })}>
+                    <X size={12} />
+                  </button>
+                </span>
+              )}
             </div>
             {noteVisible && (
               <div style={{ display: "flex", gap: "0.3rem", alignItems: "center" }}>
