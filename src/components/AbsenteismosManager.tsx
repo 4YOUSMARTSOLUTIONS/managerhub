@@ -24,7 +24,7 @@ import {
   ABSENTEISMO_STATUS, ABSENTEISMO_STATUS_TONE, GRAUS_PARENTESCO, SEM_RETORNO,
 } from "@/lib/constants";
 import {
-  anexarDocumentoAbsenteismo, buscarCid, cancelarAbsenteismo, comunicarAberturaPendente, confirmarAbsenteismo, continuaAusente,
+  anexarDocumentoAbsenteismo, buscarCid, cancelarAbsenteismo, comunicarAberturaPendente, conferirPeriodo, confirmarAbsenteismo, continuaAusente,
   encerrarFaltaSemTermino,
   decidirAbsenteismo, getAlertaInss, getAtestado, getCpfDoLancamento, getDocumentoAbsenteismoUrl,
   lancarNaoComparecimento, marcarAbonoNoPonto, reenviarComunicado, removerDocumentoAbsenteismo,
@@ -32,7 +32,12 @@ import {
   lerAtestadoComIA,
   type AlertaInss, type AtestadoLido, type ConfirmacaoInput,
 } from "@/lib/actions/absenteismos";
+import { AprovacaoBloqueada, AvisoDeCruzamento, useConferencia } from "@/components/absenteismo/AvisoDeCruzamento";
 import { RelatorioAbsenteismoDialog } from "@/components/RelatorioAbsenteismoDialog";
+import {
+  comPeriodoOriginal, destinoDoDiaInformado, porExtenso, rotuloDoCruzamento, semJaLancados,
+  type Cruzamento, type DiasNovos, type PedidoDeConferencia,
+} from "@/lib/absenteismo-cruzamento";
 import { efeitoNaRv } from "@/lib/absenteismo-efeito-rv";
 import { faixaDaAusencia, minutosDeAusencia, rotuloDeHoras, terminaNoDiaSeguinte } from "@/lib/absenteismo-horas";
 import { nomeParaBaixar, rotuloTipoDocumento } from "@/lib/absenteismo-documento";
@@ -421,9 +426,11 @@ const hoje = () => {
  */
 export function AbsenteismosManager({
   rows, pessoas, equipe, tipos, unidades, kindsComRedutor, meuId, podeDecidir, veEmpresa, podeCancelarAprovado, podeImportarHistorico,
-  abonos, historicoPonto = null, abaInicial,
+  cruzamentos, abonos, historicoPonto = null, abaInicial,
 }: {
   rows: AbsenteismoRow[];
+  /** os da fila do DP que não podem ser aprovados, porque cruzam com outro registro */
+  cruzamentos: Record<string, Cruzamento>;
   pessoas: Pessoa[];
   /** quem está abaixo de mim na hierarquia, inclusive desligados: decide o Efetivar da gestão acima */
   equipe: string[];
@@ -486,6 +493,11 @@ export function AbsenteismosManager({
   const [importarComunicados, setImportarComunicados] = useState(false);
   const [pendente, iniciar] = useTransition();
   const router = useRouter();
+
+  // "Ainda não sei o motivo": o dia que já está em outro lançamento (LUIZ, 01/12/2026)
+  const conferenciaDoDia = useConferencia(novo && !novo.comMotivo && novo.userId && novo.occurredOn
+    ? { userId: novo.userId, inicio: novo.occurredOn, fim: novo.occurredOn, parcial: novo.emHoras, falta: true }
+    : null);
 
   const tiposAtivos = tipos.filter((t) => t.active);
   const pessoaPorId = useMemo(() => new Map(pessoas.map((p) => [p.id, p])), [pessoas]);
@@ -847,7 +859,14 @@ export function AbsenteismosManager({
         <td>
           {/* o porquê da reprovação à vista, na mesma linha do selo */}
           <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", maxWidth: 300 }}>
-            <Badge tone={ABSENTEISMO_STATUS_TONE[r.status]}>{ABSENTEISMO_STATUS[r.status]}</Badge>
+            {/* um selo por linha: o que impede a aprovação toma o lugar do Aguardando */}
+            {r.status === "pendente" && cruzamentos[r.id] ? (
+              <span title={[cruzamentos[r.id].cruza, cruzamentos[r.id].orientacaoDp].filter(Boolean).join(" ")}>
+                <Badge tone="red">{rotuloDoCruzamento(cruzamentos[r.id])}</Badge>
+              </span>
+            ) : (
+              <Badge tone={ABSENTEISMO_STATUS_TONE[r.status]}>{ABSENTEISMO_STATUS[r.status]}</Badge>
+            )}
             {r.status === "reprovado" && r.decisionNote && (
               <span className="cell-trunc soft" style={{ maxWidth: 100 }} title={`DP: ${r.decisionNote}`}>
                 DP: {r.decisionNote}
@@ -1409,10 +1428,15 @@ export function AbsenteismosManager({
             )}
           </div>
 
+          <AvisoDeCruzamento dados={conferenciaDoDia} />
+
           {erro && <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0 }}>{erro}</p>}
 
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-            <button type="button" className="btn btn-primary btn-sm" disabled={pendente} onClick={lancar}>
+            <button
+              type="button" className="btn btn-primary btn-sm" disabled={pendente || Boolean(conferenciaDoDia?.bloqueia)}
+              title={conferenciaDoDia?.bloqueia ? "Este dia já está lançado" : undefined} onClick={lancar}
+            >
               {pendente ? "Lançando…" : "Lançar e comunicar"}
             </button>
             <button type="button" className="btn btn-ghost btn-sm" onClick={fecharNovo}>Cancelar</button>
@@ -1446,6 +1470,7 @@ export function AbsenteismosManager({
             // a linha da lista, para o anexo recém-enviado ao importado aparecer
             linha={rows.find((r) => r.id === aberto.id) ?? aberto}
             kindsComRedutor={kindsComRedutor}
+            cruzamento={cruzamentos[aberto.id]}
             podeDecidir={podeDecidir}
             podeCancelarAprovado={podeCancelarAprovado}
             podeCancelarProprio={aberto.createdBy === meuId || podeDecidir}
@@ -1815,12 +1840,40 @@ function PainelConfirmacao({
   const fimEfetivo = semTermino ? SEM_RETORNO : c.endDate;
   const primeiroDia = semTermino ? "integral" : primeiroDiaQueVale(c);
   const diasNoDocumento = semTermino ? null : diasDoPeriodo(c.startDate, c.endDate);
+  // o tratamento que vale (LUIZ, 27/11/2026): o motivo especial manda; fora
+  // dele, só a falta escolhe (o banco confere de novo)
+  const tratamentoEfetivo: Tratamento | null = tipo?.abono ? "abono" : tipo?.compensacao ? "compensacao"
+    : tipo?.kind === "falta" && c.tratamento ? c.tratamento : null;
+  // O que já está lançado neste período (LUIZ, 01/12/2026). A regra é do banco, a
+  // mesma do envio e da aprovação; conta a partir do primeiro dia que vale.
+  const inicioQueVale = c.startDate && primeiroDia !== "integral" ? diaSeguinte(c.startDate) : c.startDate;
+  const pedido: PedidoDeConferencia | null = userId && inicioQueVale && fimEfetivo && fimEfetivo >= inicioQueVale
+    ? {
+        userId, inicio: inicioQueVale, fim: fimEfetivo, excluir: linha?.id ?? criadoId ?? undefined,
+        parcial: c.emHoras, falta: tipo?.kind === "falta" && !tratamentoEfetivo,
+      }
+    : null;
+  const conferencia = useConferencia(pedido);
+  const jaLancados = conferencia?.jaLancados ?? [];
   // Dias sem comparecer que o documento não cobre (LUIZ, 17/11/2026): no envio
-  // viram falta à parte. null = não cobre nenhum, e o envio é recusado.
+  // viram falta à parte, menos os que já estão em outro lançamento (01/12/2026).
+  // null = não cobre nenhum, e o envio é recusado.
   const sem = linha ? semComparecer(linha) : null;
-  const foraDoDocumento = sem && c.startDate && fimEfetivo && fimEfetivo >= c.startDate
+  const foraBruto = sem && c.startDate && fimEfetivo && fimEfetivo >= c.startDate
     ? diasForaDoDocumento(sem, c.startDate, fimEfetivo, primeiroDia)
     : [];
+  const foraDoDocumento = foraBruto === null && sem
+    ? (semJaLancados([[sem.inicio, sem.fim]], jaLancados).length === 0 ? [] : null)
+    : semJaLancados(foraBruto ?? [], jaLancados);
+  // O dia em que a ausência foi informada, quando o período não o inclui. Com o
+  // primeiro dia trabalhado, informar a ausência nele é contradição: o banco explica.
+  const informado: [string, string] | null = linha ? (sem ? [sem.inicio, sem.fim] : [linha.occurredOn, linha.occurredOn]) : null;
+  const cobreDe = primeiroDia === "trabalhou" ? inicioQueVale : c.startDate;
+  const trabalhouNoInformado = Boolean(informado) && primeiroDia === "trabalhou"
+    && c.startDate >= informado![0] && c.startDate <= informado![1];
+  const destinoDoDia = informado && conferencia && cobreDe && fimEfetivo && cobreDe <= fimEfetivo && !trabalhouNoInformado
+    ? destinoDoDiaInformado({ reprovado: linha?.status === "reprovado", informado, periodo: [cobreDe, fimEfetivo], jaLancados })
+    : "dentro";
   // a falta comum dos dias fora do documento, nunca o Abono nem a Compensação (o mesmo filtro do banco)
   const tipoFalta = tipos.find((t) => t.kind === "falta" && !t.requiresDocument && !t.abono && !t.compensacao) ?? null;
   const umDiaFora = foraDoDocumento?.length === 1 && foraDoDocumento[0][0] === foraDoDocumento[0][1];
@@ -1841,10 +1894,24 @@ function PainelConfirmacao({
     ? conferirAbono(c.startDate, c.endDate, c.abonoInicio, c.abonoFim, primeiroDia, c.parteTratamento, nomeDoMotivoDaParte)
     : null;
   const abonoOk = abono && !("erro" in abono) ? abono : null;
-  // o tratamento que vale (LUIZ, 27/11/2026): o motivo especial manda; fora
-  // dele, só a falta escolhe (o banco confere de novo)
-  const tratamentoEfetivo: Tratamento | null = tipo?.abono ? "abono" : tipo?.compensacao ? "compensacao"
-    : tipo?.kind === "falta" && c.tratamento ? c.tratamento : null;
+
+  /** Troca o período pelos dias que ainda não estão lançados. */
+  const usarDatas = (dias: DiasNovos) => setC((x) => {
+    const mudaInicio = dias.inicio !== inicioQueVale;
+    return {
+      ...x,
+      startDate: mudaInicio ? dias.inicio : x.startDate,
+      endDate: dias.fim ?? x.endDate,
+      semTermino: dias.fim ? false : x.semTermino,
+      // na véspera do novo início a pessoa já estava ausente: ele é um dia inteiro
+      primeiroDia: mudaInicio ? "integral" : x.primeiroDia,
+      horaInicio: mudaInicio ? "" : x.horaInicio,
+      horaFim: mudaInicio ? "" : x.horaFim,
+      // a parte abonada ou compensada foi escolhida sobre o período antigo
+      abonoParcial: false, abonoInicio: "", abonoFim: "",
+      note: comPeriodoOriginal(x.note, x.startDate, fimEfetivo, tipo?.kind !== "falta"),
+    };
+  });
 
   // O dado clínico já gravado vem pela RPC, uma vez, ao abrir. Não viaja na
   // listagem justamente para isso.
@@ -1995,6 +2062,10 @@ function PainelConfirmacao({
       return;
     }
     if (abono && "erro" in abono) { onErro(abono.erro); return; }
+    // confere de novo agora: alguém pode ter lançado enquanto o formulário estava
+    // aberto, e no lançamento novo a recusa do banco viria com ele já gravado
+    const agora = pedido ? await conferirPeriodo(pedido).catch(() => null) : null;
+    if (agora?.bloqueia) { onErro([agora.cruza, agora.orientacao].filter(Boolean).join(" ")); return; }
     const ok = await confirmDialog({
       title: ehNovo ? "Lançar e enviar ao DP" : "Enviar ao DP",
       confirmLabel: "Enviar",
@@ -2260,6 +2331,23 @@ function PainelConfirmacao({
             </span>
           </span>
         </label>
+      )}
+
+      <AvisoDeCruzamento dados={conferencia} onUsar={usarDatas} />
+
+      {/* O dia informado acompanha o período (LUIZ, 01/12/2026): depois de uma
+          reprovação, dá para corrigir as datas sem cancelar e lançar de novo. */}
+      {informado && (destinoDoDia === "coberto" || destinoDoDia === "correcao") && (
+        <p style={{ fontSize: "0.82rem", margin: 0, color: "var(--mh-text-1)", background: "var(--surface-2)", padding: "0.6rem 0.7rem", borderRadius: 8 }}>
+          {destinoDoDia === "coberto"
+            ? `A ausência foi informada ${porExtenso(...informado)}, mas isso já está em outro registro. No envio, o dia informado passa a ser ${formatDate(cobreDe)}.`
+            : `A ausência foi informada ${porExtenso(...informado)}, fora deste período. No envio, o dia informado passa a ser ${formatDate(cobreDe)}. Se a pessoa também faltou ${porExtenso(...informado)}, lance esse dia à parte.`}
+        </p>
+      )}
+      {informado && !sem && destinoDoDia === "descoberto" && (
+        <p style={{ fontSize: "0.82rem", margin: 0, color: "var(--mh-danger)", background: "var(--mh-danger-soft)", padding: "0.6rem 0.7rem", borderRadius: 8 }}>
+          O período precisa incluir o dia em que a ausência foi informada ({formatDate(informado[0])}).
+        </p>
       )}
 
       {/* Dias sem comparecer fora do documento (LUIZ, 17/11/2026): viram falta
@@ -2728,8 +2816,9 @@ function PainelConfirmacao({
         )}
         <button
           type="button" className="btn btn-primary btn-sm"
-          disabled={pendente || !userId || (Boolean(tipo?.requiresDocument) && !docOk)}
-          title={tipo?.requiresDocument && !docOk ? "Anexe o documento primeiro" : undefined}
+          disabled={pendente || !userId || Boolean(conferencia?.bloqueia) || (Boolean(tipo?.requiresDocument) && !docOk)}
+          title={conferencia?.bloqueia ? "O período cruza com o que já está lançado: ajuste as datas"
+            : tipo?.requiresDocument && !docOk ? "Anexe o documento primeiro" : undefined}
           onClick={enviar}
         >
           <Send size={15} /> {pendente && ehNovo ? "Enviando…" : ehNovo ? "Lançar e enviar ao DP" : "Enviar ao DP"}
@@ -2944,10 +3033,12 @@ function EncerrarFalta({ linha, onErro }: { linha: AbsenteismoRow; onErro: (m: s
 
 /** A ficha completa, com a decisão do DP quando for o caso. */
 function Ficha({
-  linha, kindsComRedutor, podeDecidir, podeCancelarAprovado, podeCancelarProprio, podeReenviar, erro, onErro, onAbrirDocumento, onBaixarDocumento, onEfetivar, onFechar,
+  linha, cruzamento, kindsComRedutor, podeDecidir, podeCancelarAprovado, podeCancelarProprio, podeReenviar, erro, onErro, onAbrirDocumento, onBaixarDocumento, onEfetivar, onFechar,
   historicoPonto = null,
 }: {
   linha: AbsenteismoRow;
+  /** por que este lançamento, que está na fila, não pode ser aprovado */
+  cruzamento?: Cruzamento;
   /** as marcas no ponto deste lançamento; nulo = quem olha não vê a aba do ponto */
   historicoPonto?: EventoPonto[] | null;
   kindsComRedutor: Enums<"absence_kind">[];
@@ -3347,6 +3438,7 @@ function Ficha({
 
       {(decidindo || cancelandoAprovado || cancelandoAberto) && (
         <div style={{ borderTop: "1px solid var(--border)", paddingTop: "1rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+          {decidindo && cruzamento && <AprovacaoBloqueada dados={cruzamento} onUsarMotivo={setMotivo} />}
           <div>
             <label className="label">
               {decidindo ? "Motivo da reprovação" : "Motivo do cancelamento"}
@@ -3364,7 +3456,10 @@ function Ficha({
           <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
             {decidindo && (
               <>
-                <button type="button" className="btn btn-primary btn-sm" disabled={pendente} onClick={aprovar}>
+                <button
+                  type="button" className="btn btn-primary btn-sm" disabled={pendente || Boolean(cruzamento)}
+                  title={cruzamento ? "O período cruza com outro registro" : undefined} onClick={aprovar}
+                >
                   <Check size={15} /> Aprovar
                 </button>
                 <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={reprovar}>

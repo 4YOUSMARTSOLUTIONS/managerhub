@@ -1,5 +1,6 @@
 import { requireContext, getMembers, effectiveUnitFilter } from "@/lib/tenant";
 import { createClient } from "@/lib/supabase/server";
+import type { Cruzamento } from "@/lib/absenteismo-cruzamento";
 import { minhaEquipe } from "@/lib/team";
 import { moduleGate } from "@/lib/module-gate";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -104,7 +105,7 @@ export default async function AbsenteismosPage({
     { data: lancamentos }, membros, { data: tipos },
     { data: vinculos }, { data: deps }, { data: subs }, { data: cargos },
     { data: vinculoUnidades }, { data: unidadesTodas },
-    { data: regrasRedutor }, { data: faixasRedutor },
+    { data: regrasRedutor }, { data: faixasRedutor }, cruzamentosP,
   ] = await Promise.all([
     lista,
     getMembers(tenant.id),
@@ -131,7 +132,10 @@ export default async function AbsenteismosPage({
     // não desconta os dias de novo na proporcionalidade
     supabase.from("rv_reducer_rules").select("id, absence_kind, absence_kinds").eq("tenant_id", tenant.id).eq("source", "absence").eq("active", true),
     supabase.from("rv_reducer_bands").select("rule_id").eq("tenant_id", tenant.id),
+    // na fila do DP, os que cruzam com outro registro (LUIZ, 01/12/2026)
+    veEmpresa ? supabase.rpc("absenteismo_cruzamentos_na_fila", { p_tenant: tenant.id }) : null,
   ]);
+  if (cruzamentosP?.error) console.error("[absenteismo] cruzamentos na fila", cruzamentosP.error.message);
 
   const nomePorId = new Map<string, string>();
   for (const m of membros) {
@@ -281,6 +285,7 @@ export default async function AbsenteismosPage({
         podeCancelarAprovado={role === "owner" || role === "admin"}
         // só o proprietário (LUIZ, 16/11/2026); a action e a RPC conferem de novo
         podeImportarHistorico={role === "owner"}
+        cruzamentos={(cruzamentosP?.data ?? {}) as unknown as Record<string, Cruzamento>}
         abonos={abonos}
         // o histórico do ponto só para quem vê a aba (DP e Área de Gente)
         historicoPonto={abonos ? historicoPonto : null}

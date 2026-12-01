@@ -14,6 +14,7 @@ import { erroDosHorarios } from "@/lib/absenteismo-horas";
 import { wantsActive } from "@/lib/catalogGuard";
 import { lerAtestadoNaOpenAI, MIMES_LEITURA_IA, type AtestadoLidoPorIA } from "@/lib/atestado-ia";
 import { SEM_RETORNO } from "@/lib/constants";
+import type { ConferenciaDePeriodo, PedidoDeConferencia } from "@/lib/absenteismo-cruzamento";
 import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 
 /**
@@ -359,6 +360,25 @@ async function montarCarimbo(ctx: Contexto, userId: string) {
 }
 
 /**
+ * O que já está lançado no período (LUIZ, 01/12/2026), para quem lança saber na
+ * hora. É a mesma regra do envio ao DP e da aprovação, que conferem de novo no
+ * banco; por isso, uma falha aqui não impede nada e devolve nulo.
+ */
+export async function conferirPeriodo(p: PedidoDeConferencia): Promise<ConferenciaDePeriodo | null> {
+  if (!p.userId || !p.inicio || !p.fim || p.fim < p.inicio) return null;
+  const { supabase, tenantId } = await actionContext();
+  const { data, error } = await supabase.rpc("absenteismo_conferir_periodo", {
+    p_tenant: tenantId, p_user: p.userId, p_inicio: p.inicio, p_fim: p.fim,
+    p_excluir: p.excluir ?? null, p_parcial: Boolean(p.parcial), p_falta: Boolean(p.falta),
+  });
+  if (error) {
+    console.error("[absenteismo] conferir período", error.message);
+    return null;
+  }
+  return data as unknown as ConferenciaDePeriodo;
+}
+
+/**
  * O aviso de que a pessoa não veio, ou não ficou o dia inteiro.
  *
  * Pode ser lançado a qualquer hora do dia: o gestor às vezes descobre logo cedo,
@@ -411,6 +431,17 @@ export async function lancarNaoComparecimento(input: {
     const fim = input.horaFim?.trim() ?? "";
     const erroHoras = erroDosHorarios(inicio, fim);
     if (erroHoras) return { error: erroHoras };
+
+    // "Ainda não sei o motivo": não abre nem comunica um dia que já está em
+    // outro lançamento. No "Já sei o motivo" quem confere é o período inteiro,
+    // na tela, antes deste passo, e no banco, no envio.
+    if (input.comunicar !== false) {
+      const c = await conferirPeriodo({
+        userId: input.userId, inicio: input.occurredOn, fim: input.occurredOn,
+        parcial: Boolean(input.parcial) || Boolean(inicio), falta: true,
+      });
+      if (c?.bloqueia) return { error: `Este dia já está lançado. ${c.cruza ?? ""}`.trim() };
+    }
 
     const carimbo = await montarCarimbo(ctx, input.userId);
 

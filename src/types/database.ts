@@ -2323,6 +2323,16 @@ export type Database = {
         Returns: { faltas: string[]; abono: string | null; tratamento?: string } | string[]
       }
       absenteismo_decidir: { Args: { p_id: string; p_aprovar: boolean; p_nota?: string | null }; Returns: undefined }
+      // Períodos que se cruzam (LUIZ, 01/12/2026): o retorno é `ConferenciaDePeriodo`
+      // (src/lib/absenteismo-cruzamento.ts); na fila do DP, um `Cruzamento` por id
+      absenteismo_conferir_periodo: {
+        Args: {
+          p_tenant: string; p_user: string; p_inicio: string; p_fim: string
+          p_excluir?: string | null; p_parcial?: boolean; p_falta?: boolean
+        }
+        Returns: Json
+      }
+      absenteismo_cruzamentos_na_fila: { Args: { p_tenant: string }; Returns: Json }
       absenteismo_cancelar: { Args: { p_id: string; p_nota?: string | null }; Returns: undefined }
       absenteismo_atestado: { Args: { p_id: string }; Returns: Json }
       // CPF do colaborador do lançamento, para o "Ver" (mesma guarda de quem vê o lançamento)
