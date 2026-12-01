@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { actionContext } from "./context";
 import type { ActionState } from "./types";
 import type { Enums } from "@/types/database";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 import { recusaDeUpload, TAMANHO_AUDIO, MIMES_AUDIO } from "@/lib/uploads";
 
 const BUCKET = "meeting-audio";
@@ -30,9 +31,9 @@ export async function uploadRecording(formData: FormData): Promise<ActionState &
     const occurrenceId = String(formData.get("occurrence_id") ?? "");
     const source = String(formData.get("source") ?? "gravacao");
     const durationRaw = Number(formData.get("duration_seconds"));
-    const file = formData.get("file");
     if (!occurrenceId) return { error: "Reunião inválida." };
-    if (!(file instanceof File) || file.size === 0) return { error: "Nenhum áudio para enviar." };
+    const file = await arquivoDoFormulario(formData, "file", ctx.userId);
+    if (!file || file.size === 0) return { error: "Nenhum áudio para enviar." };
     const recusa = recusaDeUpload(file, TAMANHO_AUDIO, MIMES_AUDIO);
     if (recusa) return { error: recusa };
 

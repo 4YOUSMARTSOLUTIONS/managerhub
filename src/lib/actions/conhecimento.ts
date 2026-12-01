@@ -8,6 +8,7 @@ import { recusaDeUpload } from "@/lib/uploads";
 import {
   BUCKET_CONHECIMENTO, MIMES_IMAGEM_CONHECIMENTO, SLUG_VALIDO, TAMANHO_IMAGEM_CONHECIMENTO, imagensDoConteudo,
 } from "@/lib/conhecimento";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 
 /**
  * Escrita do Banco de conhecimento: o perfil Proprietário (LUIZ, 18/11/2026) e
@@ -130,9 +131,9 @@ export async function apagarArtigo(id: string): Promise<{ error?: string }> {
 /** Sobe um print para o artigo e devolve o arquivo e o link para a prévia. */
 export async function enviarImagemConhecimento(formData: FormData): Promise<{ error?: string; arquivo?: string; url?: string }> {
   try {
-    const { supabase } = await soQuemEscreve();
-    const file = formData.get("file");
-    if (!(file instanceof File)) return { error: "Escolha a imagem." };
+    const { supabase, userId } = await soQuemEscreve();
+    const file = await arquivoDoFormulario(formData, "file", userId);
+    if (!file) return { error: "Escolha a imagem." };
     const recusa = recusaDeUpload(file, TAMANHO_IMAGEM_CONHECIMENTO, MIMES_IMAGEM_CONHECIMENTO);
     if (recusa) return { error: recusa };
 

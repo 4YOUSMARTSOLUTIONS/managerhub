@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { confirmDialog } from "@/components/ui/confirm";
 import { PeoplePicker } from "@/components/PeoplePicker";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { normalizar } from "@/lib/format";
 import {
   apagarMensagem, apagarMensagemAdmin, banirDoChat, buscarChat, carregarMensagens, criarDm,
@@ -397,7 +398,8 @@ function Thread({
       const fd = new FormData();
       fd.set("channelId", conversa.channelId);
       fd.set("body", texto.trim());
-      fd.set("file", file);
+      const naoFoi = await juntarArquivos(fd, [{ campo: "file", arquivos: [file] }]);
+      if (naoFoi) { setErro(naoFoi); return; }
       const r = await enviarAnexo(fd);
       if (r.error || !r.mensagem) { setErro(r.error ?? "Não foi possível enviar o anexo."); return; }
       setTexto("");

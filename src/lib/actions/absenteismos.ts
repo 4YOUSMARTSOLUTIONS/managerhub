@@ -14,6 +14,7 @@ import { erroDosHorarios } from "@/lib/absenteismo-horas";
 import { wantsActive } from "@/lib/catalogGuard";
 import { lerAtestadoNaOpenAI, MIMES_LEITURA_IA, type AtestadoLidoPorIA } from "@/lib/atestado-ia";
 import { SEM_RETORNO } from "@/lib/constants";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 
 /**
  * Absenteísmos: o catálogo de tipos, a lista de quem recebe o comunicado e,
@@ -703,11 +704,11 @@ export async function anexarDocumentoAbsenteismo(formData: FormData): Promise<Ac
     const ctx = await actionContext();
     const { supabase, tenantId, userId, isDp } = ctx;
     const id = String(formData.get("id") ?? "");
-    const file = formData.get("file");
     if (!id) return { error: "Lançamento inválido." };
     const daGente = await recusaDaAreaDeGente(ctx, id);
     if (daGente) return { error: daGente };
-    if (!(file instanceof File)) return { error: "Escolha o arquivo." };
+    const file = await arquivoDoFormulario(formData, "file", userId);
+    if (!file) return { error: "Escolha o arquivo." };
 
     const recusa = recusaDeUpload(file, TAMANHO_ANEXO, MIMES_ANEXO);
     if (recusa) return { error: recusa };
@@ -847,9 +848,9 @@ export async function lerAtestadoComIA(formData: FormData): Promise<{ data?: Ate
     let bytes: ArrayBuffer;
     let tipo: string;
     let nome: string;
-    const file = formData.get("file");
+    const file = await arquivoDoFormulario(formData, "file", ctx.userId);
     const id = String(formData.get("id") ?? "");
-    if (file instanceof File && file.size > 0) {
+    if (file && file.size > 0) {
       if (file.size > TAMANHO_ANEXO) return { error: "O arquivo passa de 10 MB." };
       bytes = await file.arrayBuffer();
       tipo = file.type;

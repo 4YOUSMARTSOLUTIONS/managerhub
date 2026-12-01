@@ -3,6 +3,7 @@
 import { useRef, useState, useTransition } from "react";
 import { Paperclip, Download, Trash2 } from "lucide-react";
 import { uploadGoalEvidence, deleteGoalEvidence, goalEvidenceUrl } from "@/lib/actions/individual-goals";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { recusaDeUpload, TAMANHO_ANEXO, MIMES_ANEXO } from "@/lib/uploads";
 import { confirmDialog } from "@/components/ui/confirm";
 import type { GoalEvidenceLite } from "./IndividualGoalsFarol";
@@ -62,8 +63,8 @@ export function GoalEvidencePanel({
       const fd = new FormData();
       fd.set("goal_id", goalId);
       fd.set("period", period);
-      for (const f of lista) fd.append("files", f);
-      const res = await uploadGoalEvidence(fd);
+      const naoFoi = await juntarArquivos(fd, [{ campo: "files", arquivos: lista }]);
+      const res = naoFoi ? { error: naoFoi } : await uploadGoalEvidence(fd);
       // sem isso, escolher o MESMO arquivo de novo não dispara o onChange
       if (input.current) input.current.value = "";
       if (res.error) { setErro(res.error); return; }

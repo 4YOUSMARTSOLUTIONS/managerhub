@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { toast } from "sonner";
 import {
   uploadRecording,
@@ -11,6 +12,7 @@ import {
   type RecordingRow,
 } from "@/lib/actions/meeting-recordings";
 import { RECORDING_STATUS_LABEL, RECORDING_STATUS_TONE } from "@/lib/constants";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { Badge } from "@/components/ui/Badge";
 import { confirmDialog } from "@/components/ui/confirm";
 import { formatDuration } from "@/lib/format";
@@ -19,6 +21,32 @@ function formatBytes(n: number | null): string {
   if (!n) return "";
   if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
   return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+type Audio = { file: File; source: "gravacao" | "upload"; duration: number | null };
+
+/** Envia o áudio e devolve a mensagem de erro, ou null quando deu certo. */
+async function enviarAudio(occurrenceId: string, { file, source, duration }: Audio): Promise<string | null> {
+  try {
+    const fd = new FormData();
+    fd.append("occurrence_id", occurrenceId);
+    fd.append("source", source);
+    if (duration != null) fd.append("duration_seconds", String(duration));
+    const naoFoi = await juntarArquivos(fd, [{ campo: "file", arquivos: [file] }]);
+    return naoFoi ?? (await uploadRecording(fd)).error ?? null;
+  } catch (e) {
+    unstable_rethrow(e);
+    return "Não foi possível enviar o áudio. Confira a sua conexão e tente de novo.";
+  }
+}
+
+function baixarAudio(file: File) {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
 }
 
 export function MeetingRecordingPanel({
@@ -35,6 +63,8 @@ export function MeetingRecordingPanel({
   const [elapsed, setElapsed] = useState(0);
   const [busy, setBusy] = useState(false);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  /** Gravações que não chegaram ao servidor: só existem aqui, e sem isto se perderiam. */
+  const [naoEnviados, setNaoEnviados] = useState<Audio[]>([]);
   const [, startTx] = useTransition();
 
   const mediaRef = useRef<MediaRecorder | null>(null);
@@ -65,16 +95,17 @@ export function MeetingRecordingPanel({
     mediaRef.current?.stream.getTracks().forEach((t) => t.stop());
   }, []);
 
-  const send = useCallback(async (file: File, source: string, duration: number | null) => {
+  const send = useCallback(async (audio: Audio) => {
     setBusy(true);
-    const fd = new FormData();
-    fd.append("occurrence_id", occurrenceId);
-    fd.append("source", source);
-    fd.append("file", file);
-    if (duration != null) fd.append("duration_seconds", String(duration));
-    const res = await uploadRecording(fd);
+    const erro = await enviarAudio(occurrenceId, audio);
     setBusy(false);
-    if (res.error) { toast.error(res.error); return; }
+    if (erro) {
+      // o arquivo escolhido continua no computador; a gravação só existe na tela
+      if (audio.source === "gravacao") setNaoEnviados((l) => (l.includes(audio) ? l : [...l, audio]));
+      toast.error(erro);
+      return;
+    }
+    setNaoEnviados((l) => l.filter((a) => a !== audio));
     toast.success("Áudio enviado, transcrição em andamento.");
     await refresh();
   }, [occurrenceId, refresh]);
@@ -92,7 +123,7 @@ export function MeetingRecordingPanel({
         const blob = new Blob(chunksRef.current, { type: "audio/webm" });
         const stamp = new Date().toLocaleString("sv-SE").replace(/[: ]/g, "-");
         const file = new File([blob], `gravacao-${stamp}.webm`, { type: "audio/webm" });
-        void send(file, "gravacao", duration);
+        void send({ file, source: "gravacao", duration });
       };
       mediaRef.current = mr;
       startRef.current = Date.now();
@@ -116,7 +147,7 @@ export function MeetingRecordingPanel({
     e.target.value = "";
     if (!file) return;
     if (!file.type.startsWith("audio/")) { toast.error("Selecione um arquivo de áudio."); return; }
-    void send(file, "upload", null);
+    void send({ file, source: "upload", duration: null });
   };
 
   const play = (rec: RecordingRow) => {
@@ -175,6 +206,20 @@ export function MeetingRecordingPanel({
           )}
         </div>
       </div>
+
+      {naoEnviados.map((audio) => (
+        <div key={audio.file.name} style={{ background: "var(--mh-warning-soft)", borderRadius: 8, padding: "0.55rem 0.7rem", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+          <p style={{ fontSize: "0.8rem", margin: 0 }}>
+            <strong>Esta gravação ainda não foi enviada</strong>
+            {audio.duration ? ` (${formatDuration(audio.duration)}, ${formatBytes(audio.file.size)})` : ""}.
+            {" "}Ela está só nesta tela: envie de novo ou baixe o áudio antes de sair.
+          </p>
+          <div style={{ display: "flex", gap: "0.35rem", flexWrap: "wrap" }}>
+            <button type="button" className="btn btn-primary btn-sm" disabled={busy} onClick={() => void send(audio)}>{busy ? "Enviando…" : "Enviar de novo"}</button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => baixarAudio(audio.file)}>Baixar áudio</button>
+          </div>
+        </div>
+      ))}
 
       {recordings.length === 0 ? (
         <p className="soft" style={{ fontSize: "0.8rem", margin: 0 }}>

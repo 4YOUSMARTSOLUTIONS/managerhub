@@ -35,10 +35,10 @@ const nextConfig: NextConfig = {
   experimental: {
     serverActions: {
       /**
-       * O padrão do Next é 1 MB, e a gravação de reunião sobe o áudio por Server
-       * Action. A 48 kbps isso dá menos de 3 minutos: qualquer reunião de verdade
-       * falhava no envio. 25 MB cobrem cerca de 70 minutos de áudio e continuam
-       * sendo um teto. O bucket meeting-audio usa o mesmo número.
+       * O padrão do Next é 1 MB, pouco para os formulários com anexo. Mas este
+       * número NÃO vale em produção acima de 4,5 MB: a Vercel recusa o envio (413)
+       * antes de chegar aqui, sem deixar nada no log. Arquivo grande passa pelo
+       * bucket temporário (ver src/lib/enviar-arquivos.ts).
        */
       bodySizeLimit: "25mb",
     },

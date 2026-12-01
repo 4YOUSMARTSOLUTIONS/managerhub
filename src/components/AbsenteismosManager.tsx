@@ -36,6 +36,7 @@ import { RelatorioAbsenteismoDialog } from "@/components/RelatorioAbsenteismoDia
 import { efeitoNaRv } from "@/lib/absenteismo-efeito-rv";
 import { faixaDaAusencia, minutosDeAusencia, rotuloDeHoras, terminaNoDiaSeguinte } from "@/lib/absenteismo-horas";
 import { nomeParaBaixar, rotuloTipoDocumento } from "@/lib/absenteismo-documento";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 // só o tipo: o módulo é de servidor, e "use server" não pode reexportar tipo (quebra o arquivo de actions inteiro)
 import type { AtestadoLidoPorIA } from "@/lib/atestado-ia";
 import type { Enums } from "@/types/database";
@@ -246,6 +247,14 @@ async function reduzirParaLeitura(f: File): Promise<File> {
   } catch {
     return f;
   }
+}
+
+/** Anexa o documento comprobatório ao lançamento. */
+async function anexarDocumento(id: string, arquivo: File): Promise<{ error?: string }> {
+  const fd = new FormData();
+  fd.set("id", id);
+  const error = await juntarArquivos(fd, [{ campo: "file", arquivos: [arquivo] }]);
+  return error ? { error } : anexarDocumentoAbsenteismo(fd);
 }
 
 /** Dias corridos do período, contando os dois extremos. */
@@ -2019,10 +2028,7 @@ function PainelConfirmacao({
       if (s.error) { onErro(s.error); return; }
 
       if (ehNovo && arquivo && !arquivoSubiu) {
-        const fd = new FormData();
-        fd.set("id", id);
-        fd.set("file", arquivo);
-        const a = await anexarDocumentoAbsenteismo(fd);
+        const a = await anexarDocumento(id, arquivo);
         if (a.error) { onErro(a.error); return; }
         setArquivoSubiu(true);
       }
@@ -2101,8 +2107,10 @@ function PainelConfirmacao({
     if (!local && !(!ehNovo && temDoc && linha)) { seletorIA.current?.click(); return; }
     setLendoIA(true);
     void (async () => {
-      if (local) fd.set("file", await reduzirParaLeitura(local));
-      else if (linha) fd.set("id", linha.id);
+      if (local) {
+        const error = await juntarArquivos(fd, [{ campo: "file", arquivos: [await reduzirParaLeitura(local)] }]);
+        if (error) return { error, data: undefined };
+      } else if (linha) fd.set("id", linha.id);
       return lerAtestadoComIA(fd);
     })().then((r) => {
       setLendoIA(false);
@@ -2115,11 +2123,8 @@ function PainelConfirmacao({
     if (ehNovo) { setArquivo(f); lerComIA(f); return; }
     if (!linha) return;
     // no Efetivar, a foto escolhida para a leitura já sobe como o anexo
-    const fd = new FormData();
-    fd.set("id", linha.id);
-    fd.set("file", f);
     setLendoIA(true);
-    void anexarDocumentoAbsenteismo(fd).then((a) => {
+    void anexarDocumento(linha.id, f).then((a) => {
       setLendoIA(false);
       if (a.error) { onErro(a.error); return; }
       setTemDoc(true);
@@ -2758,11 +2763,8 @@ function Anexo({
 
   const subir = (file: File) => {
     onErro("");
-    const fd = new FormData();
-    fd.set("id", linha.id);
-    fd.set("file", file);
     iniciar(async () => {
-      const r = await anexarDocumentoAbsenteismo(fd);
+      const r = await anexarDocumento(linha.id, file);
       if (r.error) { onErro(r.error); return; }
       setNome(file.name);
       onMudou(true);

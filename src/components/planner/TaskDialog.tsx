@@ -20,6 +20,7 @@ import {
 } from "@/lib/actions/planner-detail";
 import { PROGRESS_LABEL, PROGRESS_TONE, RECURRENCE_LABEL } from "@/lib/planner-group";
 import { PRIORITY, type Tone } from "@/lib/constants";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { formatDate, formatDateTime } from "@/lib/format";
 import type { Enums } from "@/types/database";
 
@@ -218,8 +219,12 @@ export function TaskDialog({
     if (!files?.length || !seed.id) return;
     const fd = new FormData();
     fd.set("task_id", seed.id);
-    for (const f of files) fd.append("files", f);
-    rodar(() => uploadTaskAttachment(fd), recarregarDetalhe);
+    // lido já: a tela limpa o campo logo depois, e a lista do navegador esvazia junto
+    const arquivos = Array.from(files);
+    rodar(async () => {
+      const error = await juntarArquivos(fd, [{ campo: "files", arquivos }]);
+      return error ? { error } : uploadTaskAttachment(fd);
+    }, recarregarDetalhe);
   }
 
   async function baixarAnexo(id: string) {

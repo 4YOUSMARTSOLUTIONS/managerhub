@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { actionContext } from "./context";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 import { MIMES_ANEXO, TAMANHO_ANEXO, recusaDeUpload } from "@/lib/uploads";
 import type { ActionState } from "./types";
 import type { Enums } from "@/types/database";
@@ -163,12 +164,12 @@ export async function enviarAnexo(formData: FormData): Promise<ActionState & { m
     const { supabase, tenantId, userId } = await actionContext();
     const channelId = String(formData.get("channelId") ?? "");
     const legenda = String(formData.get("body") ?? "").trim();
-    const file = formData.get("file");
     if (!channelId) return { error: "Conversa inválida." };
-    if (!(file instanceof File)) return { error: "Escolha o arquivo." };
     if (legenda.length > TAMANHO_MENSAGEM) {
       return { error: `A mensagem passou de ${TAMANHO_MENSAGEM} caracteres.` };
     }
+    const file = await arquivoDoFormulario(formData, "file", userId);
+    if (!file) return { error: "Escolha o arquivo." };
 
     const recusa = recusaDeUpload(file, TAMANHO_ANEXO, MIMES_ANEXO);
     if (recusa) return { error: recusa };

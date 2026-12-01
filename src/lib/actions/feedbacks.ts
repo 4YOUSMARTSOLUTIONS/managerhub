@@ -10,6 +10,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { recusaDeUpload, TAMANHO_ANEXO, MIMES_ANEXO } from "@/lib/uploads";
 import { souGestorDe } from "@/lib/team";
+import { arquivosDoFormulario } from "@/lib/receber-arquivos";
 
 const BUCKET = "feedback-attachments";
 
@@ -46,7 +47,7 @@ const clean = (v: string | null | undefined) => (v ?? "").trim() || null;
 
 async function uploadFiles(ctx: Ctx, feedbackId: string, files: File[]) {
   for (const file of files) {
-    if (!(file instanceof File) || file.size === 0) continue;
+    if (file.size === 0) continue;
     if (recusaDeUpload(file, TAMANHO_ANEXO, MIMES_ANEXO)) continue;
     const safe = file.name.replace(/[^\w.\-]+/g, "_");
     const path = `${ctx.tenantId}/${feedbackId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
@@ -79,6 +80,7 @@ export async function createFeedback(formData: FormData): Promise<ActionState> {
     const hasContent = [p.situation, p.behavior, p.impact, p.next_steps, p.notes].some((x) => (x ?? "").trim());
     if (!hasContent) return { error: "Preencha ao menos um campo do feedback (situação, comportamento, impacto ou observações)." };
 
+    const anexos = await arquivosDoFormulario(formData, "files", ctx.userId);
     const { data: fb, error } = await ctx.supabase
       .from("feedbacks")
       .insert({
@@ -107,7 +109,7 @@ export async function createFeedback(formData: FormData): Promise<ActionState> {
         compIds.map((competency_id) => ({ feedback_id: fb.id, competency_id, tenant_id: ctx.tenantId })),
       );
     }
-    await uploadFiles(ctx, fb.id, formData.getAll("files") as File[]);
+    await uploadFiles(ctx, fb.id, anexos);
 
     revalidatePath("/feedbacks");
     return { ok: true };
@@ -127,6 +129,7 @@ export async function updateFeedback(formData: FormData): Promise<ActionState> {
     const hasContent = [p.situation, p.behavior, p.impact, p.next_steps, p.notes].some((x) => (x ?? "").trim());
     if (!hasContent) return { error: "Preencha ao menos um campo do feedback." };
 
+    const anexos = await arquivosDoFormulario(formData, "files", ctx.userId);
     const { error } = await ctx.supabase
       .from("feedbacks")
       .update({
@@ -153,7 +156,7 @@ export async function updateFeedback(formData: FormData): Promise<ActionState> {
         compIds.map((competency_id) => ({ feedback_id: p.id!, competency_id, tenant_id: ctx.tenantId })),
       );
     }
-    await uploadFiles(ctx, p.id, formData.getAll("files") as File[]);
+    await uploadFiles(ctx, p.id, anexos);
 
     revalidatePath("/feedbacks");
     return { ok: true };

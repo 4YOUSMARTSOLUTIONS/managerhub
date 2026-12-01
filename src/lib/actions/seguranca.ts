@@ -14,6 +14,7 @@ import { mudancasDaBlitz, type BlitzEdicao, type BlitzFoto } from "@/lib/blitz-e
 import { lerRegistrosDaBlitz } from "@/lib/blitz-registros";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { requireContext, effectiveUnitFilter } from "@/lib/tenant";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 import type { BlitzResposta, BlitzRow } from "@/components/SegBlitzManager";
 import type { Enums, Json } from "@/types/database";
 
@@ -972,17 +973,17 @@ export async function reabrirAcidente(id: string): Promise<ActionState> {
 export async function anexarAoAcidente(formData: FormData): Promise<ActionState> {
   try {
     const id = String(formData.get("id") ?? "");
-    const file = formData.get("file");
     if (!id) return { error: "Acidente inválido." };
-    if (!(file instanceof File)) return { error: "Escolha um arquivo." };
-
-    const recusa = recusaDeUpload(file, TAMANHO_ANEXO, MIMES_ANEXO);
-    if (recusa) return { error: recusa };
 
     const ctx = await actionContext();
     if (!(await souDaSeguranca(ctx))) {
       return { error: "Só a equipe de segurança pode anexar documentos ao acidente." };
     }
+
+    const file = await arquivoDoFormulario(formData, "file", ctx.userId);
+    if (!file) return { error: "Escolha um arquivo." };
+    const recusa = recusaDeUpload(file, TAMANHO_ANEXO, MIMES_ANEXO);
+    if (recusa) return { error: recusa };
 
     const limpo = file.name.replace(/[^\w.\- ]+/g, "_");
     const caminho = `${ctx.tenantId}/${id}/${Date.now()}-${limpo}`;

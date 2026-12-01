@@ -17,6 +17,7 @@ import {
   SEG_ACIDENTE_STATUS, SEG_ACIDENTE_STATUS_TONE,
   SEG_ACIDENTE_TIPO, SEG_ACIDENTE_TIPO_TONE,
 } from "@/lib/constants";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { formatValorComUnidade, normalizar, shortName } from "@/lib/format";
 import { DetailModal } from "@/components/ui/DetailModal";
 import { DetailSection, Field, FieldGrid } from "@/components/ui/Field";
@@ -237,8 +238,8 @@ export function SegAcidentesManager({
       for (const file of lista) {
         const fd = new FormData();
         fd.set("id", detalhe.id);
-        fd.set("file", file);
-        const r = await anexarAoAcidente(fd);
+        const naoFoi = await juntarArquivos(fd, [{ campo: "file", arquivos: [file] }]);
+        const r = naoFoi ? { error: naoFoi } : await anexarAoAcidente(fd);
         if (r.error) falhas.push(`${file.name}: ${r.error}`);
         else enviados += 1;
       }

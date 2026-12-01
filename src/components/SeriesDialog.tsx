@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { saveSeries, parseTorPdf, parseTorExcel, getNiveisDeReuniao, type ContentRow } from "@/lib/actions/meeting-records";
 import type { ParsedTor } from "@/lib/tor-parser";
 import { PERIODICITY } from "@/lib/constants";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { LIMITE_SEM_CONFIRMAR, niveisComPessoas, pessoasDosNiveis, type NiveisDeReuniao } from "@/lib/reuniao-niveis";
 import { PeoplePicker, type Person } from "./PeoplePicker";
 import { Avatar } from "@/components/ui/Avatar";
@@ -258,9 +259,10 @@ export function SeriesDialog({
   const onImport = (file: File) => {
     setError(""); setImported("");
     const fd = new FormData();
-    fd.append("file", file);
     const isExcel = /\.xlsx?$/i.test(file.name) || /sheet|excel/i.test(file.type);
     startImport(async () => {
+      const naoFoi = await juntarArquivos(fd, [{ campo: "file", arquivos: [file] }]);
+      if (naoFoi) { setError(naoFoi); return; }
       const res = isExcel ? await parseTorExcel(fd) : await parseTorPdf(fd);
       if (!res.ok) { setError(res.error); return; }
       applyParsed(res.data);

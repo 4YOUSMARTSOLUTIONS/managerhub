@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ImagePlus, Info, ThumbsUp, X } from "lucide-react";
 import { DetailModal } from "@/components/ui/DetailModal";
 import { criarSugestao, descartarPrintSugestao, editarSugestao, enviarPrintSugestao } from "@/lib/actions/sugestoes";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { MAX_PRINTS_SUGESTAO, MIMES_PRINT_SUGESTAO, parecidas, type Sugestao } from "@/lib/sugestoes";
 import { MODULES, MODULE_GROUPS, modulesInGroup } from "@/lib/modules";
 
@@ -54,7 +55,8 @@ export function FormSugestao({ inicial, urlsIniciais, todas, onFechar, onAbrir, 
     void (async () => {
       for (const f of imagens) {
         const fd = new FormData();
-        fd.set("file", f);
+        const naoFoi = await juntarArquivos(fd, [{ campo: "file", arquivos: [f] }]);
+        if (naoFoi) { setErro(naoFoi); break; }
         const r = await enviarPrintSugestao(fd);
         if (r.error || !r.arquivo) { setErro(r.error ?? "Não foi possível enviar a imagem."); break; }
         setPrints((p) => [...p, { arquivo: r.arquivo as string, url: r.url ?? null }]);

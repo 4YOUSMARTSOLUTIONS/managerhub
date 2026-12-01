@@ -15,6 +15,19 @@ export const TAMANHO_ANEXO = 10 * 1024 * 1024; // 10 MB
 export const TAMANHO_FOTO = 5 * 1024 * 1024; // 5 MB
 export const TAMANHO_AUDIO = 25 * 1024 * 1024; // 25 MB, ~70 min a 48 kbps
 
+/**
+ * Até aqui, somando os arquivos do formulário, eles vão junto com ele para a
+ * action. Acima disso passam pelo bucket temporário, porque a Vercel recusa (413)
+ * todo envio maior que 4,5 MB antes de chegar ao sistema. A folga é dos outros
+ * campos. Ver `juntarArquivos` (src/lib/enviar-arquivos.ts).
+ */
+export const LIMITE_JUNTO = 3.5 * 1024 * 1024;
+export const BUCKET_ENVIOS = "envios";
+/** O maior arquivo que alguma tela aceita; o bucket temporário usa o mesmo número. */
+export const TAMANHO_ENVIO = TAMANHO_AUDIO;
+/** O que vai no formulário no lugar do arquivo que passou pelo bucket temporário. */
+export type ArquivoEnviado = { envio: string; nome: string; tipo: string };
+
 export const MIMES_ANEXO = [
   "image/jpeg", "image/png", "image/webp", "image/gif", "image/heic",
   "application/pdf",

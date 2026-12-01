@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { recusaDeUpload, TAMANHO_FOTO, MIMES_FOTO } from "@/lib/uploads";
 import { souGestorDe } from "@/lib/team";
+import { arquivosDoFormulario } from "@/lib/receber-arquivos";
 
 const BUCKET = "checklist-photos";
 function isAdminRole(role: Enums<"member_role">) { return role === "owner" || role === "admin"; }
@@ -176,6 +177,15 @@ type RunPayload = { checklist_id: string; run_id?: string | null; schedule_id?: 
 const DRAFT_TTL_MS = 60 * 60 * 1000;
 
 async function persistRun(ctx: Ctx, formData: FormData, p: RunPayload, finalize: boolean): Promise<ActionState & { runId?: string }> {
+  // fotos só na finalização (não são guardadas no rascunho), e lidas antes de
+  // gravar: se uma não chegar, a execução não fica concluída sem ela
+  const fotos = new Map<string, File[]>();
+  if (finalize) {
+    for (const item of new Set(p.answers.map((a) => a.item_id))) {
+      fotos.set(item, await arquivosDoFormulario(formData, `photo:${item}`, ctx.userId));
+    }
+  }
+
   // Sim/Não pontua igual à conformidade: "Não" é não conformidade, só muda o rótulo
   // na tela. Por isso ambos gravam na mesma coluna (conforme/nao_conforme/na).
   let conform = 0, nonconform = 0, na = 0;
@@ -229,12 +239,10 @@ async function persistRun(ctx: Ctx, formData: FormData, p: RunPayload, finalize:
     })));
   }
 
-  // fotos só na finalização (não são guardadas no rascunho)
   if (finalize) {
     for (const a of p.answers) {
-      const files = formData.getAll(`photo:${a.item_id}`) as File[];
-      for (const file of files) {
-        if (!(file instanceof File) || file.size === 0) continue;
+      for (const file of fotos.get(a.item_id) ?? []) {
+        if (file.size === 0) continue;
         if (recusaDeUpload(file, TAMANHO_FOTO, MIMES_FOTO)) continue;
         const safe = file.name.replace(/[^\w.\-]+/g, "_");
         const path = `${ctx.tenantId}/${runId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;

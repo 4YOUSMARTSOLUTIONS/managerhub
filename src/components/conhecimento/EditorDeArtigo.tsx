@@ -11,6 +11,7 @@ import { Markdown } from "@/components/conhecimento/Markdown";
 import { confirmDialog } from "@/components/ui/confirm";
 import { apagarArtigo, enviarImagemConhecimento, salvarArtigo } from "@/lib/actions/conhecimento";
 import { slugDe } from "@/lib/conhecimento";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { MODULES, MODULE_GROUPS, modulesInGroup } from "@/lib/modules";
 
 export type ArtigoEditavel = {
@@ -89,9 +90,11 @@ export function EditorDeArtigo({ inicial, imagens: imagensIniciais }: {
   const subirImagem = (file: File) => {
     setErro("");
     setEnviandoImagem(true);
-    const fd = new FormData();
-    fd.set("file", file);
-    void enviarImagemConhecimento(fd).then((r) => {
+    void (async (): ReturnType<typeof enviarImagemConhecimento> => {
+      const fd = new FormData();
+      const error = await juntarArquivos(fd, [{ campo: "file", arquivos: [file] }]);
+      return error ? { error } : enviarImagemConhecimento(fd);
+    })().then((r) => {
       setEnviandoImagem(false);
       if (r.error || !r.arquivo) { setErro(r.error ?? "Não foi possível enviar a imagem."); return; }
       if (r.url) setImagens((m) => ({ ...m, [r.arquivo as string]: r.url as string }));

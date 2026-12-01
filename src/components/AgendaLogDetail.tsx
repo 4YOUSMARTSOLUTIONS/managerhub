@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/Badge";
 import { confirmDialog } from "@/components/ui/confirm";
 import { AGENDA_STATUS_LABEL, AGENDA_STATUS_TONE } from "@/lib/constants";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { formatDateTime, shortName } from "@/lib/format";
 import type { Enums } from "@/types/database";
 import {
@@ -114,9 +115,11 @@ export function AgendaLogDetail({
     if (!files || !files.length || !logId) return;
     const fd = new FormData();
     fd.append("log_id", logId);
-    Array.from(files).forEach((f) => fd.append("files", f));
+    // lido já: a tela limpa o campo logo depois, e a lista do navegador esvazia junto
+    const arquivos = Array.from(files);
     start(async () => {
-      const r = await uploadLogAttachments(fd);
+      const naoFoi = await juntarArquivos(fd, [{ campo: "files", arquivos }]);
+      const r = naoFoi ? { error: naoFoi } : await uploadLogAttachments(fd);
       if (r.error) { toast.error(r.error); return; }
       await reload();
     });

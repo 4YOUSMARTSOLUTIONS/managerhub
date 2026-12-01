@@ -7,6 +7,7 @@ import { createAction, updateAction } from "@/lib/actions/actions";
 import { generateActionsAI } from "@/lib/actions/ai";
 import { formatDate } from "@/lib/format";
 import { PRIORITY } from "@/lib/constants";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { PeoplePicker, type Person } from "./PeoplePicker";
 import { SearchSelect } from "./SearchSelect";
 
@@ -321,12 +322,16 @@ export function ActionDialog({
 
     const fd = new FormData();
     fd.append("payload", JSON.stringify(payload));
-    for (const f of files) fd.append("files", f);
-    cleanDemandas.forEach((d, i) => d.files.forEach((f) => fd.append(`files_${i}`, f)));
+    const anexos = [
+      { campo: "files", arquivos: files },
+      ...cleanDemandas.map((d, i) => ({ campo: `files_${i}`, arquivos: d.files })),
+    ];
 
     // editar ação existente: os arquivos escolhidos aqui se somam aos que ela já tem
     if (editingActionId) {
       start(async () => {
+        const naoFoi = await juntarArquivos(fd, anexos);
+        if (naoFoi) { setError(naoFoi); return; }
         const res = await updateAction(editingActionId, fd);
         if (res.error) { setError(res.error); return; }
         // confirmação com o número da ação: sem isso o formulário só fechava
@@ -339,6 +344,8 @@ export function ActionDialog({
     }
 
     start(async () => {
+      const naoFoi = await juntarArquivos(fd, anexos);
+      if (naoFoi) { setError(naoFoi); return; }
       const res = await createAction(fd);
       if (res.error) { setError(res.error); return; }
       // confirmação com o número da ação: sem isso o formulário só fechava

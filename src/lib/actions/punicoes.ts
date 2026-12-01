@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { actionContext, dpActionContext } from "./context";
 import { souGestorDe } from "@/lib/team";
 import { wantsActive } from "@/lib/catalogGuard";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 import { MIMES_ANEXO, TAMANHO_ANEXO, recusaDeUpload } from "@/lib/uploads";
 import type { ActionState } from "./types";
 import type { Enums } from "@/types/database";
@@ -300,9 +301,9 @@ export async function anexarDocumentoAssinado(formData: FormData): Promise<Actio
   try {
     const { supabase, tenantId, userId } = await actionContext();
     const id = String(formData.get("id") ?? "");
-    const file = formData.get("file");
     if (!id) return { error: "Lançamento inválido." };
-    if (!(file instanceof File)) return { error: "Escolha o arquivo assinado." };
+    const file = await arquivoDoFormulario(formData, "file", userId);
+    if (!file) return { error: "Escolha o arquivo assinado." };
 
     const recusa = recusaDeUpload(file, TAMANHO_ANEXO, MIMES_ANEXO);
     if (recusa) return { error: recusa };

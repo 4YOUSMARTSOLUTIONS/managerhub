@@ -17,6 +17,7 @@ import {
   anexarDocumentoAssinado, cancelarPunicao, decidirPunicao, excluirRascunhoPunicao,
   getDocumentoAssinadoUrl, removerDocumentoAssinado, salvarRascunhoPunicao, submeterPunicao,
 } from "@/lib/actions/punicoes";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import type { Enums } from "@/types/database";
 
 export type PunicaoRow = {
@@ -534,9 +535,9 @@ function Anexo({
     onErro("");
     const fd = new FormData();
     fd.set("id", linha.id);
-    fd.set("file", file);
     iniciar(async () => {
-      const r = await anexarDocumentoAssinado(fd);
+      const naoFoi = await juntarArquivos(fd, [{ campo: "file", arquivos: [file] }]);
+      const r = naoFoi ? { error: naoFoi } : await anexarDocumentoAssinado(fd);
       if (r.error) onErro(r.error);
       onFeito();
     });

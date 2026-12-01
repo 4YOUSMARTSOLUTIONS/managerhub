@@ -20,6 +20,7 @@ import {
   CHECKLIST_TASK_STATUS_LABEL, CHECKLIST_TASK_STATUS_TONE,
 } from "@/lib/constants";
 import { currentOccurrence, type Occurrence } from "@/lib/checklist-schedule";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { formatDate, formatDateTime, formatDuration, shortName } from "@/lib/format";
 
 /** duração em segundos entre início e conclusão (null se faltar dado) */
@@ -804,8 +805,9 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
     }
     const fd = new FormData();
     fd.set("payload", JSON.stringify({ checklist_id: checklist.id, run_id: runId, schedule_id: scheduleId, unit_id: unitId, period_key: periodKey, started_at: startedAt, answers: buildAnswers() }));
-    for (const it of checklist.items) for (const f of (ans[it.id]?.files ?? [])) fd.append(`photo:${it.id}`, f);
     start(async () => {
+      const naoFoi = await juntarArquivos(fd, checklist.items.map((it) => ({ campo: `photo:${it.id}`, arquivos: ans[it.id]?.files ?? [] })));
+      if (naoFoi) { setError(naoFoi); return; }
       const r = await submitRun(fd);
       if (r?.error) { setError(r.error); return; }
       onClose(); router.refresh();

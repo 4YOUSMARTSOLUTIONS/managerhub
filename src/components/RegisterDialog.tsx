@@ -8,6 +8,7 @@ import { LIMITE_SEM_CONFIRMAR, niveisComPessoas, type NiveisDeReuniao } from "@/
 import { createAction } from "@/lib/actions/actions";
 import { generateMeetingAI, generateActionsAI } from "@/lib/actions/ai";
 import { PERIODICITY } from "@/lib/constants";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { formatTime } from "@/lib/format";
 import { Avatar } from "@/components/ui/Avatar";
 import { PeoplePicker, type Person } from "./PeoplePicker";
@@ -193,9 +194,11 @@ export function RegisterDialog({
       for (const ca of collected) {
         const fd = new FormData();
         fd.append("payload", JSON.stringify({ ...ca.payload, occurrence_id: occId }));
-        ca.headerFiles.forEach((f) => fd.append("files", f));
-        ca.demandaFiles.forEach((files, i) => files.forEach((f) => fd.append(`files_${i}`, f)));
-        const r2 = await createAction(fd);
+        const naoFoi = await juntarArquivos(fd, [
+          { campo: "files", arquivos: ca.headerFiles },
+          ...ca.demandaFiles.map((arquivos, i) => ({ campo: `files_${i}`, arquivos })),
+        ]);
+        const r2 = naoFoi ? { error: naoFoi } : await createAction(fd);
         if (r2.error) { setError("Reunião finalizada, mas falhou ao criar uma ação: " + r2.error); router.refresh(); return; }
       }
 

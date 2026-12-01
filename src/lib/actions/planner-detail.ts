@@ -5,6 +5,7 @@ import { actionContext } from "./context";
 import type { ActionState } from "./types";
 import { quadroDe, SO_PARTICIPANTE, type Ctx } from "./planner-shared";
 import { posicaoNoFim } from "@/lib/planner-position";
+import { arquivosDoFormulario } from "@/lib/receber-arquivos";
 import { recusaDeUpload, TAMANHO_ANEXO, MIMES_ANEXO } from "@/lib/uploads";
 
 /**
@@ -239,7 +240,7 @@ export async function uploadTaskAttachment(formData: FormData): Promise<ActionSt
     if (!alvo) return { error: "Tarefa não encontrada." };
     if (!alvo.participante) return { error: SO_PARTICIPANTE };
 
-    const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+    const files = (await arquivosDoFormulario(formData, "files", ctx.userId)).filter((f) => f.size > 0);
     if (files.length === 0) return { error: "Escolha um arquivo." };
     for (const f of files) {
       const recusa = recusaDeUpload(f, TAMANHO_ANEXO, MIMES_ANEXO);

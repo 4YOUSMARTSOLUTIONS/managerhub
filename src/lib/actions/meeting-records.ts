@@ -10,6 +10,7 @@ import type { NiveisDeReuniao } from "@/lib/reuniao-niveis";
 import type { ActionState } from "./types";
 import type { OccurrenceRow } from "@/components/MeetingRecords";
 import { OCC_PAGE_SIZE } from "@/lib/constants";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Enums } from "@/types/database";
 import type { DemandaInfo } from "@/components/DemandaPanel";
@@ -447,9 +448,9 @@ export type ParseTorResult = { ok: true; data: ParsedTor } | { ok: false; error:
 
 export async function parseTorPdf(formData: FormData): Promise<ParseTorResult> {
   try {
-    await actionContext(); // garante sessão
-    const file = formData.get("file");
-    if (!(file instanceof File)) return { ok: false, error: "Arquivo inválido." };
+    const { userId } = await actionContext(); // garante sessão
+    const file = await arquivoDoFormulario(formData, "file", userId);
+    if (!file) return { ok: false, error: "Arquivo inválido." };
     if (file.size > 15 * 1024 * 1024) return { ok: false, error: "Arquivo muito grande (máx. 15 MB)." };
 
     const buf = new Uint8Array(await file.arrayBuffer());
@@ -478,9 +479,9 @@ export async function parseTorPdf(formData: FormData): Promise<ParseTorResult> {
 /** Importa o TOR de um Excel no padrão SDPO (mesmo ParsedTor do PDF). */
 export async function parseTorExcel(formData: FormData): Promise<ParseTorResult> {
   try {
-    await actionContext(); // garante sessão
-    const file = formData.get("file");
-    if (!(file instanceof File)) return { ok: false, error: "Arquivo inválido." };
+    const { userId } = await actionContext(); // garante sessão
+    const file = await arquivoDoFormulario(formData, "file", userId);
+    if (!file) return { ok: false, error: "Arquivo inválido." };
     if (file.size > 15 * 1024 * 1024) return { ok: false, error: "Arquivo muito grande (máx. 15 MB)." };
 
     const buf = new Uint8Array(await file.arrayBuffer());

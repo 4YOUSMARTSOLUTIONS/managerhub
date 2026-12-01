@@ -22,6 +22,7 @@ import {
   FEEDBACK_TYPE_LABEL, FEEDBACK_TYPE_TONE, FEEDBACK_VISIBILITY_LABEL, FEEDBACK_CHANNEL_LABEL,
   PDI_STATUS_LABEL, PDI_STATUS_TONE,
 } from "@/lib/constants";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { shortName, formatDate, formatDateTime } from "@/lib/format";
 import type { Enums } from "@/types/database";
 import { confirmDialog } from "@/components/ui/confirm";
@@ -799,8 +800,9 @@ function FeedbackDialog({ mode, row, subjectOptions, competencies, aiEnabled, on
     const payload = { ...(mode === "edit" ? { id: row!.id } : {}), subject_user_id: subjectId, feedback_date: date, type, channel: channel || null, title, situation, behavior, impact, next_steps: nextSteps, notes, visibility, competency_ids: compIds };
     const fd = new FormData();
     fd.set("payload", JSON.stringify(payload));
-    for (const f of files) fd.append("files", f);
     start(async () => {
+      const naoFoi = await juntarArquivos(fd, [{ campo: "files", arquivos: files }]);
+      if (naoFoi) { setError(naoFoi); return; }
       const r = mode === "edit" ? await updateFeedback(fd) : await createFeedback(fd);
       if (r?.error) { setError(r.error); return; }
       onClose(); router.refresh();

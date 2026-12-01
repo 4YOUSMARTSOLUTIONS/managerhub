@@ -10,6 +10,7 @@ import type { Database } from "@/types/database";
 import { souGestorDe } from "@/lib/team";
 import { recusaDeUpload, TAMANHO_ANEXO, MIMES_ANEXO } from "@/lib/uploads";
 import { farolAttainment, exigeEvidencia } from "@/lib/goals-farol";
+import { arquivosDoFormulario } from "@/lib/receber-arquivos";
 
 const BUCKET_EVIDENCIA = "goal-evidence";
 
@@ -552,7 +553,7 @@ export async function uploadGoalEvidence(formData: FormData): Promise<ActionStat
     if ("error" in alvo) return alvo;
     if (alvo.aprovada) return { error: "Competência aprovada: a evidência não pode mais ser alterada." };
 
-    const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+    const files = (await arquivosDoFormulario(formData, "files", ctx.userId)).filter((f) => f.size > 0);
     if (files.length === 0) return { error: "Selecione ao menos um arquivo." };
 
     for (const file of files) {

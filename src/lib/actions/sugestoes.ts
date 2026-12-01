@@ -8,6 +8,7 @@ import {
   BUCKET_SUGESTOES, MAX_PRINTS_SUGESTAO, MIMES_PRINT_SUGESTAO, TAMANHO_PRINT_SUGESTAO,
   type ComentarioSugestao, type SugestaoStatus,
 } from "@/lib/sugestoes";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 
 /**
  * Sugestões (LUIZ, 18/11/2026). O banco decide quem pode o quê (as RPCs
@@ -173,8 +174,8 @@ export async function moderarSugestao(id: string, ocultar: boolean, motivo: stri
 export async function enviarPrintSugestao(formData: FormData): Promise<{ error?: string; arquivo?: string; url?: string }> {
   try {
     const { supabase, userId } = await actionContext();
-    const file = formData.get("file");
-    if (!(file instanceof File)) return { error: "Escolha a imagem." };
+    const file = await arquivoDoFormulario(formData, "file", userId);
+    if (!file) return { error: "Escolha a imagem." };
     const recusa = recusaDeUpload(file, TAMANHO_PRINT_SUGESTAO, MIMES_PRINT_SUGESTAO);
     if (recusa) return { error: recusa };
     const ext = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" } as Record<string, string>)[

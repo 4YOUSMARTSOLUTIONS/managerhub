@@ -6,6 +6,7 @@ import type { ActionState } from "./types";
 import type { Enums } from "@/types/database";
 import type { FilterOptions } from "@/components/ActionsManager";
 import { fetchAll } from "@/lib/supabase/fetch-all";
+import { arquivosDoFormulario } from "@/lib/receber-arquivos";
 import { recusaDeUpload, TAMANHO_ANEXO, MIMES_ANEXO } from "@/lib/uploads";
 
 const BUCKET = "action-attachments";
@@ -47,6 +48,7 @@ export async function createAction(formData: FormData): Promise<ActionState> {
       return { error: "Para ações do Programa de Excelência, informe Pilar, Seção e Item." };
     }
 
+    const anexos = await lerAnexos(formData, userId);
     const { data: result, error } = await supabase.rpc("create_action", { p_data: { ...payload, demandas } });
     if (error) return { error: error.message };
     const res = (result ?? {}) as { action_id: string; demanda_ids?: string[] };
@@ -55,7 +57,7 @@ export async function createAction(formData: FormData): Promise<ActionState> {
 
     // o número (gerado pelo banco) vai na confirmação: quem cria sabe que registrou
     const [falhas, { data: criada }] = await Promise.all([
-      gravarAnexos(supabase, tenantId, userId, actionId, demandaIds, formData),
+      gravarAnexos(supabase, tenantId, userId, actionId, demandaIds, anexos),
       supabase.from("actions").select("code").eq("id", actionId).maybeSingle(),
     ]);
     const message = criada?.code != null ? `Ação #${criada.code} criada.` : "Ação criada.";
@@ -71,9 +73,26 @@ export async function createAction(formData: FormData): Promise<ActionState> {
 const avisoDeAnexos = (n: number) =>
   `A ação foi salva, mas ${n === 1 ? "1 anexo não foi enviado" : `${n} anexos não foram enviados`}. Confira o tipo e o tamanho do arquivo.`;
 
+type AnexosDaAcao = { gerais: File[]; porDemanda: Map<number, File[]> };
+
 /**
- * Grava os anexos do formulário, na criação e na edição, e devolve quantos
- * ficaram de fora. `files` são os gerais; `files_N` seguem a ordem de `demandaIds`.
+ * Lê os anexos do formulário, antes de gravar a ação: `files` são os gerais e
+ * `files_N`, os da demanda N, na ordem em que as demandas foram enviadas.
+ */
+async function lerAnexos(formData: FormData, userId: string): Promise<AnexosDaAcao> {
+  const ler = async (campo: string) =>
+    (await arquivosDoFormulario(formData, campo, userId)).filter((f) => f.size > 0);
+  const porDemanda = new Map<number, File[]>();
+  for (const campo of new Set(formData.keys())) {
+    const n = /^files_(\d+)$/.exec(campo)?.[1];
+    if (n) porDemanda.set(Number(n), await ler(campo));
+  }
+  return { gerais: await ler("files"), porDemanda };
+}
+
+/**
+ * Grava os anexos da ação, na criação e na edição, e devolve quantos ficaram de
+ * fora. Os de cada demanda seguem a ordem de `demandaIds`.
  */
 async function gravarAnexos(
   supabase: Awaited<ReturnType<typeof actionContext>>["supabase"],
@@ -81,7 +100,7 @@ async function gravarAnexos(
   userId: string,
   actionId: string,
   demandaIds: string[],
-  formData: FormData,
+  anexos: AnexosDaAcao,
 ): Promise<number> {
   let falhas = 0;
   const uploadOne = async (file: File, demandaId: string | null) => {
@@ -108,13 +127,11 @@ async function gravarAnexos(
   };
 
   // anexos gerais (para todas as ações)
-  const headerFiles = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
-  for (const file of headerFiles) await uploadOne(file, null);
+  for (const file of anexos.gerais) await uploadOne(file, null);
 
   // anexos por demanda/ação (alinhados à ordem das demandas)
   for (let i = 0; i < demandaIds.length; i++) {
-    const dFiles = formData.getAll(`files_${i}`).filter((f): f is File => f instanceof File && f.size > 0);
-    for (const file of dFiles) await uploadOne(file, demandaIds[i]);
+    for (const file of anexos.porDemanda.get(i) ?? []) await uploadOne(file, demandaIds[i]);
   }
   return falhas;
 }
@@ -524,13 +541,14 @@ export async function updateAction(actionId: string, formData: FormData): Promis
     if (!(formData instanceof FormData)) return { error: "O sistema foi atualizado. Recarregue a página e salve de novo." };
     const raw = String(formData.get("payload") ?? "");
     if (!raw) return { error: "Dados inválidos." };
+    const anexos = await lerAnexos(formData, userId);
     const { data, error } = await supabase.rpc("update_action", { p_id: actionId, p_data: JSON.parse(raw) as never });
     if (error) return { error: error.message };
 
     const demandaIds = ((data ?? {}) as { demanda_ids?: string[] }).demanda_ids ?? [];
     // o número vai na confirmação, como na criação
     const [falhas, { data: salva }] = await Promise.all([
-      gravarAnexos(supabase, tenantId, userId, actionId, demandaIds, formData),
+      gravarAnexos(supabase, tenantId, userId, actionId, demandaIds, anexos),
       supabase.from("actions").select("code").eq("id", actionId).maybeSingle(),
     ]);
     const message = salva?.code != null ? `Ação #${salva.code} atualizada.` : "Ação atualizada.";

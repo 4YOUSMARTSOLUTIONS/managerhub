@@ -2587,6 +2587,7 @@ export type Database = {
       easter_sunday: { Args: { p_year: number }; Returns: string }
       national_holiday_name: { Args: { p_date: string }; Returns: string | null }
       // fila dos e-mails de ações e chamados (30/11/2026): só service role, com o segredo do Vault
+      envios_vencidos: { Args: Record<PropertyKey, never>; Returns: string[] }
       avisos_email_pegar: { Args: { p_segredo: string; p_max?: number }; Returns: Json[] }
       avisos_email_concluir: {
         Args: { p_segredo: string; p_lote: string; p_ok: boolean; p_para: string; p_assunto: string; p_erro?: string | null }

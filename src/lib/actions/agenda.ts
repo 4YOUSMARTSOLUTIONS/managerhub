@@ -8,6 +8,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 import { recusaDeUpload, TAMANHO_ANEXO, MIMES_ANEXO } from "@/lib/uploads";
 import { fetchAll, emLotes } from "@/lib/supabase/fetch-all";
+import { arquivosDoFormulario } from "@/lib/receber-arquivos";
 
 const BUCKET = "agenda-attachments";
 type Ctx = { supabase: SupabaseClient<Database>; tenantId: string; userId: string; role: Enums<"member_role"> };
@@ -376,7 +377,7 @@ export async function uploadLogAttachments(formData: FormData): Promise<ActionSt
     const ctx = await actionContext();
     const logId = String(formData.get("log_id") ?? "");
     if (!logId) return { error: "Registro inválido." };
-    const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+    const files = (await arquivosDoFormulario(formData, "files", ctx.userId)).filter((f) => f.size > 0);
     for (const f of files) { const r = recusaDeUpload(f, TAMANHO_ANEXO, MIMES_ANEXO); if (r) return { error: r }; }
     for (const file of files) {
       const safe = file.name.replace(/[^\w.\-]+/g, "_");
