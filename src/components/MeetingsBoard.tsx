@@ -6,11 +6,16 @@ import { RoomCalendar, type CalMeeting, type CalRoom, type View } from "./RoomCa
 import { NewMeetingDialog, type Prefill, type Routine } from "./NewMeetingDialog";
 import { MeetingsTable } from "./MeetingsTable";
 import type { Person } from "./PeoplePicker";
+import type { SalaDaUnidade } from "@/lib/salas";
 import type { Enums } from "@/types/database";
 
 export function MeetingsBoard({
   meetings,
   rooms,
+  salasDoForm,
+  detalhes,
+  unidades,
+  todasUnidades,
   routines,
   people,
   userId,
@@ -18,7 +23,15 @@ export function MeetingsBoard({
   customHolidays = [],
 }: {
   meetings: CalMeeting[];
+  /** as do recorte do topo: filtro e legenda do calendário */
   rooms: CalRoom[];
+  /** todas, com a unidade: o formulário escolhe uma por unidade */
+  salasDoForm: SalaDaUnidade[];
+  /** lugares e recursos de cada sala */
+  detalhes: CalRoom[];
+  /** as unidades que a pessoa vê */
+  unidades: { id: string; name: string }[];
+  todasUnidades: { id: string; name: string }[];
   routines: Routine[];
   people: Person[];
   userId: string;
@@ -81,7 +94,7 @@ export function MeetingsBoard({
         onEdit={openEdit}
       />
 
-      <NewMeetingDialog open={open} onClose={() => setOpen(false)} initial={prefill} editing={editing} rooms={rooms} routines={routines} people={people} customHolidays={customHolidays} />
+      <NewMeetingDialog open={open} onClose={() => setOpen(false)} initial={prefill} editing={editing} salas={salasDoForm} detalhes={detalhes} unidades={unidades} todasUnidades={todasUnidades} routines={routines} people={people} customHolidays={customHolidays} />
     </>
   );
 }

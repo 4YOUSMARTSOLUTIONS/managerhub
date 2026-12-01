@@ -9,6 +9,11 @@ import type { Enums, Tables } from "@/types/database";
 export type UnitOpt = { id: string; name: string };
 export type UnitScope = {
   units: UnitOpt[]; // unidades que o usuário PODE ver (para o seletor)
+  /**
+   * todas as unidades da empresa, só para dar nome às coisas: a sala da outra
+   * unidade numa reunião conjunta, por exemplo. Nunca para filtrar
+   */
+  todas: UnitOpt[];
   allowedUnitIds: string[];
   unrestricted: boolean; // true = enxerga todas as unidades do tenant
   activeUnitId: string | null; // null = "Todas"
@@ -207,7 +212,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
     isAvaliadorBlitz,
     isAjustaEquipe,
     isSeguranca,
-    unitScope: { units: allowed, allowedUnitIds, unrestricted, activeUnitId, locked: allowed.length === 1 },
+    unitScope: { units: allowed, todas: allUnits, allowedUnitIds, unrestricted, activeUnitId, locked: allowed.length === 1 },
     isSuperAdmin,
     companyScope,
   };

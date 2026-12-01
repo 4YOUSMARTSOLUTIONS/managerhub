@@ -11,6 +11,7 @@ import {
 } from "@/lib/constants";
 import { Badge } from "@/components/ui/Badge";
 import { formatDate, formatDateTime, formatDuration, shortName } from "@/lib/format";
+import { salasPorExtenso } from "@/lib/salas";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -106,8 +107,13 @@ export function MeetingOccurrenceDetail({ occurrenceId, onClose }: { occurrenceI
             <>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center", fontSize: "0.82rem" }}>
                 {detail.status === "cancelled" && <Badge tone="red">Cancelada</Badge>}
-                {detail.autoFinished && <Badge tone="amber">Finalização automática</Badge>}
-                {detail.roomName && <Badge tone="blue">Sala: {detail.roomName}</Badge>}
+                {/* uma cor por linha: o registro por concluir é o que pede ação */}
+                {detail.registroPendente
+                  ? <Badge tone="amber">Registro por concluir</Badge>
+                  : detail.autoFinished && <Badge variant="quiet">Finalização automática</Badge>}
+                {detail.salas.length > 0 && (
+                  <span className="soft">{detail.salas.length > 1 ? "Salas" : "Sala"}: {salasPorExtenso(detail.salas)}</span>
+                )}
                 <span className="soft">Registrado por: {detail.registeredByName ?? "—"}</span>
               </div>
               {detail.meetingLink && (
@@ -118,7 +124,8 @@ export function MeetingOccurrenceDetail({ occurrenceId, onClose }: { occurrenceI
               )}
               {detail.autoFinished && (
                 <p className="soft" style={{ fontSize: "0.8rem", margin: 0 }}>
-                  Esta reunião foi encerrada automaticamente pelo sistema por ultrapassar 3x o tempo previsto sem finalização manual.
+                  O sistema encerrou esta reunião porque ela passou de 3 vezes o tempo previsto.
+                  {detail.registroPendente && " Para concluir o registro e criar as ações anotadas, use Concluir registro na lista de registros."}
                 </p>
               )}
 

@@ -9,6 +9,7 @@ import { deleteMeeting } from "@/lib/actions/meetings";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
 import { MEETING_STATUS, MEETING_STATUS_TONE } from "@/lib/constants";
 import { formatDateTime, formatTime } from "@/lib/format";
+import { salasPorExtenso } from "@/lib/salas";
 import type { CalMeeting, View } from "./RoomCalendar";
 import type { Enums } from "@/types/database";
 
@@ -66,7 +67,7 @@ export function MeetingsTable({
   const rows = useMemo(
     () =>
       meetings
-        .filter((m) => roomFilter === "all" || m.room?.id === roomFilter)
+        .filter((m) => roomFilter === "all" || m.rooms.some((r) => r.id === roomFilter))
         .filter((m) => {
           const t = new Date(m.starts_at);
           return t >= start && t < end;
@@ -96,12 +97,19 @@ export function MeetingsTable({
                 <tr key={m.id}>
                   <td style={{ fontWeight: 600 }}>{m.title}</td>
                   <td>
-                    {m.room ? (
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                        <span style={{ width: 9, height: 9, borderRadius: 3, background: m.room.color }} />
-                        {m.room.name}
+                    {m.rooms.length > 0 ? (
+                      <span style={{ display: "inline-flex", flexWrap: "wrap", alignItems: "center", gap: "0.2rem 0.8rem" }}>
+                        {m.rooms.map((r) => (
+                          <span key={r.id} style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", whiteSpace: "nowrap" }}>
+                            <span style={{ width: 9, height: 9, borderRadius: 3, background: r.color }} />
+                            {r.name}
+                          </span>
+                        ))}
                       </span>
                     ) : <span className="soft">—</span>}
+                    {m.salasFaltando.length > 0 && m.status === "scheduled" && (
+                      <div style={{ fontSize: "0.76rem", color: "var(--mh-warning)" }}>Falta {salasPorExtenso(m.salasFaltando)}: já reservada</div>
+                    )}
                   </td>
                   <td className="muted" style={{ whiteSpace: "nowrap" }}>
                     {formatDateTime(m.starts_at)} <span className="soft">→ {formatTime(m.ends_at)}</span>

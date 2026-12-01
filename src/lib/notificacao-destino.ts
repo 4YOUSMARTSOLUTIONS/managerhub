@@ -41,5 +41,8 @@ export function destinoDaNotificacao(n: {
   if (n.type.startsWith("formulario_")) return "/formularios";
   // mudança de gestor ou subsetor feita em Equipes do setor: o gestor confere a equipe
   if (n.type.startsWith("equipe_")) return "/minha-equipe";
+  // data sem sala se resolve na reserva; os outros avisos são do registro
+  if (n.type === "reuniao_sem_sala") return "/salas";
+  if (n.type.startsWith("reuniao_")) return "/reunioes";
   return null;
 }

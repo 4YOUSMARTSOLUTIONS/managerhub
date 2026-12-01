@@ -317,6 +317,8 @@ export type Database = {
           id: string
           organizer_id: string | null
           room_id: string | null
+          room_ids: string[]
+          salas_faltando: string[]
           series_id: string | null
           series_slot: string | null
           series_detached: boolean
@@ -335,6 +337,8 @@ export type Database = {
           id?: string
           organizer_id?: string | null
           room_id?: string | null
+          room_ids?: string[]
+          salas_faltando?: string[]
           series_id?: string | null
           series_slot?: string | null
           series_detached?: boolean
@@ -353,6 +357,8 @@ export type Database = {
           id?: string
           organizer_id?: string | null
           room_id?: string | null
+          room_ids?: string[]
+          salas_faltando?: string[]
           series_id?: string | null
           series_slot?: string | null
           series_detached?: boolean
@@ -582,10 +588,13 @@ export type Database = {
         Update: { membership_id?: string; unit_id?: string }
         Relationships: []
       }
+      // room_ids (01/12/2026): uma sala por unidade; room_id é sempre a primeira.
+      // base_date, last_slot, last_held_on e next_time são do banco: a próxima
+      // data sai deles (ver 20261201170000_reunioes_salas_por_unidade.sql)
       meeting_series: {
-        Row: { id: string; tenant_id: string; name: string; periodicity: Database["public"]["Enums"]["meeting_periodicity"]; next_date: string | null; start_time: string | null; auto_book: boolean; ics_sequence: number; objetivo: string | null; owner: string | null; owner_user_id: string | null; room_id: string | null; is_online: boolean; participants_text: string | null; duration_min: number | null; duration_unit: string; content: Json; general_rules: Json; how_to: Json; is_active: boolean; is_private: boolean; deleted_at: string | null; created_by: string | null; created_at: string }
-        Insert: { id?: string; tenant_id: string; name: string; periodicity?: Database["public"]["Enums"]["meeting_periodicity"]; next_date?: string | null; start_time?: string | null; auto_book?: boolean; ics_sequence?: number; objetivo?: string | null; owner?: string | null; owner_user_id?: string | null; room_id?: string | null; is_online?: boolean; participants_text?: string | null; duration_min?: number | null; duration_unit?: string; content?: Json; general_rules?: Json; how_to?: Json; is_active?: boolean; is_private?: boolean; deleted_at?: string | null; created_by?: string | null; created_at?: string }
-        Update: { id?: string; tenant_id?: string; name?: string; periodicity?: Database["public"]["Enums"]["meeting_periodicity"]; next_date?: string | null; start_time?: string | null; auto_book?: boolean; ics_sequence?: number; objetivo?: string | null; owner?: string | null; owner_user_id?: string | null; room_id?: string | null; is_online?: boolean; participants_text?: string | null; duration_min?: number | null; duration_unit?: string; content?: Json; general_rules?: Json; how_to?: Json; is_active?: boolean; is_private?: boolean; deleted_at?: string | null; created_by?: string | null; created_at?: string }
+        Row: { id: string; tenant_id: string; name: string; periodicity: Database["public"]["Enums"]["meeting_periodicity"]; next_date: string | null; start_time: string | null; auto_book: boolean; ics_sequence: number; objetivo: string | null; owner: string | null; owner_user_id: string | null; room_id: string | null; room_ids: string[]; base_date: string | null; last_slot: string | null; last_held_on: string | null; next_time: string | null; is_online: boolean; participants_text: string | null; duration_min: number | null; duration_unit: string; content: Json; general_rules: Json; how_to: Json; is_active: boolean; is_private: boolean; deleted_at: string | null; created_by: string | null; created_at: string }
+        Insert: { id?: string; tenant_id: string; name: string; periodicity?: Database["public"]["Enums"]["meeting_periodicity"]; next_date?: string | null; start_time?: string | null; auto_book?: boolean; ics_sequence?: number; objetivo?: string | null; owner?: string | null; owner_user_id?: string | null; room_id?: string | null; room_ids?: string[]; base_date?: string | null; last_slot?: string | null; last_held_on?: string | null; next_time?: string | null; is_online?: boolean; participants_text?: string | null; duration_min?: number | null; duration_unit?: string; content?: Json; general_rules?: Json; how_to?: Json; is_active?: boolean; is_private?: boolean; deleted_at?: string | null; created_by?: string | null; created_at?: string }
+        Update: { id?: string; tenant_id?: string; name?: string; periodicity?: Database["public"]["Enums"]["meeting_periodicity"]; next_date?: string | null; start_time?: string | null; auto_book?: boolean; ics_sequence?: number; objetivo?: string | null; owner?: string | null; owner_user_id?: string | null; room_id?: string | null; room_ids?: string[]; base_date?: string | null; last_slot?: string | null; last_held_on?: string | null; next_time?: string | null; is_online?: boolean; participants_text?: string | null; duration_min?: number | null; duration_unit?: string; content?: Json; general_rules?: Json; how_to?: Json; is_active?: boolean; is_private?: boolean; deleted_at?: string | null; created_by?: string | null; created_at?: string }
         Relationships: []
       }
       meeting_series_participants: {
@@ -1363,9 +1372,9 @@ export type Database = {
         Relationships: []
       }
       meeting_occurrences: {
-        Row: { id: string; tenant_id: string; series_id: string; occurred_on: string; notes: string | null; decisions: string | null; transcript: string | null; registered_by: string | null; created_at: string; status: Database["public"]["Enums"]["meeting_occurrence_status"]; started_at: string | null; ended_at: string | null; duration_seconds: number | null; auto_finished: boolean; room_id: string | null; meeting_link: string | null; booking_meeting_id: string | null; draft: Json | null; deleted_at: string | null }
-        Insert: { id?: string; tenant_id: string; series_id: string; occurred_on?: string; notes?: string | null; decisions?: string | null; transcript?: string | null; registered_by?: string | null; created_at?: string; status?: Database["public"]["Enums"]["meeting_occurrence_status"]; started_at?: string | null; ended_at?: string | null; duration_seconds?: number | null; auto_finished?: boolean; room_id?: string | null; meeting_link?: string | null; booking_meeting_id?: string | null; draft?: Json | null; deleted_at?: string | null }
-        Update: { id?: string; tenant_id?: string; series_id?: string; occurred_on?: string; notes?: string | null; decisions?: string | null; transcript?: string | null; registered_by?: string | null; created_at?: string; status?: Database["public"]["Enums"]["meeting_occurrence_status"]; started_at?: string | null; ended_at?: string | null; duration_seconds?: number | null; auto_finished?: boolean; room_id?: string | null; meeting_link?: string | null; booking_meeting_id?: string | null; draft?: Json | null; deleted_at?: string | null }
+        Row: { id: string; tenant_id: string; series_id: string; occurred_on: string; notes: string | null; decisions: string | null; transcript: string | null; registered_by: string | null; created_at: string; status: Database["public"]["Enums"]["meeting_occurrence_status"]; started_at: string | null; ended_at: string | null; duration_seconds: number | null; auto_finished: boolean; room_id: string | null; room_ids: string[]; registro_pendente: boolean; meeting_link: string | null; booking_meeting_id: string | null; draft: Json | null; deleted_at: string | null }
+        Insert: { id?: string; tenant_id: string; series_id: string; occurred_on?: string; notes?: string | null; decisions?: string | null; transcript?: string | null; registered_by?: string | null; created_at?: string; status?: Database["public"]["Enums"]["meeting_occurrence_status"]; started_at?: string | null; ended_at?: string | null; duration_seconds?: number | null; auto_finished?: boolean; room_id?: string | null; room_ids?: string[]; registro_pendente?: boolean; meeting_link?: string | null; booking_meeting_id?: string | null; draft?: Json | null; deleted_at?: string | null }
+        Update: { id?: string; tenant_id?: string; series_id?: string; occurred_on?: string; notes?: string | null; decisions?: string | null; transcript?: string | null; registered_by?: string | null; created_at?: string; status?: Database["public"]["Enums"]["meeting_occurrence_status"]; started_at?: string | null; ended_at?: string | null; duration_seconds?: number | null; auto_finished?: boolean; room_id?: string | null; room_ids?: string[]; registro_pendente?: boolean; meeting_link?: string | null; booking_meeting_id?: string | null; draft?: Json | null; deleted_at?: string | null }
         Relationships: [
           {
             foreignKeyName: "meeting_occurrences_series_id_fkey"
@@ -2592,7 +2601,23 @@ export type Database = {
       demanda_assignee_reopen: { Args: { p_demanda: string; p_user: string; p_note: string }; Returns: undefined }
       create_meeting: { Args: { p_data: Json }; Returns: string }
       save_meeting_series: { Args: { p_data: Json }; Returns: string }
-      sync_series_bookings: { Args: { p_series: string }; Returns: undefined }
+      // cria e acerta as reservas; devolve as datas em que falta sala: [{ dia, texto }]
+      reuniao_reservar: { Args: { p_series: string; p_rotina?: boolean }; Returns: Json }
+      // { ocorrencia } ou, se há uma reserva avulsa de quem inicia na sala, { reserva }
+      reuniao_iniciar: {
+        Args: {
+          p_series: string; p_salas?: string[]; p_link?: string | null; p_antecipar?: boolean
+          p_proxima?: string | null; p_hora?: string | null; p_reserva?: string | null
+        }
+        Returns: Json
+      }
+      reuniao_seguinte: { Args: { p_series: string }; Returns: string | null }
+      // "andamento" ou "pendente" (o sistema já encerrou e falta concluir o registro)
+      reuniao_salvar_rascunho: { Args: { p_id: string; p_draft: Json }; Returns: string }
+      // só service role
+      reuniao_convite_dados: { Args: { p_series: string }; Returns: Json }
+      reuniao_convites_datas_pegar: { Args: { p_segredo: string }; Returns: { o_id: number; o_series: string; o_meeting: string | null }[] }
+      reuniao_convites_datas_concluir: { Args: { p_segredo: string; p_id: number }; Returns: undefined }
       topup_all_series_bookings: { Args: Record<string, never>; Returns: undefined }
       easter_sunday: { Args: { p_year: number }; Returns: string }
       national_holiday_name: { Args: { p_date: string }; Returns: string | null }
@@ -2607,11 +2632,8 @@ export type Database = {
       // feriado de verdade (nacional ou da empresa do tipo feriado), sem os dias não trabalhados
       is_feriado_legal: { Args: { p_tenant: string; p_date: string }; Returns: boolean }
       register_meeting_occurrence: { Args: { p_data: Json }; Returns: string }
-      start_meeting_occurrence: { Args: { p_series_id: string }; Returns: string }
-      anticipate_meeting_occurrence: { Args: { p_series_id: string; p_room_id?: string | null; p_link?: string | null; p_next_date?: string | null; p_next_time?: string | null }; Returns: string }
       finish_meeting_occurrence: { Args: { p_data: Json }; Returns: string }
       cancel_meeting_occurrence: { Args: { p_id: string }; Returns: undefined }
-      save_occurrence_draft: { Args: { p_id: string; p_draft: Json }; Returns: undefined }
       admin_create_employee: { Args: { p_data: Json; p_password: string }; Returns: string }
       admin_update_employee: { Args: { p_user: string; p_data: Json }; Returns: undefined }
       admin_import_employees: { Args: { p_rows: Json; p_password: string; p_simular?: boolean }; Returns: Json }

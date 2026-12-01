@@ -7,6 +7,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { deleteMeeting } from "@/lib/actions/meetings";
 import { holidayName, isSunday } from "@/lib/holidays";
+import { salasPorExtenso } from "@/lib/salas";
 import type { Prefill } from "./NewMeetingDialog";
 
 export type CalRoom = { id: string; name: string; color: string; capacity: number | null; location: string | null; resources: string[] };
@@ -17,7 +18,10 @@ export type CalMeeting = {
   starts_at: string;
   ends_at: string;
   status: keyof typeof MEETING_STATUS;
-  room: CalRoom | null;
+  /** uma por unidade (01/12/2026); a primeira dá a cor */
+  rooms: CalRoom[];
+  /** salas previstas que já estavam ocupadas nesta data */
+  salasFaltando: string[];
   created_by: string | null;
   creatorName: string | null;
   seriesId: string | null;
@@ -68,6 +72,10 @@ const toLocalInput = (d: Date) =>
   `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 
 type Ev = CalMeeting & { start: Date; end: Date };
+const nomesDasSalas = (e: CalMeeting) => salasPorExtenso(e.rooms.map((r) => r.name));
+/** "Reunião · 14:30–15:30 · Principal · MATRIZ e Vendas · FILIAL" */
+const dicaDoEvento = (e: Ev) =>
+  [e.title, `${fmtTime(e.start)}–${fmtTime(e.end)}`, nomesDasSalas(e)].filter(Boolean).join(" · ");
 
 export function RoomCalendar({
   meetings,
@@ -107,7 +115,9 @@ export function RoomCalendar({
   const events: Ev[] = useMemo(
     () =>
       meetings
-        .filter((m) => roomFilter === "all" || m.room?.id === roomFilter)
+        .filter((m) => roomFilter === "all" || m.rooms.some((r) => r.id === roomFilter))
+        // com uma sala escolhida no filtro, a cor é a dela
+        .map((m) => (roomFilter === "all" ? m : { ...m, rooms: [...m.rooms].sort((a, b) => Number(b.id === roomFilter) - Number(a.id === roomFilter)) }))
         .map((m) => ({ ...m, start: new Date(m.starts_at), end: new Date(m.ends_at) })),
     [meetings, roomFilter],
   );
@@ -350,13 +360,13 @@ function MonthView({
             {hol && <span className="cal-holiday-tag" title={hol}>{hol}</span>}
             {sun && <span className="cal-sunday-tag">Domingo</span>}
             {visible.map((e) => {
-              const color = e.room?.color ?? DEFAULT_COLOR;
+              const color = e.rooms[0]?.color ?? DEFAULT_COLOR;
               return (
                 <div
                   key={e.id}
                   className={`cal-chip${e.status === "cancelled" ? " cal-cancelled" : ""}${e.status === "in_progress" ? " cal-live" : ""}`}
                   style={{ ["--c" as string]: color, background: color + "14" }}
-                  title={`${e.title} · ${fmtTime(e.start)}–${fmtTime(e.end)}${e.room ? " · " + e.room.name : ""}`}
+                  title={dicaDoEvento(e)}
                   onClick={(ev) => { ev.stopPropagation(); onPick(e); }}
                 >
                   <span className="cal-chip-time">{fmtTime(e.start)}</span>
@@ -445,7 +455,7 @@ function TimeGrid({
                 if (en <= s) return null;
                 const top = ((s - startHour * 60) / 60) * HOUR_PX;
                 const height = Math.max(20, ((en - s) / 60) * HOUR_PX - 2);
-                const color = e.room?.color ?? DEFAULT_COLOR;
+                const color = e.rooms[0]?.color ?? DEFAULT_COLOR;
                 return (
                   <div
                     key={e.id}
@@ -459,11 +469,11 @@ function TimeGrid({
                       background: color + "1f",
                       opacity: e.status === "cancelled" ? 0.55 : 1,
                     }}
-                    title={`${e.title} · ${fmtTime(e.start)}–${fmtTime(e.end)}${e.room ? " · " + e.room.name : ""}`}
+                    title={dicaDoEvento(e)}
                     onClick={(ev) => { ev.stopPropagation(); onPick(e); }}
                   >
                     <div className="cal-ev-title" style={{ textDecoration: e.status === "cancelled" ? "line-through" : "none" }}>{e.title}</div>
-                    <div className="cal-ev-time">{fmtTime(e.start)}–{fmtTime(e.end)}{e.room ? ` · ${e.room.name}` : ""}</div>
+                    <div className="cal-ev-time">{fmtTime(e.start)}–{fmtTime(e.end)}{e.rooms.length > 0 ? ` · ${nomesDasSalas(e)}` : ""}</div>
                   </div>
                 );
               })}
@@ -539,27 +549,35 @@ function DetailModal({ ev, onClose, onEdit, onDelete }: { ev: Ev; onClose: () =>
             <br />
             <span className="muted">{fmtTime(ev.start)} – {fmtTime(ev.end)}</span>
           </Row>
-          <Row label="Sala">
-            {ev.room ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
-                  <i style={{ width: 10, height: 10, borderRadius: 3, background: ev.room.color, display: "inline-block" }} />
-                  {ev.room.name}
+          <Row label={ev.rooms.length > 1 ? "Salas" : "Sala"}>
+            <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+              {ev.rooms.length === 0 && <span className="soft">Sem sala</span>}
+              {ev.rooms.map((sala) => (
+                <div key={sala.id} style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+                  <span style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem" }}>
+                    <i style={{ width: 10, height: 10, borderRadius: 3, background: sala.color, display: "inline-block" }} />
+                    {sala.name}
+                  </span>
+                  {(sala.capacity || sala.location) && (
+                    <span className="muted" style={{ fontSize: "0.8rem" }}>
+                      {sala.capacity ? `${sala.capacity} lugares` : ""}
+                      {sala.capacity && sala.location ? " · " : ""}
+                      {sala.location ?? ""}
+                    </span>
+                  )}
+                  {sala.resources.length > 0 && (
+                    <span style={{ display: "inline-flex", flexWrap: "wrap", gap: "0.3rem" }}>
+                      {sala.resources.map((r) => <Badge key={r} variant="quiet">{r}</Badge>)}
+                    </span>
+                  )}
+                </div>
+              ))}
+              {ev.salasFaltando.length > 0 && ev.status === "scheduled" && (
+                <span style={{ fontSize: "0.82rem", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", borderRadius: 8, padding: "0.45rem 0.6rem" }}>
+                  Falta {salasPorExtenso(ev.salasFaltando)}: já estava reservada neste horário. Se a sala vagar, o sistema reserva sozinho. Para resolver antes, edite e escolha outra sala ou outro horário.
                 </span>
-                {(ev.room.capacity || ev.room.location) && (
-                  <span className="muted" style={{ fontSize: "0.8rem" }}>
-                    {ev.room.capacity ? `${ev.room.capacity} lugares` : ""}
-                    {ev.room.capacity && ev.room.location ? " · " : ""}
-                    {ev.room.location ?? ""}
-                  </span>
-                )}
-                {ev.room.resources.length > 0 && (
-                  <span style={{ display: "inline-flex", flexWrap: "wrap", gap: "0.3rem" }}>
-                    {ev.room.resources.map((r) => <Badge key={r} tone="gray">{r}</Badge>)}
-                  </span>
-                )}
-              </div>
-            ) : <span className="soft">Sem sala</span>}
+              )}
+            </div>
           </Row>
           <Row label="Status"><Badge tone={MEETING_STATUS_TONE[ev.status]}>{MEETING_STATUS[ev.status]}</Badge></Row>
           <Row label="Agendado por">

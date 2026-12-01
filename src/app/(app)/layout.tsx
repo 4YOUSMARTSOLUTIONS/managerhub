@@ -92,7 +92,7 @@ export default async function AppLayout({
           isSuperAdmin
           tenantName="Plataforma"
           userName={perfil?.full_name?.trim() || user.email?.split("@")[0] || "Owner"}
-          unitScope={{ units: [], allowedUnitIds: [], unrestricted: true, activeUnitId: null, locked: false }}
+          unitScope={{ units: [], todas: [], allowedUnitIds: [], unrestricted: true, activeUnitId: null, locked: false }}
           theme={theme}
           moduleState={CORE_ONLY_STATE}
           construction={[]}

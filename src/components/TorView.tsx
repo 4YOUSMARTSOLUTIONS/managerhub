@@ -1,6 +1,7 @@
 "use client";
 
 import { PERIODICITY } from "@/lib/constants";
+import { localDaReuniao } from "@/lib/salas";
 import type { SeriesData } from "./SeriesDialog";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
@@ -13,9 +14,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 }
 
 export function TorView({ series, participantNames }: { series: SeriesData; participantNames: string[] }) {
-  const localLabel = series.roomName
-    ? series.roomName + (series.isOnline ? " + Online" : "")
-    : series.isOnline ? "Online" : null;
+  const localLabel = localDaReuniao(series.salas, series.isOnline);
   const durLabel = series.durationMin != null
     ? `${series.durationMin} ${series.durationUnit === "h" ? "h" : "min"}`
     : null;

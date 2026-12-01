@@ -8,10 +8,12 @@ import { Tabs } from "@/components/ui/Tabs";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { confirmDialog } from "@/components/ui/confirm";
 import { PERIODICITY } from "@/lib/constants";
 import { formatDate, formatTime, formatDateTime, formatDuration } from "@/lib/format";
 import { toggleSeries, deleteSeries, deleteOccurrence, startOccurrence, anticipateOccurrence, cancelOccurrence, loadMoreOccurrences, type OccurrenceDraft } from "@/lib/actions/meeting-records";
 import { OCC_PAGE_SIZE } from "@/lib/constants";
+import { horarioDoEncerramento } from "@/lib/reuniao-encerramento";
 import { getActionFormOptions, type ActionFormOptions } from "@/lib/actions/actions";
 import { ConfirmActionButton } from "@/components/ui/ConfirmActionButton";
 import { SeriesDialog, type SeriesData, type Room, type Unit } from "./SeriesDialog";
@@ -37,6 +39,8 @@ export type OccurrenceRow = {
   occurredOn: string;
   status: OccStatus;
   autoFinished: boolean;
+  /** o sistema encerrou e falta concluir o registro (as ações só nascem aí) */
+  registroPendente: boolean;
   meetingLink: string | null;
   startedAt: string | null;
   endedAt: string | null;
@@ -72,12 +76,20 @@ function Ico({ d }: { d: string }) {
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
+/** Data e horário da próxima; a que foi movida em Salas pode ter outro horário. */
+function proximaReuniao(s: SeriesRow): string {
+  if (!s.nextDate) return "—";
+  const hora = s.nextTime ?? s.startTime;
+  return `${formatDate(s.nextDate)}${hora ? " " + hora.slice(0, 5) : ""}`;
+}
+
 export function MeetingRecords({
   series,
   occurrences,
   people,
   rooms,
   units,
+  todasUnidades,
   aiEnabled,
   currentUserId,
   role,
@@ -87,7 +99,10 @@ export function MeetingRecords({
   occurrences: OccurrenceRow[];
   people: Person[];
   rooms: Room[];
+  /** as que a pessoa vê */
   units: Unit[];
+  /** todas as da empresa, só para dar nome */
+  todasUnidades: Unit[];
   aiEnabled: boolean;
   currentUserId: string;
   role: Enums<"member_role">;
@@ -105,6 +120,9 @@ export function MeetingRecords({
     role === "owner" || role === "manager"
     || s.ownerUserId === currentUserId
     || (!s.isPrivate && role === "admin");
+  // mesmo recorte do banco (pode_operar_serie): quem inicia, finaliza e conclui
+  const canOperateSeries = (s: SeriesRow) =>
+    canDeleteSeries(s) || s.participantIds.includes(currentUserId);
   const router = useRouter();
   const [pending, start] = useTransition();
   /**
@@ -193,6 +211,11 @@ export function MeetingRecords({
   const inProgress = useMemo(() => occ.filter((o) => o.status === "in_progress"), [occ]);
   const inProgressBySeries = useMemo(() => new Map(inProgress.map((o) => [o.seriesId, o])), [inProgress]);
   const history = useMemo(() => occ.filter((o) => o.status !== "in_progress"), [occ]);
+  // o sistema encerrou e ninguém concluiu: fica no topo para quem pode concluir
+  const porConcluir = occ.filter((o) => {
+    const s = o.registroPendente ? seriesById.get(o.seriesId) : undefined;
+    return !!s && canOperateSeries(s);
+  });
 
   // duração prevista (min) de uma reunião a partir da série
   const plannedMin = (s: SeriesRow | undefined) => (s ? (s.durationMin ?? 0) * (s.durationUnit === "h" ? 60 : 1) : 0);
@@ -223,6 +246,26 @@ export function MeetingRecords({
     return () => clearInterval(t);
   }, [inProgress, seriesById, currentUserId, snoozes]);
 
+  // passou da hora em que o sistema encerra: busca de novo, uma vez por reunião,
+  // para ela sair de "em andamento" e aparecer em "falta concluir"
+  const jaAtualizou = useRef(new Set<string>());
+  useEffect(() => {
+    if (inProgress.length === 0) return;
+    const conferir = () => {
+      for (const o of inProgress) {
+        const previsto = plannedMin(seriesById.get(o.seriesId));
+        if (!o.startedAt || previsto <= 0 || jaAtualizou.current.has(o.id)) continue;
+        if (Date.now() > horarioDoEncerramento(o.startedAt, previsto).getTime() + 60000) {
+          jaAtualizou.current.add(o.id);
+          router.refresh();
+          return;
+        }
+      }
+    };
+    const t = setInterval(conferir, 30000);
+    return () => clearInterval(t);
+  }, [inProgress, seriesById, router]);
+
   const openCreate = () => { setEditing(undefined); setSeriesOpen(true); };
   const openEdit = (s: SeriesRow) => { setEditing(s); setSeriesOpen(true); };
   const openFinish = (o: OccurrenceRow) => { setFinishOcc(o); setFinishOpen(true); };
@@ -237,14 +280,34 @@ export function MeetingRecords({
     setConfirmStart(s);
   };
 
-  const runStart = (roomId: string, link: string, nextDate?: string, nextTime?: string) => {
+  const runStart = (roomIds: string[], link: string, nextDate?: string, nextTime?: string) => {
     const s = confirmStart;
     if (!s) return;
+    const iniciar = (reservaId?: string) => (anticipating && nextDate
+      ? anticipateOccurrence(s.id, { roomIds, link, nextDate, nextTime, reservaId })
+      : startOccurrence(s.id, { roomIds, link, reservaId }));
     start(async () => {
-      const r = anticipating && nextDate
-        ? await anticipateOccurrence(s.id, { roomId: roomId || null, link, nextDate, nextTime })
-        : await startOccurrence(s.id, { roomId: roomId || null, link });
-      if (r.error) { toast.error(r.error); return; } // mantém o diálogo aberto p/ trocar a sala
+      let r = await iniciar();
+      if (r.reserva) {
+        // a sala está com uma reserva avulsa da própria pessoa: só ela sabe se é desta reunião
+        const { id, titulo, sala, inicio, fim } = r.reserva;
+        const usar = await confirmDialog({
+          title: "Esta reserva é desta reunião?",
+          message: (
+            <>
+              A sala <strong>{sala}</strong> está com a sua reserva <strong>{titulo}</strong>, das {formatTime(inicio)} às {formatTime(fim)}.
+              Se for desta reunião, ela é usada agora. Se não for, escolha outra sala.
+            </>
+          ),
+          confirmLabel: "Sim, usar a reserva",
+          cancelLabel: "Escolher outra sala",
+          tone: "primary",
+        });
+        if (!usar) return;
+        r = await iniciar(id);
+      }
+      // mantém o diálogo aberto p/ trocar a sala; o texto diz qual reserva está no caminho
+      if (r.error) { toast.error(r.error, { duration: 12000 }); return; }
       setConfirmStart(null);
       router.refresh();
     });
@@ -385,12 +448,12 @@ export function MeetingRecords({
                 <td className="muted">
                   {(s.unitNames ?? []).length === 0
                     ? "—"
-                    : units.length > 0 && s.unitNames.length === units.length
+                    : todasUnidades.length > 0 && s.unitNames.length === todasUnidades.length
                       ? "Todas"
                       : s.unitNames.join(", ")}
                 </td>
                 <td className="muted" style={{ whiteSpace: "nowrap" }}>{s.lastHeldDate ? formatDateTime(s.lastHeldDate) : "—"}</td>
-                <td className="muted" style={{ whiteSpace: "nowrap" }}>{s.nextDate ? `${formatDate(s.nextDate)}${s.startTime ? " " + s.startTime.slice(0, 5) : ""}` : "—"}</td>
+                <td className="muted" style={{ whiteSpace: "nowrap" }}>{proximaReuniao(s)}</td>
                 <td className="muted">{s.participantIds.length}</td>
                 <td><Badge tone={s.isActive ? "green" : "gray"}>{s.isActive ? "Ativa" : "Inativa"}</Badge></td>
                 <td style={{ textAlign: "right" }}>
@@ -538,12 +601,22 @@ export function MeetingRecords({
                 <td className="muted">{o.presentCount}/{o.totalCount}</td>
                 <td className="muted">{o.actionsCount > 0 ? <Badge tone="blue">{o.actionsCount}</Badge> : "—"}</td>
                 <td>
-                  <Badge tone={OCC_STATUS[o.status].tone}>{OCC_STATUS[o.status].label}</Badge>
-                  {o.autoFinished && <Badge tone="amber">Automática</Badge>}
+                  {/* uma cor por linha: o registro por concluir toma o lugar da situação */}
+                  {o.registroPendente ? (
+                    <Badge tone="amber">Registro por concluir</Badge>
+                  ) : (
+                    <>
+                      <Badge tone={OCC_STATUS[o.status].tone}>{OCC_STATUS[o.status].label}</Badge>
+                      {o.autoFinished && <> <Badge variant="quiet">Automática</Badge></>}
+                    </>
+                  )}
                 </td>
                 <td className="muted">{o.registeredByName ?? "—"}</td>
                 <td style={{ textAlign: "right" }}>
                   <div style={{ display: "inline-flex", gap: "0.3rem", justifyContent: "flex-end", alignItems: "center" }}>
+                    {porConcluir.includes(o) && (
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => openFinish(o)}>Concluir registro</button>
+                    )}
                     <button type="button" className="icon-btn" title="Ver detalhes" onClick={() => setDetailOcc(o)}><Ico d={ICON.eye} /></button>
                     {o.recordingsCount > 0 && (
                       <button type="button" className="icon-btn" title={`Gravações (${o.recordingsCount})`} onClick={() => setViewerOcc(o)}>🎙</button>
@@ -620,6 +693,28 @@ export function MeetingRecords({
         </div>
       )}
 
+      {porConcluir.length > 0 && (
+        <div style={{ marginBottom: "1.25rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+          {porConcluir.map((o) => {
+            const acoes = o.draft?.collected?.length ?? 0;
+            return (
+              <div key={o.id} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "1rem", flexWrap: "wrap", border: "1px solid color-mix(in srgb, var(--mh-warning) 32%, transparent)", background: "var(--mh-warning-soft)", borderRadius: 12, padding: "0.9rem 1.1rem" }}>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ fontWeight: 700 }}>Falta concluir o registro: {o.seriesName}</div>
+                  <div style={{ fontSize: "0.8rem", color: "var(--mh-text-2)" }}>
+                    O sistema encerrou a reunião{o.endedAt ? ` em ${formatDateTime(o.endedAt)}` : ""}.
+                    {acoes === 0 ? " Confira o que foi preenchido e conclua." : acoes === 1
+                      ? " A ação anotada só será criada quando você concluir."
+                      : ` As ${acoes} ações anotadas só serão criadas quando você concluir.`}
+                  </div>
+                </div>
+                <button type="button" className="btn btn-primary btn-sm" onClick={() => openFinish(o)}>Concluir registro</button>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
       <Tabs
         tabs={[
           { id: "cadastradas", label: "Reuniões cadastradas", content: seriesTab },
@@ -627,7 +722,7 @@ export function MeetingRecords({
         ]}
       />
 
-      <SeriesDialog open={seriesOpen} onClose={() => setSeriesOpen(false)} people={people} rooms={rooms} units={units} series={editing} />
+      <SeriesDialog open={seriesOpen} onClose={() => setSeriesOpen(false)} people={people} rooms={rooms} units={units} todasUnidades={todasUnidades} series={editing} />
       <RegisterDialog
         open={finishOpen && !!taxonomia}
         onClose={() => setFinishOpen(false)}
@@ -635,6 +730,8 @@ export function MeetingRecords({
         series={finishOcc ? seriesById.get(finishOcc.seriesId) : undefined}
         occurrenceId={finishOcc?.id}
         startedAt={finishOcc?.startedAt ?? null}
+        endedAt={finishOcc?.endedAt ?? null}
+        pendente={finishOcc?.registroPendente ?? false}
         draft={finishOcc ? (drafts[finishOcc.id] ?? finishOcc.draft) : null}
         onDraftChange={(d) => { if (finishOcc) setDrafts((p) => ({ ...p, [finishOcc.id]: d })); }}
         pilares={taxonomia?.pilares ?? []}
@@ -654,7 +751,7 @@ export function MeetingRecords({
         <SeriesViewDialog
           series={viewSeries}
           people={people}
-          unitCount={units.length}
+          unitCount={todasUnidades.length}
           durationLabel={plannedLabel(viewSeries)}
           onClose={() => setViewSeries(null)}
         />
@@ -681,7 +778,7 @@ export function MeetingRecords({
       <ConfirmDialog
         open={!!overtimeOcc}
         title="Tempo da reunião esgotado"
-        message={overtimeOcc ? <>A reunião <strong>{overtimeOcc.seriesName}</strong> já passou do tempo previsto de <strong>{plannedLabel(seriesById.get(overtimeOcc.seriesId))}</strong>. Deseja finalizá-la agora?</> : ""}
+        message={overtimeOcc ? <>A reunião <strong>{overtimeOcc.seriesName}</strong> já passou do tempo previsto de <strong>{plannedLabel(seriesById.get(overtimeOcc.seriesId))}</strong>. Deseja finalizá-la agora? Se ninguém finalizar, o sistema encerra por volta das <strong>{formatTime(horarioDoEncerramento(overtimeOcc.startedAt!, plannedMin(seriesById.get(overtimeOcc.seriesId))).toISOString())}</strong> e guarda o que foi preenchido.</> : ""}
         confirmLabel="Finalizar reunião"
         cancelLabel="Continuar reunião"
         tone="danger"
@@ -690,17 +787,19 @@ export function MeetingRecords({
       />
       <StartMeetingDialog
         open={!!confirmStart}
+        seriesId={confirmStart?.id ?? ""}
         seriesName={confirmStart?.name ?? ""}
-        defaultRoomId={confirmStart?.roomId ?? null}
+        defaultRoomIds={confirmStart?.roomIds ?? []}
         rooms={rooms}
+        todasUnidades={todasUnidades}
         unitIds={confirmStart?.unitIds ?? []}
         pending={pending}
         onConfirm={runStart}
         onClose={() => setConfirmStart(null)}
         anticipate={anticipating}
-        scheduledLabel={confirmStart?.nextDate ? `${formatDate(confirmStart.nextDate)}${confirmStart.startTime ? " " + confirmStart.startTime.slice(0, 5) : ""}` : null}
-        defaultNextDate={confirmStart?.nextDate ?? ""}
-        defaultNextTime={confirmStart?.startTime ?? ""}
+        scheduledDate={confirmStart?.nextDate ?? ""}
+        scheduledLabel={confirmStart?.nextDate ? proximaReuniao(confirmStart) : null}
+        defaultTime={confirmStart?.startTime ?? ""}
       />
       <ConfirmDialog
         open={!!confirmCancel}

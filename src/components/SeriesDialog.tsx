@@ -1,6 +1,6 @@
 "use client";
 
-import { rotuloDaSala, salasDasUnidades, type SalaDaUnidade } from "@/lib/salas";
+import { salasDoTexto, type SalaDaUnidade } from "@/lib/salas";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
@@ -10,6 +10,7 @@ import { PERIODICITY } from "@/lib/constants";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { LIMITE_SEM_CONFIRMAR, niveisComPessoas, pessoasDosNiveis, type NiveisDeReuniao } from "@/lib/reuniao-niveis";
 import { PeoplePicker, type Person } from "./PeoplePicker";
+import { SalasPorUnidade } from "./SalasPorUnidade";
 import { Avatar } from "@/components/ui/Avatar";
 import { confirmDialog } from "@/components/ui/confirm";
 import { InfoHint } from "@/components/ui/InfoHint";
@@ -24,14 +25,18 @@ export type SeriesData = {
   name: string;
   periodicity: string;
   nextDate: string | null;
+  /** só quando a próxima foi movida para outro horário */
+  nextTime: string | null;
   startTime: string | null;
   autoBook: boolean;
   objetivo: string | null;
   owner: string | null;
   ownerUserId: string | null;
   ownerUserName: string | null;
-  roomId: string | null;
-  roomName: string | null;
+  /** uma sala por unidade (01/12/2026) */
+  roomIds: string[];
+  /** os nomes delas, com a unidade */
+  salas: string[];
   isOnline: boolean;
   participantsText: string | null;
   durationMin: number | null;
@@ -51,7 +56,28 @@ export type SeriesData = {
 };
 
 const PERIOD_OPTS = Object.entries(PERIODICITY) as [string, string][];
-const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+/** A reunião já está salva: aqui só se lê o aviso e fecha, para não salvar duas vezes. */
+function SalvoComAvisos({ nome, avisos, onClose }: { nome: string; avisos: string[]; onClose: () => void }) {
+  return (
+    <div style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "8vh 1rem", zIndex: 60, overflowY: "auto" }}>
+      <div className="card" role="alertdialog" aria-label="Reunião salva, com avisos" style={{ width: "100%", maxWidth: 520, boxShadow: "var(--mh-shadow-e3)" }}>
+        <div style={{ padding: "1rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
+          <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: 0 }}>Reunião salva. Confira os avisos</h2>
+          <p className="muted" style={{ margin: "0.15rem 0 0", fontSize: "0.85rem" }}>{nome}</p>
+        </div>
+        <div style={{ padding: "1.1rem 1.25rem", display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+          {avisos.map((a, i) => (
+            <p key={i} style={{ fontSize: "0.85rem", margin: 0, color: "var(--mh-text-1)", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", padding: "0.55rem 0.7rem", borderRadius: 8 }}>{a}</p>
+          ))}
+        </div>
+        <div style={{ display: "flex", justifyContent: "flex-end", padding: "0.9rem 1.25rem", borderTop: "1px solid var(--border)" }}>
+          <button type="button" className="btn btn-primary" onClick={onClose}>Entendi</button>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function ListEditor({ items, onChange, placeholder }: { items: string[]; onChange: (v: string[]) => void; placeholder: string }) {
   const set = (i: number, v: string) => onChange(items.map((x, idx) => (idx === i ? v : x)));
@@ -100,13 +126,17 @@ export function SeriesDialog({
   people,
   rooms,
   units,
+  todasUnidades,
   series,
 }: {
   open: boolean;
   onClose: () => void;
   people: Person[];
   rooms: Room[];
+  /** as que a pessoa vê: são as que ela pode marcar */
   units: Unit[];
+  /** todas as da empresa: dão nome às unidades que a reunião já tem */
+  todasUnidades: Unit[];
   series?: SeriesData;
 }) {
   const editing = !!series;
@@ -118,7 +148,7 @@ export function SeriesDialog({
   const [objetivo, setObjetivo] = useState("");
   const [owner, setOwner] = useState("");
   const [ownerUserId, setOwnerUserId] = useState("");
-  const [roomId, setRoomId] = useState("");
+  const [roomIds, setRoomIds] = useState<string[]>([]);
   const [isOnline, setIsOnline] = useState(false);
   const [participantsText, setParticipantsText] = useState("");
   const [durationMin, setDurationMin] = useState("");
@@ -133,6 +163,8 @@ export function SeriesDialog({
   const [unitIds, setUnitIds] = useState<string[]>([]);
   const [isPrivate, setIsPrivate] = useState(false);
   const [error, setError] = useState("");
+  /** salvou, e há o que a pessoa precise saber: a tela fica aberta com os avisos */
+  const [avisos, setAvisos] = useState<string[]>([]);
   const [imported, setImported] = useState("");
   const [pending, start] = useTransition();
   const [importing, startImport] = useTransition();
@@ -149,7 +181,7 @@ export function SeriesDialog({
       setObjetivo(series?.objetivo ?? "");
       setOwner(series?.owner ?? "");
       setOwnerUserId(series?.ownerUserId ?? "");
-      setRoomId(series?.roomId ?? "");
+      setRoomIds(series?.roomIds ?? []);
       setIsOnline(series?.isOnline ?? false);
       setParticipantsText(series?.participantsText ?? "");
       setDurationMin(series?.durationMin != null ? String(series.durationMin) : "");
@@ -162,9 +194,12 @@ export function SeriesDialog({
       setFora(series?.foraIds ?? []);
       setUnitIds(series?.unitIds ?? []);
       setIsPrivate(series?.isPrivate ?? false);
-      setError(""); setImported("");
+      setError(""); setImported(""); setAvisos([]);
     }
-  }, [open, series]);
+    // só ao abrir: com a tela aberta, a página pode se atualizar sozinha, e isso
+    // não pode desfazer o que a pessoa já preencheu
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, series?.id]);
 
   // a cada abertura: quem está em cada nível pode ter mudado desde a última
   useEffect(() => {
@@ -203,6 +238,18 @@ export function SeriesDialog({
   }, [dadosNiveis, unitIds, niveis]);
 
   if (!open) return null;
+
+  // quem só vê a Matriz também edita reunião conjunta: a unidade que a reunião
+  // já tem aparece, senão "Todas" a tiraria em silêncio
+  const daReuniao = new Set([...units.map((u) => u.id), ...(series?.unitIds ?? [])]);
+  const unidadesDaTela = todasUnidades.filter((u) => daReuniao.has(u.id));
+  // desmarcar a unidade tira a sala dela
+  const mudarUnidades = (novas: string[]) => {
+    const sairam = new Set(unitIds.filter((id) => !novas.includes(id)));
+    const unidadeDaSala = new Map(rooms.map((r) => [r.id, r.unitId]));
+    setUnitIds(novas);
+    setRoomIds((atuais) => atuais.filter((id) => !sairam.has(unidadeDaSala.get(id) ?? "")));
+  };
 
   const retirados = fora.filter((id) => doNivel.includes(id)).length;
 
@@ -249,9 +296,8 @@ export function SeriesDialog({
     // local: interpreta texto -> online + sala
     if (d.locationText) {
       if (/online|zoom|teams|meet|remoto|h[ií]brid/i.test(d.locationText)) setIsOnline(true);
-      const lt = norm(d.locationText);
-      const match = rooms.find((r) => lt.includes(norm(r.name)));
-      if (match) setRoomId(match.id);
+      const achadas = salasDoTexto(d.locationText, rooms, todasUnidades, unitIds);
+      if (achadas.length > 0) setRoomIds(achadas);
     }
     setImported("Campos preenchidos a partir do arquivo. Revise e selecione os usuários participantes.");
   };
@@ -279,8 +325,13 @@ export function SeriesDialog({
     if (!startTime) { setError("Informe o horário de início."); return; }
     if (!durationMin || Number(durationMin) <= 0) { setError("Informe a duração da reunião."); return; }
     if (!ownerUserId) { setError("Selecione o usuário responsável (dono)."); return; }
-    if (!isOnline && !roomId) { setError("Selecione uma sala ou marque a reunião como online."); return; }
     if (unitIds.length === 0) { setError("Selecione ao menos uma unidade."); return; }
+    if (!isOnline && roomIds.length === 0) {
+      setError(unitIds.length > 1
+        ? "Escolha a sala de ao menos uma unidade ou marque a reunião como online."
+        : "Selecione uma sala ou marque a reunião como online.");
+      return;
+    }
     if (!participantsText.trim()) { setError("Descreva os participantes (ex.: “Todos os gerentes do comercial”)."); return; }
     if (lista.length === 0) { setError("Selecione ao menos um usuário participante."); return; }
     if (content.filter((c) => c.item.trim()).length === 0) { setError("Adicione ao menos um item no Conteúdo / Pauta."); return; }
@@ -289,10 +340,11 @@ export function SeriesDialog({
     start(async () => {
       const res = await saveSeries({
         id: series?.id,
-        name, periodicity, next_date: nextDate, start_time: startTime, auto_book: autoBook,
+        name, periodicity, next_date: nextDate, next_date_antes: series ? series.nextDate ?? "" : undefined,
+        start_time: startTime, auto_book: autoBook,
         is_private: isPrivate,
         objetivo, owner, owner_user_id: ownerUserId,
-        room_id: roomId, is_online: isOnline, participants_text: participantsText,
+        room_ids: roomIds, is_online: isOnline, participants_text: participantsText,
         duration_min: durationMin, duration_unit: durationUnit,
         content: content.filter((c) => c.item.trim()),
         general_rules: generalRules.filter((r) => r.trim()),
@@ -304,10 +356,13 @@ export function SeriesDialog({
         fora: dadosNiveis ? fora.filter((id) => doNivel.includes(id)) : fora,
       });
       if (res.error) { setError(res.error); return; }
-      onClose();
       router.refresh();
+      if (res.avisos?.length) setAvisos(res.avisos);
+      else onClose();
     });
   };
+
+  if (avisos.length > 0) return <SalvoComAvisos nome={name} avisos={avisos} onClose={onClose} />;
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex: 60, overflowY: "auto" }}>
@@ -351,28 +406,28 @@ export function SeriesDialog({
           <div>
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "0.35rem" }}>
               <label className="label" style={{ margin: 0 }}>Unidades <span style={{ color: "var(--mh-danger)" }}>*</span></label>
-              {units.length > 0 && (
+              {unidadesDaTela.length > 0 && (
                 <button
                   type="button"
                   className="btn btn-ghost btn-sm"
-                  onClick={() => setUnitIds(unitIds.length === units.length ? [] : units.map((u) => u.id))}
+                  onClick={() => mudarUnidades(unitIds.length === unidadesDaTela.length ? [] : unidadesDaTela.map((u) => u.id))}
                 >
-                  {unitIds.length === units.length ? "Limpar" : "Todas"}
+                  {unitIds.length === unidadesDaTela.length ? "Limpar" : "Todas"}
                 </button>
               )}
             </div>
-            {units.length === 0 ? (
+            {unidadesDaTela.length === 0 ? (
               <p className="soft" style={{ fontSize: "0.8rem", margin: 0 }}>Nenhuma unidade cadastrada. Cadastre em Configurações → Empresa.</p>
             ) : (
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem 0.9rem" }}>
-                {units.map((u) => {
+                {unidadesDaTela.map((u) => {
                   const checked = unitIds.includes(u.id);
                   return (
                     <label key={u.id} style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem", cursor: "pointer" }}>
                       <input
                         type="checkbox"
                         checked={checked}
-                        onChange={(e) => setUnitIds(e.target.checked ? [...unitIds, u.id] : unitIds.filter((x) => x !== u.id))}
+                        onChange={(e) => mudarUnidades(e.target.checked ? [...unitIds, u.id] : unitIds.filter((x) => x !== u.id))}
                       />
                       {u.name}
                     </label>
@@ -419,26 +474,33 @@ export function SeriesDialog({
             />
           </div>
 
-          {/* Local: sala + online */}
+          {/* Local: uma sala por unidade marcada acima + online */}
           <div>
             <label className="label">Local <span style={{ color: "var(--mh-danger)" }}>*</span></label>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: "0.8rem", alignItems: "center" }}>
-              <select className="select" value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-                <option value="">{isOnline ? "Sem sala física (somente online)" : "Selecione a sala…"}</option>
-                {/* as salas das unidades marcadas acima (e as ainda sem unidade) */}
-                {salasDasUnidades(rooms, unitIds, roomId).map((r) => <option key={r.id} value={r.id}>{rotuloDaSala(r)}</option>)}
-              </select>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "0.6rem 0.8rem", alignItems: "center" }}>
+              <div style={{ flex: "1 1 250px", minWidth: 0 }}>
+                <SalasPorUnidade
+                  salas={rooms}
+                  unidades={todasUnidades}
+                  marcadas={unitIds}
+                  value={roomIds}
+                  onChange={setRoomIds}
+                  vazio={unitIds.length > 1 ? "Sem sala" : isOnline ? "Sem sala física (somente online)" : "Selecione a sala…"}
+                />
+              </div>
               <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
                 <input type="checkbox" checked={isOnline} onChange={(e) => setIsOnline(e.target.checked)} />
-                {roomId ? "Também online" : "Online"}
+                {roomIds.length > 0 ? "Também online" : "Online"}
               </label>
             </div>
             <p className="soft" style={{ fontSize: "0.78rem", margin: "0.3rem 0 0" }}>
-              Presencial: escolha a sala. Marque “Também online” para híbrida. Ou marque Sem sala física para uma reunião que ocorrerá somente online.
+              {unitIds.length > 1
+                ? "Escolha uma sala por unidade, ou deixe uma delas sem sala. Se a equipe de alguma unidade participar online, marque “Também online”. Sem nenhuma sala, marque “Online”."
+                : "Presencial: escolha a sala. Marque “Também online” para híbrida. Para uma reunião somente online, deixe sem sala e marque “Online”."}
             </p>
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr 1fr", gap: "0.8rem" }}>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))", gap: "0.8rem", alignItems: "end" }}>
             <div>
               <label className="label">Duração <span style={{ color: "var(--mh-danger)" }}>*</span></label>
               <input type="number" min={1} step="any" className="input" value={durationMin} onChange={(e) => setDurationMin(e.target.value)} placeholder="120" />
@@ -451,7 +513,12 @@ export function SeriesDialog({
               </select>
             </div>
             <div>
-              <label className="label">Próxima reunião <span style={{ color: "var(--mh-danger)" }}>*</span></label>
+              <label className="label" style={{ display: "inline-flex", alignItems: "center", gap: "0.3rem" }}>
+                Próxima reunião <span style={{ color: "var(--mh-danger)" }}>*</span>
+                <InfoHint label="Sobre a próxima reunião">
+                  As datas seguintes contam a partir desta. Se a reunião atrasar ou for antecipada, a próxima continua no dia de sempre. Em domingo, feriado ou dia não trabalhado, ela passa para o próximo dia útil, e a seguinte volta ao dia de sempre. Para mudar o dia de vez, altere esta data.
+                </InfoHint>
+              </label>
               <input type="date" className="input" value={nextDate} onChange={(e) => setNextDate(e.target.value)} />
             </div>
             <div>
@@ -468,7 +535,7 @@ export function SeriesDialog({
                 <strong>Reservar sala e enviar convites automaticamente (Outlook)</strong>
               </label>
               <InfoHint label="Sobre a reserva e os convites automáticos">
-                Gera as ocorrências futuras no calendário de salas (pré-reservando o horário) e envia um convite recorrente por e-mail aos participantes. Reserva 12 meses à frente, ou 30 dias quando a frequência for diária. Exige data, horário e sala (ou “online”).
+                Reserva a sala de cada unidade no calendário de salas e envia um convite recorrente por e-mail aos participantes. Reserva 12 meses à frente, ou 30 dias quando a frequência for diária. Se uma sala já estiver ocupada numa data, as outras são reservadas e você é avisado. Mudar a sala, a duração ou o nome também atualiza as próximas reservas, menos as editadas uma a uma.
               </InfoHint>
             </div>
           </div>

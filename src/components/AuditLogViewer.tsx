@@ -61,6 +61,10 @@ const FIELD_LABEL: Record<string, string> = {
   unit_id: "Unidade", programa_id: "Programa", pilar_id: "Pilar", secao_id: "Seção", bloco_id: "Bloco",
   item_id: "Item", assignee_id: "Responsável", requester_id: "Solicitante", owner_id: "Responsável",
   role: "Perfil", is_ticket_manager: "Gestor de chamados", is_training_manager: "Gestão de treinamentos", is_hr: "Departamento Pessoal", is_gente: "Área de Gente", is_avaliador_blitz: "Avaliador da blitz", is_ajusta_equipe: "Ajusta equipes do setor", manager_id: "Gestor", ticket_sla_mode: "Modo de SLA",
+  room_id: "Sala principal", room_ids: "Salas", salas_faltando: "Salas que faltam", next_date: "Próxima reunião",
+  next_time: "Horário da próxima", start_time: "Horário", base_date: "Data-base da agenda",
+  last_slot: "Última data cumprida", last_held_on: "Última realizada", series_slot: "Data na agenda",
+  series_detached: "Editada à mão", periodicity: "Frequência", is_online: "Online", auto_book: "Reserva automática",
   starts_at: "Início", ends_at: "Fim", target: "Meta", value: "Valor", effective_from: "Vigência",
   kind: "Tipo", direction: "Direção", consolidation: "Cálculo", unit: "Un. medida", sort: "Ordem",
   gender: "Sexo", cpf: "CPF", email: "E-mail", phone: "Telefone", employee_code: "Código funcionário",
@@ -83,7 +87,7 @@ function fmtVal(field: string, v: unknown): string {
     if (field === "is_active" || field === "active") return v ? "Ativo" : "Inativo";
     return v ? "Sim" : "Não";
   }
-  if (Array.isArray(v)) return v.length ? v.map((x) => String(x)).join(", ") : "—";
+  if (Array.isArray(v)) return v.length ? v.map((x) => (isUuid(String(x)) ? `#${String(x).slice(0, 8)}` : String(x))).join(", ") : "—";
   if (typeof v === "object") return JSON.stringify(v);
   const s = String(v);
   if (/^\d{4}-\d{2}-\d{2}T/.test(s)) return formatDateTime(s);

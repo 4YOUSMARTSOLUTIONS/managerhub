@@ -5,7 +5,7 @@ import { MeetingsBoard } from "@/components/MeetingsBoard";
 import type { CalMeeting } from "@/components/RoomCalendar";
 import type { Person } from "@/components/PeoplePicker";
 import { moduleGate } from "@/lib/module-gate";
-import { rotuloDaSala, salaNoEscopo } from "@/lib/salas";
+import { rotuloDaSala, salaNoEscopo, salasParaSeletor } from "@/lib/salas";
 
 export default async function MeetingsPage() {
   const gate = await moduleGate("salas");
@@ -35,14 +35,15 @@ export default async function MeetingsPage() {
     // ordem, senão uma página pode repetir reunião e pular outra.
     fetchAll(() => supabase
       .from("meetings")
-      .select("*, rooms(id, name, color, capacity, location, resources, unit_id), creator:profiles!created_by(full_name), meeting_participants(user_id)")
+      .select("*, creator:profiles!created_by(full_name), meeting_participants(user_id)")
       .eq("tenant_id", tenant.id)
       .gte("starts_at", winStart)
       .lt("starts_at", winEnd)
       .order("starts_at", { ascending: false })
       .order("id")),
     // faltava o filtro de empresa: dependia so da RLS, diferente das demais
-    supabase.from("rooms").select("id, name, color, capacity, location, resources, unit_id").eq("tenant_id", tenant.id).eq("is_active", true).order("name"),
+    // as desativadas vêm junto só para dar nome às reservas que já as usam
+    supabase.from("rooms").select("id, name, color, capacity, location, resources, unit_id, is_active").eq("tenant_id", tenant.id).order("name"),
     // mesma ideia nas series: os participantes vem junto, ja escopados
     supabase.from("meeting_series").select("id, name, meeting_series_participants(user_id)").eq("tenant_id", tenant.id).eq("is_active", true).is("deleted_at", null).order("name"),
     fetchAll(() => supabase.from("memberships").select("user_id, profiles!memberships_user_id_fkey(full_name)").eq("tenant_id", tenant.id).eq("is_active", true).order("id")),
@@ -57,13 +58,16 @@ export default async function MeetingsPage() {
 
   // Salas por unidade (LUIZ, 25/11/2026): a sala e a reserva dela seguem o
   // seletor do topo; sala ainda sem unidade aparece em qualquer recorte. Com mais
-  // de uma unidade, o nome leva a unidade ("Principal · MATRIZ").
-  const nomeUnidade = new Map(unitScope.units.map((u) => [u.id, u.name]));
-  const variasUnidades = unitScope.units.length > 1;
-  const nomeDaSala = (r: { name: string; unit_id: string | null }) =>
-    rotuloDaSala({ id: "", name: r.name, unitName: variasUnidades && r.unit_id ? nomeUnidade.get(r.unit_id) ?? null : null });
+  // de uma unidade, o nome leva a unidade ("Principal · MATRIZ"), inclusive a da
+  // unidade que a pessoa não vê: numa reunião conjunta, as duas salas aparecem.
+  const salasDoForm = salasParaSeletor(rooms ?? [], unitScope.todas);
+  const rotulo = new Map(salasDoForm.map((s) => [s.id, rotuloDaSala(s)]));
+  const salaPorId = new Map((rooms ?? []).map((r) => [r.id, r]));
+  const comoCalRoom = (r: NonNullable<typeof rooms>[number]) => ({
+    id: r.id, name: rotulo.get(r.id) ?? r.name, color: r.color, capacity: r.capacity, location: r.location, resources: r.resources ?? [],
+  });
 
-  // séries ligadas às unidades do escopo (reuniões avulsas sempre aparecem)
+  // séries ligadas às unidades do escopo
   const scopeSeriesIds: Set<string> | null = links ? new Set(links.map((l) => l.series_id)) : null;
 
   const partsByMeeting = new Map<string, string[]>();
@@ -83,12 +87,24 @@ export default async function MeetingsPage() {
     .map((m) => ({ id: m.user_id, name: (m.profiles as { full_name: string | null } | null)?.full_name ?? "—" }))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
+  /**
+   * A reserva entra no recorte se ocupa uma sala da unidade, seja a reunião de
+   * quem for, ou se a reunião é da unidade, mesmo com a sala em outra (a conjunta
+   * aparece nas duas). A avulsa sem sala aparece sempre.
+   */
+  const noRecorte = (m: { room_ids: string[]; series_id: string | null }) =>
+    !scopeUnitIds
+    || m.room_ids.some((id) => salaPorId.has(id) && salaNoEscopo(salaPorId.get(id)?.unit_id, scopeUnitIds))
+    || (m.series_id ? scopeSeriesIds?.has(m.series_id) ?? true : m.room_ids.length === 0);
+
   const calMeetings: CalMeeting[] = (meetings ?? [])
-    .filter((m) => !scopeSeriesIds || m.series_id === null || scopeSeriesIds.has(m.series_id))
-    // a reserva de uma sala de outra unidade fica fora do recorte
-    .filter((m) => salaNoEscopo((m.rooms as { unit_id: string | null } | null)?.unit_id, scopeUnitIds))
+    .filter(noRecorte)
     .map((m) => {
-    const room = m.rooms as { id: string; name: string; color: string; capacity: number | null; location: string | null; resources: string[]; unit_id: string | null } | null;
+    // as salas do recorte primeiro: a cor no calendário é a da unidade escolhida
+    const salas = m.room_ids
+      .map((id) => salaPorId.get(id))
+      .filter((r): r is NonNullable<typeof r> => !!r)
+      .sort((a, b) => Number(salaNoEscopo(b.unit_id, scopeUnitIds)) - Number(salaNoEscopo(a.unit_id, scopeUnitIds)));
     const creator = m.creator as { full_name: string | null } | null;
     return {
       id: m.id,
@@ -97,7 +113,8 @@ export default async function MeetingsPage() {
       starts_at: m.starts_at,
       ends_at: m.ends_at,
       status: m.status,
-      room: room ? { id: room.id, name: nomeDaSala(room), color: room.color, capacity: room.capacity, location: room.location, resources: room.resources ?? [] } : null,
+      rooms: salas.map(comoCalRoom),
+      salasFaltando: m.salas_faltando.map((id) => rotulo.get(id)).filter((n): n is string => !!n),
       created_by: m.created_by,
       creatorName: creator?.full_name ?? null,
       seriesId: m.series_id,
@@ -106,11 +123,13 @@ export default async function MeetingsPage() {
       endInput: toLocalInput(m.ends_at),
     };
   });
-  const calRooms = (rooms ?? []).filter((r) => salaNoEscopo(r.unit_id, scopeUnitIds)).map((r) => ({ id: r.id, name: nomeDaSala(r), color: r.color, capacity: r.capacity, location: r.location, resources: r.resources ?? [] }));
+  const calRooms = (rooms ?? []).filter((r) => r.is_active && salaNoEscopo(r.unit_id, scopeUnitIds)).map(comoCalRoom);
+  // detalhes (lugares, recursos) de qualquer sala que o formulário possa mostrar
+  const detalhes = (rooms ?? []).map(comoCalRoom);
 
   return (
     <div>
-      <MeetingsBoard meetings={calMeetings} rooms={calRooms} routines={routines} people={people} userId={user.id} role={role} customHolidays={customHolidays} />
+      <MeetingsBoard meetings={calMeetings} rooms={calRooms} salasDoForm={salasDoForm} detalhes={detalhes} unidades={unitScope.units} todasUnidades={unitScope.todas} routines={routines} people={people} userId={user.id} role={role} customHolidays={customHolidays} />
     </div>
   );
 }

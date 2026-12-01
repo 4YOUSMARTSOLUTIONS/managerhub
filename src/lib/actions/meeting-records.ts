@@ -6,6 +6,8 @@ import { requireContext, effectiveUnitFilter } from "@/lib/tenant";
 import { parseTor, type ParsedTor, type TextItem } from "@/lib/tor-parser";
 import { parseTorRows } from "@/lib/tor-excel";
 import { dispatchSeriesInvite } from "@/lib/invites";
+import { rotuloDaSala, salasParaSeletor } from "@/lib/salas";
+import { formatDate } from "@/lib/format";
 import type { NiveisDeReuniao } from "@/lib/reuniao-niveis";
 import type { ActionState } from "./types";
 import type { OccurrenceRow } from "@/components/MeetingRecords";
@@ -63,7 +65,7 @@ export async function loadMoreOccurrences(offset: number): Promise<OccurrenceRow
 
   let q = supabase
     .from("meeting_occurrences")
-    .select("id, series_id, occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, meeting_link, draft, registered_by, meeting_series(name), registrant:profiles!registered_by(full_name)")
+    .select("id, series_id, occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, meeting_link, draft, registered_by, meeting_series(name), registrant:profiles!registered_by(full_name)")
     .eq("tenant_id", tenantId)
     .is("deleted_at", null)
     .order("started_at", { ascending: false, nullsFirst: false })
@@ -99,6 +101,7 @@ export async function loadMoreOccurrences(offset: number): Promise<OccurrenceRow
       occurredOn: o.occurred_on,
       status: o.status,
       autoFinished: o.auto_finished ?? false,
+      registroPendente: o.registro_pendente,
       meetingLink: o.meeting_link ?? null,
       startedAt: o.started_at,
       endedAt: o.ended_at,
@@ -134,7 +137,9 @@ export type OccurrenceDetail = {
   endedAt: string | null;
   durationSeconds: number | null;
   autoFinished: boolean;
-  roomName: string | null;
+  registroPendente: boolean;
+  /** as salas usadas, com a unidade no nome */
+  salas: string[];
   meetingLink: string | null;
   registeredByName: string | null;
   notes: string | null;
@@ -152,15 +157,22 @@ export async function getOccurrenceDetail(occurrenceId: string): Promise<Occurre
 
     const { data: occ } = await supabase
       .from("meeting_occurrences")
-      .select("occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, meeting_link, notes, decisions, transcript, registered_by, meeting_series(name), room:rooms(name)")
+      .select("occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, meeting_link, notes, decisions, transcript, registered_by, tenant_id, room_ids, meeting_series(name)")
       .eq("id", occurrenceId)
       .maybeSingle();
     if (!occ) return null;
 
-    const [{ data: att }, { data: acts }] = await Promise.all([
+    const [{ data: att }, { data: acts }, { data: salas }, { data: unidades }] = await Promise.all([
       supabase.from("meeting_attendance").select("user_id, present").eq("occurrence_id", occurrenceId),
       supabase.from("actions").select("id, code, is_sdpo, priority, due_date, requester_id").eq("occurrence_id", occurrenceId).order("code", { ascending: true }),
+      occ.room_ids.length
+        ? supabase.from("rooms").select("id, name, unit_id").in("id", occ.room_ids)
+        : Promise.resolve({ data: [] as { id: string; name: string; unit_id: string | null }[] }),
+      occ.room_ids.length
+        ? supabase.from("units").select("id, name").eq("tenant_id", occ.tenant_id)
+        : Promise.resolve({ data: [] as { id: string; name: string }[] }),
     ]);
+    const nomeDaSala = new Map(salasParaSeletor(salas ?? [], unidades ?? []).map((r) => [r.id, rotuloDaSala(r)]));
 
     const actionIds = (acts ?? []).map((a) => a.id);
     const { data: dems } = actionIds.length
@@ -203,7 +215,8 @@ export async function getOccurrenceDetail(occurrenceId: string): Promise<Occurre
       endedAt: occ.ended_at,
       durationSeconds: occ.duration_seconds,
       autoFinished: occ.auto_finished ?? false,
-      roomName: (occ.room as { name: string } | null)?.name ?? null,
+      registroPendente: occ.registro_pendente,
+      salas: occ.room_ids.map((id) => nomeDaSala.get(id)).filter((n): n is string => !!n),
       meetingLink: occ.meeting_link,
       registeredByName: occ.registered_by ? (nameById.get(occ.registered_by) ?? null) : null,
       notes: occ.notes,
@@ -505,13 +518,18 @@ export type SeriesInput = {
   name: string;
   periodicity: string;
   next_date: string;
+  /** a data que a tela mostrava ao abrir: se a pessoa não mexeu, vale a do banco */
+  next_date_antes?: string | null;
   start_time: string;
   auto_book: boolean;
   is_private: boolean;
   objetivo: string;
   owner: string;
   owner_user_id: string;
-  room_id: string;
+  /** só a tela aberta antes das salas por unidade manda */
+  room_id?: string;
+  /** uma sala por unidade */
+  room_ids?: string[];
   is_online: boolean;
   participants_text: string;
   duration_min: string;
@@ -538,7 +556,14 @@ export type OccurrenceInput = {
   actions: { title: string; assignee_id: string; due_date: string }[];
 };
 
-export async function saveSeries(input: SeriesInput): Promise<ActionState> {
+/** Data em que falta sala: devolvida por `reuniao_reservar`. */
+type FaltaDeSala = { dia: string; texto: string };
+
+/**
+ * Salva a reunião, acerta as reservas e reenvia o convite. `avisos` traz o que a
+ * pessoa precisa saber depois de salvar: data que caiu em feriado e datas sem sala.
+ */
+export async function saveSeries(input: SeriesInput): Promise<ActionState & { avisos?: string[] }> {
   try {
     const { supabase, userId, role } = await actionContext();
     if (input.id && !(await canEditSeries(supabase, userId, role, input.id))) {
@@ -553,7 +578,9 @@ export async function saveSeries(input: SeriesInput): Promise<ActionState> {
     if (!input.start_time) return { error: "Informe o horário de início." };
     if (!input.duration_min || Number(input.duration_min) <= 0) return { error: "Informe a duração da reunião." };
     if (!input.owner_user_id) return { error: "Selecione o usuário responsável (dono)." };
-    if (!input.is_online && !input.room_id) return { error: "Selecione uma sala ou marque a reunião como online." };
+    if (!input.is_online && !(input.room_ids?.length || input.room_id)) {
+      return { error: "Escolha a sala de ao menos uma unidade ou marque a reunião como online." };
+    }
     if (!input.units?.length) return { error: "Selecione ao menos uma unidade." };
     if (!input.participants_text?.trim()) return { error: "Descreva os participantes." };
     if (!input.participants?.length && !input.hierarquias?.length) return { error: "Selecione ao menos um usuário participante." };
@@ -565,10 +592,30 @@ export async function saveSeries(input: SeriesInput): Promise<ActionState> {
 
     // Auto-reserva de sala + convite recorrente (Outlook). Best-effort: não
     // bloqueia o salvamento da série se a reserva/convite falhar.
+    const avisos: string[] = [];
     if (seriesId) {
+      const id = seriesId as string;
       try {
-        await supabase.rpc("sync_series_bookings", { p_series: seriesId as string });
-        await dispatchSeriesInvite(seriesId as string, input.auto_book ? "REQUEST" : "CANCEL");
+        const { data: faltas, error: erroReserva } = await supabase.rpc("reuniao_reservar", { p_series: id });
+        const { data: salva } = await supabase.from("meeting_series").select("next_date").eq("id", id).maybeSingle();
+        if (erroReserva) {
+          console.error("[series] reservas:", erroReserva.message);
+          avisos.push("A reunião foi salva, mas as reservas de sala não foram atualizadas. O sistema tenta de novo à noite.");
+        }
+        const mexeuNaData = input.next_date !== (input.next_date_antes ?? "");
+        if (mexeuNaData && salva?.next_date && salva.next_date !== input.next_date) {
+          avisos.push(`${formatDate(input.next_date)} é domingo, feriado ou dia não trabalhado. A próxima reunião ficou para ${formatDate(salva.next_date)}, e as seguintes continuam nas datas de sempre.`);
+        }
+        const semSala = (faltas as unknown as FaltaDeSala[] | null) ?? [];
+        avisos.push(...semSala.slice(0, 5).map((f) => `${formatDate(f.dia)} ficou com sala faltando. ${f.texto}`));
+        if (semSala.length > 5) {
+          const resto = semSala.length - 5;
+          avisos.push(resto === 1 ? "Falta sala em mais 1 data." : `Falta sala em mais ${resto} datas.`);
+        }
+        if (semSala.length > 0) {
+          avisos.push("Para resolver, abra a reserva da data em Salas de reuniões e escolha outra sala ou outro horário. Se a sala vagar, o sistema reserva sozinho.");
+        }
+        await dispatchSeriesInvite(id, input.auto_book ? "REQUEST" : "CANCEL");
       } catch (e) {
         console.error("[series] auto-reserva/convite falhou:", (e as Error).message);
       }
@@ -576,7 +623,7 @@ export async function saveSeries(input: SeriesInput): Promise<ActionState> {
     }
 
     revalidatePath(RP);
-    return { ok: true };
+    return { ok: true, avisos };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -609,47 +656,69 @@ export async function registerOccurrence(input: OccurrenceInput): Promise<Action
   }
 }
 
-/** Inicia uma reunião: cria a ocorrência em andamento (cronômetro), reserva a sala (se informada) e guarda o link. */
-export async function startOccurrence(seriesId: string, opts?: { roomId?: string | null; link?: string | null }): Promise<ActionState & { occurrenceId?: string }> {
+/** Reserva avulsa de quem está iniciando, na sala escolhida: a tela pergunta se é desta reunião. */
+export type ReservaAvulsa = { id: string; titulo: string; sala: string; inicio: string; fim: string };
+
+export type InicioInput = {
+  /** uma sala por unidade; vazio = online ou sem sala */
+  roomIds?: string[];
+  /** só a tela aberta antes das salas por unidade manda */
+  roomId?: string | null;
+  link?: string | null;
+  /** a pessoa confirmou que esta reserva avulsa é desta reunião */
+  reservaId?: string | null;
+};
+
+export type InicioResult = ActionState & { occurrenceId?: string; reserva?: ReservaAvulsa };
+
+async function iniciarReuniao(
+  seriesId: string, opts: InicioInput, antecipar?: { proxima: string; hora?: string | null },
+): Promise<InicioResult> {
   try {
     const { supabase } = await actionContext();
     if (!seriesId) return { error: "Reunião inválida." };
-    const { data, error } = await supabase.rpc("start_meeting_occurrence", {
-      p_series_id: seriesId,
-      p_room_id: opts?.roomId || null,
-      p_link: opts?.link?.trim() || null,
+    const { data, error } = await supabase.rpc("reuniao_iniciar", {
+      p_series: seriesId,
+      p_salas: opts.roomIds ?? (opts.roomId ? [opts.roomId] : []),
+      p_link: opts.link?.trim() || null,
+      p_antecipar: !!antecipar,
+      p_proxima: antecipar?.proxima ?? null,
+      p_hora: antecipar?.hora?.trim() || null,
+      p_reserva: opts.reservaId ?? null,
     });
     if (error) return { error: error.message };
+    const r = data as unknown as { ocorrencia?: string; reserva?: ReservaAvulsa };
+    if (r.reserva) return { reserva: r.reserva };
     revalidatePath(RP);
     revalidatePath("/salas");
-    return { ok: true, occurrenceId: data as string };
+    return { ok: true, occurrenceId: r.ocorrencia };
   } catch (e) {
     return { error: (e as Error).message };
   }
 }
 
-/** Antecipa a reunião: inicia antes da data agendada e define a próxima reunião informada. */
+/** Inicia uma reunião: cria a ocorrência em andamento (cronômetro), reserva as salas e guarda o link. */
+export async function startOccurrence(seriesId: string, opts?: InicioInput): Promise<InicioResult> {
+  return iniciarReuniao(seriesId, opts ?? {});
+}
+
+/** Antecipa a reunião: inicia antes da data agendada, com a próxima reunião informada. */
 export async function anticipateOccurrence(
   seriesId: string,
-  opts: { roomId?: string | null; link?: string | null; nextDate: string; nextTime?: string | null },
-): Promise<ActionState & { occurrenceId?: string }> {
+  opts: InicioInput & { nextDate: string; nextTime?: string | null },
+): Promise<InicioResult> {
+  if (!opts.nextDate) return { error: "Informe a data da próxima reunião." };
+  return iniciarReuniao(seriesId, opts, { proxima: opts.nextDate, hora: opts.nextTime });
+}
+
+/** A data que vem depois da prevista: é a sugestão ao antecipar. */
+export async function getDataSeguinte(seriesId: string): Promise<string | null> {
   try {
     const { supabase } = await actionContext();
-    if (!seriesId) return { error: "Reunião inválida." };
-    if (!opts.nextDate) return { error: "Informe a data da próxima reunião." };
-    const { data, error } = await supabase.rpc("anticipate_meeting_occurrence", {
-      p_series_id: seriesId,
-      p_room_id: opts.roomId || null,
-      p_link: opts.link?.trim() || null,
-      p_next_date: opts.nextDate,
-      p_next_time: opts.nextTime?.trim() || null,
-    });
-    if (error) return { error: error.message };
-    revalidatePath(RP);
-    revalidatePath("/salas");
-    return { ok: true, occurrenceId: data as string };
-  } catch (e) {
-    return { error: (e as Error).message };
+    const { data } = await supabase.rpc("reuniao_seguinte", { p_series: seriesId });
+    return data ?? null;
+  } catch {
+    return null;
   }
 }
 
@@ -702,14 +771,20 @@ export type OccurrenceDraft = {
   collected: CollectedDraft[];
 };
 
-/** Autosave do rascunho da reunião em andamento (silencioso — sem revalidate). */
-export async function saveOccurrenceDraft(occurrenceId: string, draft: OccurrenceDraft): Promise<ActionState> {
+/**
+ * Autosave do rascunho (silencioso, sem revalidate). `encerrada` diz que o
+ * sistema já encerrou a reunião: o rascunho continua sendo guardado e falta
+ * concluir o registro. Se o registro já foi concluído, devolve erro.
+ */
+export async function saveOccurrenceDraft(
+  occurrenceId: string, draft: OccurrenceDraft,
+): Promise<ActionState & { encerrada?: boolean }> {
   try {
     const { supabase } = await actionContext();
     if (!occurrenceId) return { error: "Reunião inválida." };
-    const { error } = await supabase.rpc("save_occurrence_draft", { p_id: occurrenceId, p_draft: draft });
+    const { data, error } = await supabase.rpc("reuniao_salvar_rascunho", { p_id: occurrenceId, p_draft: draft });
     if (error) return { error: error.message };
-    return { ok: true };
+    return { ok: true, encerrada: data === "pendente" };
   } catch (e) {
     return { error: (e as Error).message };
   }

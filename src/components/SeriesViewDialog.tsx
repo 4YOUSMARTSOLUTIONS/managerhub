@@ -3,6 +3,7 @@
 import { Badge } from "@/components/ui/Badge";
 import { PERIODICITY } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
+import { localDaReuniao } from "@/lib/salas";
 import type { SeriesData } from "./SeriesDialog";
 import type { Person } from "./PeoplePicker";
 
@@ -82,8 +83,8 @@ export function SeriesViewDialog({
           <div style={{ background: "var(--surface-2)", borderRadius: 9, padding: "0.85rem 1rem", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.8rem" }}>
             <Field label="Dono / responsável">{ownerName}</Field>
             <Field label="Duração prevista">{durationLabel}</Field>
-            <Field label="Próxima ocorrência">{series.nextDate ? `${formatDate(series.nextDate)}${series.startTime ? " " + series.startTime.slice(0, 5) : ""}` : "—"}</Field>
-            <Field label="Sala">{series.isOnline ? "Online" : (series.roomName ?? "—")}</Field>
+            <Field label="Próxima ocorrência">{series.nextDate ? `${formatDate(series.nextDate)}${series.nextTime ?? series.startTime ? " " + (series.nextTime ?? series.startTime)!.slice(0, 5) : ""}` : "—"}</Field>
+            <Field label="Local">{localDaReuniao(series.salas, series.isOnline) ?? "—"}</Field>
             <Field label="Unidades">{unitsLabel}</Field>
             <Field label="Reserva automática">{series.autoBook ? "Sim" : "Não"}</Field>
           </div>

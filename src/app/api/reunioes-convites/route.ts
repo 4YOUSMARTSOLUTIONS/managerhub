@@ -1,10 +1,11 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { createServiceClient } from "@/lib/supabase/admin";
-import { dispatchSeriesInvite } from "@/lib/invites";
+import { dispatchOccurrenceOverride, dispatchSeriesInvite } from "@/lib/invites";
 
 /**
- * Envia os convites de quem entrou ou saiu sozinho de uma reunião ligada a um
- * nível de hierarquia.
+ * Envia os convites que saem sem ninguém clicar:
+ *   - de quem entrou ou saiu sozinho de uma reunião ligada a um nível de hierarquia;
+ *   - de data que mudou (01/12/2026): reunião antecipada ou feriado novo.
  *
  * Quem chama é o banco, a cada 10 minutos e só se houver fila
  * (`reunioes_disparar_convites`), com o segredo do Vault no cabeçalho. Fica fora
@@ -24,10 +25,12 @@ export async function POST(req: NextRequest) {
     if (!recusado) console.error("[reunioes-convites] pegar", error.message);
     return NextResponse.json({ error: recusado ? "não autorizado" : "falha" }, { status: recusado ? 401 : 500 });
   }
-  if (!linhas?.length) return NextResponse.json({ convites: 0 });
+  const { data: datas, error: erroDatas } = await admin.rpc("reuniao_convites_datas_pegar", { p_segredo: segredo });
+  if (erroDatas) console.error("[reunioes-convites] pegar datas", erroDatas.message);
+  if (!linhas?.length && !datas?.length) return NextResponse.json({ convites: 0 });
 
   const grupos = new Map<string, { serie: string; metodo: "REQUEST" | "CANCEL"; pessoas: string[] }>();
-  for (const l of linhas) {
+  for (const l of linhas ?? []) {
     const metodo = l.o_metodo === "CANCEL" ? "CANCEL" : "REQUEST";
     const chave = `${l.o_series}:${metodo}`;
     const g = grupos.get(chave) ?? { serie: l.o_series, metodo, pessoas: [] };
@@ -45,7 +48,15 @@ export async function POST(req: NextRequest) {
       });
       if (e2) console.error("[reunioes-convites] concluir", e2.message);
     }
+    for (const d of datas ?? []) {
+      const r = d.o_meeting
+        ? await dispatchOccurrenceOverride(d.o_meeting, "REQUEST")
+        : await dispatchSeriesInvite(d.o_series, "REQUEST");
+      if (r === "failed") continue;
+      const { error: e3 } = await admin.rpc("reuniao_convites_datas_concluir", { p_segredo: segredo, p_id: d.o_id });
+      if (e3) console.error("[reunioes-convites] concluir data", e3.message);
+    }
   });
 
-  return NextResponse.json({ convites: linhas.length }, { status: 202 });
+  return NextResponse.json({ convites: (linhas?.length ?? 0) + (datas?.length ?? 0) }, { status: 202 });
 }

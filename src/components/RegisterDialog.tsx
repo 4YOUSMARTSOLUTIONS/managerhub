@@ -10,12 +10,14 @@ import { generateMeetingAI, generateActionsAI } from "@/lib/actions/ai";
 import { PERIODICITY } from "@/lib/constants";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { formatTime } from "@/lib/format";
+import { horarioDoEncerramento, pertoDeEncerrar } from "@/lib/reuniao-encerramento";
 import { Avatar } from "@/components/ui/Avatar";
 import { PeoplePicker, type Person } from "./PeoplePicker";
 import { TorView } from "./TorView";
 import { ElapsedTimer } from "./ElapsedTimer";
 import { ActionDialog, type Opt, type SecaoOpt, type BlocoOpt, type ItemOpt, type CollectedAction , type SubOpt } from "./ActionDialog";
 import { confirmDialog } from "@/components/ui/confirm";
+import { toast } from "sonner";
 import { InfoHint } from "@/components/ui/InfoHint";
 import { MeetingRecordingPanel } from "./MeetingRecordingPanel";
 import type { SeriesData } from "./SeriesDialog";
@@ -27,6 +29,8 @@ export function RegisterDialog({
   series,
   occurrenceId,
   startedAt,
+  endedAt,
+  pendente = false,
   draft,
   onDraftChange,
   pilares,
@@ -45,6 +49,9 @@ export function RegisterDialog({
   series?: SeriesData;
   occurrenceId?: string;
   startedAt?: string | null;
+  endedAt?: string | null;
+  /** o sistema já encerrou a reunião: aqui só se conclui o registro */
+  pendente?: boolean;
   draft?: OccurrenceDraft | null;
   onDraftChange?: (draft: OccurrenceDraft) => void;
   pilares: Opt[];
@@ -84,11 +91,33 @@ export function RegisterDialog({
   const [aiActionsLoading, setAiActionsLoading] = useState(false);
   const [aiActionsError, setAiActionsError] = useState("");
   const [draftSaved, setDraftSaved] = useState(false);
+  /** o rascunho NÃO está sendo guardado: a pessoa precisa saber na hora (01/12/2026) */
+  const [draftErro, setDraftErro] = useState("");
+  /** o sistema encerrou a reunião, antes ou com esta tela aberta */
+  const [encerrada, setEncerrada] = useState(false);
+  /** o registro já foi gravado e faltou criar alguma ação: tentar de novo só cria as que faltam */
+  const [gravado, setGravado] = useState("");
+  const [agora, setAgora] = useState(() => Date.now());
   const skipAutosave = useRef(true);
+  /** qual reunião já está na tela */
+  const naTela = useRef("");
   const router = useRouter();
 
   useEffect(() => {
+    const t = setInterval(() => setAgora(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    if (!open) { naTela.current = ""; return; }
+    // Preenche só ao abrir. Enviar uma gravação atualiza a página com a tela
+    // aberta, e refazer isto trocava o texto digitado pelo rascunho de quando
+    // ela foi aberta (01/12/2026).
+    const chave = `${occurrenceId ?? ""}:${series?.id ?? ""}`;
+    if (naTela.current === chave) return;
     if (open && series) {
+      naTela.current = chave;
+      setDraftErro(""); setEncerrada(pendente); setGravado(""); setAgora(Date.now());
       skipAutosave.current = true; // não regravar logo após hidratar
       setError(""); setActionOpen(false); setEditingIdx(null);
       setAiOpen(false); setAiLoading(false); setAiError(""); setDraftSaved(false);
@@ -118,22 +147,25 @@ export function RegisterDialog({
         setAiDraft(""); setAiActionsDraft(""); setAdvance(series.periodicity !== "sob_demanda");
       }
     }
-  }, [open, series, draft]);
+  }, [open, series, draft, occurrenceId, pendente]);
 
   // autosave do rascunho (debounce ~1s) enquanto o formulário está aberto
   useEffect(() => {
-    if (!open || !occurrenceId) return;
+    if (!open || !occurrenceId || gravado) return;
     if (skipAutosave.current) { skipAutosave.current = false; return; }
     const t = setTimeout(async () => {
       const payload: OccurrenceDraft = {
         notes, decisions, transcript, attendees, present, advance, aiDraft, aiActionsDraft,
         collected: collected.map((c) => ({ payload: c.payload, summary: c.summary, source: c.source })),
       };
-      const r = await saveOccurrenceDraft(occurrenceId, payload);
+      const r = await saveOccurrenceDraft(occurrenceId, payload)
+        .catch(() => ({ error: "Sem conexão com o sistema. Não feche esta tela.", ok: false, encerrada: false }));
+      setDraftErro(r.error ?? "");
+      if (r.encerrada) setEncerrada(true);
       if (r.ok) { setDraftSaved(true); setTimeout(() => setDraftSaved(false), 1500); }
     }, 1000);
     return () => clearTimeout(t);
-  }, [open, occurrenceId, notes, decisions, transcript, attendees, present, advance, aiDraft, aiActionsDraft, collected]);
+  }, [open, occurrenceId, gravado, notes, decisions, transcript, attendees, present, advance, aiDraft, aiActionsDraft, collected]);
 
   useEffect(() => {
     if (!open) return;
@@ -179,16 +211,21 @@ export function RegisterDialog({
     if (!occurrenceId) { setError("Reunião inválida."); return; }
     if (!notes.trim()) { setError("Preencha as anotações da reunião para finalizar."); return; }
     start(async () => {
-      const res = await finishOccurrence({
-        occurrence_id: occurrenceId,
-        notes,
-        decisions,
-        transcript,
-        advance_next: advance,
-        attendance: attendees.map((id) => ({ user_id: id, present: !!present[id] })),
-      });
-      if (res.error) { setError(res.error); return; }
-      const occId = res.occurrenceId;
+      let occId = gravado;
+      if (!occId) {
+        const res = await finishOccurrence({
+          occurrence_id: occurrenceId,
+          notes,
+          decisions,
+          transcript,
+          advance_next: advance,
+          attendance: attendees.map((id) => ({ user_id: id, present: !!present[id] })),
+        });
+        if (res.error) { setError(res.error); return; }
+        occId = res.occurrenceId ?? occurrenceId;
+        setGravado(occId);
+        setDraftErro("");
+      }
 
       // cria cada ação completa, já vinculada a esta ocorrência (com anexos)
       for (const ca of collected) {
@@ -199,7 +236,12 @@ export function RegisterDialog({
           ...ca.demandaFiles.map((arquivos, i) => ({ campo: `files_${i}`, arquivos })),
         ]);
         const r2 = naoFoi ? { error: naoFoi } : await createAction(fd);
-        if (r2.error) { setError("Reunião finalizada, mas falhou ao criar uma ação: " + r2.error); router.refresh(); return; }
+        if (r2.error) {
+          setError(`O registro foi salvo, mas não deu para criar a ação "${ca.summary || "sem descrição"}": ${r2.error} Corrija a ação e tente de novo. Não feche esta tela antes disso.`);
+          return;
+        }
+        // já foi criada: se a próxima falhar, tentar de novo não a repete
+        setCollected((cs) => cs.filter((c) => c !== ca));
       }
 
       onClose();
@@ -304,15 +346,36 @@ export function RegisterDialog({
   };
 
   // ao fechar, garante o salvamento do estado atual (cobre a janela do debounce)
-  const handleClose = () => {
+  const handleClose = async () => {
+    if (gravado) {
+      // o registro já está salvo, e o rascunho não existe mais: só as ações se perderiam
+      if (collected.length > 0 && !(await confirmDialog({
+        title: collected.length === 1 ? "Fechar sem criar a ação?" : `Fechar sem criar as ${collected.length} ações?`,
+        message: "O registro da reunião já está salvo, mas as ações que faltam serão perdidas.",
+        confirmLabel: "Fechar assim mesmo",
+        cancelLabel: "Voltar",
+      }))) return;
+      onClose();
+      router.refresh();
+      return;
+    }
     const payload: OccurrenceDraft = {
-      notes, decisions, attendees, present, advance, aiDraft, aiActionsDraft,
+      notes, decisions, transcript, attendees, present, advance, aiDraft, aiActionsDraft,
       collected: collected.map((c) => ({ payload: c.payload, summary: c.summary, source: c.source })),
     };
     onDraftChange?.(payload); // mantém em memória para reabrir na mesma sessão
-    if (occurrenceId) void saveOccurrenceDraft(occurrenceId, payload);
+    if (occurrenceId) {
+      void saveOccurrenceDraft(occurrenceId, payload).then((r) => {
+        if (r.error) toast.error(r.error, { duration: 12000 });
+      }).catch(() => toast.error("O rascunho não foi salvo. Abra a reunião de novo para conferir.", { duration: 12000 }));
+    }
     onClose();
+    // encerrada com a tela aberta: a lista passa a mostrar o que falta concluir
+    if (encerrada && !pendente) router.refresh();
   };
+
+  const previsto = (series.durationMin ?? 0) * (series.durationUnit === "h" ? 60 : 1);
+  const quaseEncerrando = !encerrada && !gravado && !!startedAt && pertoDeEncerrar(startedAt, previsto, agora);
 
   return (
     <div style={{ position: "fixed", inset: 0, background: actionOpen ? "transparent" : "rgba(3, 6, 14, 0.6)", backdropFilter: actionOpen ? "none" : "blur(4px)", WebkitBackdropFilter: actionOpen ? "none" : "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex: 60, overflowY: "auto" }}>
@@ -320,17 +383,33 @@ export function RegisterDialog({
       <div className="card" style={{ width: "100%", maxWidth: 620, boxShadow: "var(--mh-shadow-e3)", display: actionOpen ? "none" : undefined }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", padding: "1rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
           <div>
-            <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: 0 }}>Finalizar reunião</h2>
+            <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: 0 }}>{encerrada ? "Concluir registro" : "Finalizar reunião"}</h2>
             <p className="muted" style={{ margin: "0.15rem 0 0", fontSize: "0.85rem" }}>{series.name} · {PERIODICITY[series.periodicity as keyof typeof PERIODICITY]}</p>
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
             <span style={{ fontSize: "0.76rem", color: "var(--mh-success)", opacity: draftSaved ? 1 : 0, transition: "opacity 0.2s" }}>✓ Rascunho salvo</span>
-            <button type="button" onClick={handleClose} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)" }}>×</button>
+            <button type="button" onClick={() => { void handleClose(); }} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)" }}>×</button>
           </div>
         </div>
 
         <div style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1.1rem" }}>
-          {startedAt && (
+          {draftErro && (
+            <p role="alert" style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0, background: "var(--mh-danger-soft)", padding: "0.6rem 0.8rem", borderRadius: 8 }}>
+              <strong>O rascunho não está sendo salvo.</strong> {draftErro}
+            </p>
+          )}
+          {encerrada ? (
+            <div role="status" style={{ fontSize: "0.85rem", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", borderRadius: 8, padding: "0.6rem 0.8rem" }}>
+              <strong>O sistema encerrou esta reunião{pendente && endedAt ? ` às ${formatTime(endedAt)}` : ""}.</strong>{" "}
+              O que você preencher continua sendo guardado. Confira e clique em Concluir registro: as ações só são criadas nesse momento.
+            </div>
+          ) : quaseEncerrando && startedAt && (
+            <div role="status" style={{ fontSize: "0.85rem", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", borderRadius: 8, padding: "0.6rem 0.8rem" }}>
+              <strong>O sistema encerra esta reunião por volta das {formatTime(horarioDoEncerramento(startedAt, previsto).toISOString())}.</strong>{" "}
+              Se não der para finalizar antes, o que você preencheu fica guardado, e dá para concluir o registro depois.
+            </div>
+          )}
+          {startedAt && !encerrada && (
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.8rem", background: "var(--mh-info-soft)", border: "1px solid color-mix(in srgb, var(--mh-info) 32%, transparent)", borderRadius: 9, padding: "0.6rem 0.9rem" }}>
               <div className="soft" style={{ fontSize: "0.83rem", color: "var(--mh-info)" }}>
                 Iniciada às {formatTime(startedAt)} · em andamento
@@ -524,7 +603,8 @@ export function RegisterDialog({
             )}
           </div>
 
-          {series.periodicity !== "sob_demanda" && (
+          {/* quando o sistema encerra, a próxima data já é definida */}
+          {series.periodicity !== "sob_demanda" && !encerrada && (
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem" }}>
               <input type="checkbox" checked={advance} onChange={(e) => setAdvance(e.target.checked)} />
               Avançar automaticamente a próxima reunião ({PERIODICITY[series.periodicity as keyof typeof PERIODICITY].toLowerCase()})
@@ -535,11 +615,19 @@ export function RegisterDialog({
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.6rem", padding: "1rem 1.25rem", borderTop: "1px solid var(--border)" }}>
-          <span className="soft" style={{ fontSize: "0.75rem" }}>O preenchimento fica salvo automaticamente até finalizar ou cancelar (anexos não ficam no rascunho).</span>
+          <span className="soft" style={{ fontSize: "0.75rem" }}>
+            {gravado
+              ? "O registro já está salvo. Falta criar as ações da lista."
+              : `O preenchimento fica salvo automaticamente até ${encerrada ? "concluir" : "finalizar ou cancelar"} (anexos não ficam no rascunho).`}
+          </span>
           <div style={{ display: "flex", gap: "0.6rem" }}>
-            <button type="button" className="btn btn-ghost" onClick={handleClose}>Fechar</button>
+            <button type="button" className="btn btn-ghost" onClick={() => { void handleClose(); }}>Fechar</button>
             <button type="button" className="btn btn-primary" disabled={pending} onClick={submit}>
-              {pending ? "Finalizando…" : "Finalizar reunião"}
+              {gravado
+                ? (pending ? "Criando ações…" : "Criar as ações que faltam")
+                : encerrada
+                  ? (pending ? "Concluindo…" : "Concluir registro")
+                  : (pending ? "Finalizando…" : "Finalizar reunião")}
             </button>
           </div>
         </div>

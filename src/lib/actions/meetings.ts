@@ -13,6 +13,17 @@ function localToISO(value: string): string | null {
 }
 
 
+/**
+ * Uma sala por unidade: a tela manda um campo `room_ids` por sala escolhida.
+ * `room_id` sozinho é a tela aberta antes desta versão.
+ */
+function salasDoFormulario(formData: FormData): string[] {
+  const novas = formData.getAll("room_ids").map(String).filter(Boolean);
+  if (formData.has("salas_por_unidade")) return novas;
+  const antiga = String(formData.get("room_id") ?? "");
+  return antiga ? [antiga] : [];
+}
+
 export async function createMeeting(
   _prev: ActionState,
   formData: FormData,
@@ -29,7 +40,7 @@ export async function createMeeting(
     if (new Date(ends) <= new Date(starts))
       return { error: "O fim deve ser depois do início." };
 
-    const room_id = String(formData.get("room_id") ?? "") || null;
+    const room_ids = salasDoFormulario(formData);
     const series_id = String(formData.get("series_id") ?? "") || null;
 
     let participants: string[] = [];
@@ -46,7 +57,7 @@ export async function createMeeting(
       p_data: {
         title,
         description: String(formData.get("description") ?? "").trim() || null,
-        room_id,
+        room_ids,
         series_id,
         participants,
         starts_at: starts,
@@ -84,7 +95,7 @@ export async function updateMeeting(
     if (!starts || !ends) return { error: "Informe início e fim." };
     if (new Date(ends) <= new Date(starts)) return { error: "O fim deve ser depois do início." };
 
-    let room_id = String(formData.get("room_id") ?? "") || null;
+    let room_ids = salasDoFormulario(formData);
     let series_id = String(formData.get("series_id") ?? "") || null;
 
     let participants: string[] = [];
@@ -96,9 +107,10 @@ export async function updateMeeting(
     if (participants.length === 0) return { error: "Selecione ao menos um participante." };
 
     // valida referências/participantes contra o tenant (não aceita IDs de outro tenant)
-    if (room_id) {
-      const { data } = await supabase.from("rooms").select("id").eq("id", room_id).eq("tenant_id", tenantId).maybeSingle();
-      if (!data) room_id = null;
+    if (room_ids.length > 0) {
+      const { data } = await supabase.from("rooms").select("id").in("id", room_ids).eq("tenant_id", tenantId);
+      const ok = new Set((data ?? []).map((r) => r.id));
+      room_ids = room_ids.filter((id) => ok.has(id));
     }
     if (series_id) {
       const { data } = await supabase.from("meeting_series").select("id").eq("id", series_id).eq("tenant_id", tenantId).is("deleted_at", null).maybeSingle();
@@ -118,7 +130,8 @@ export async function updateMeeting(
     const { error } = await supabase.from("meetings").update({
       title,
       description: String(formData.get("description") ?? "").trim() || null,
-      room_id,
+      // a tela antiga só conhece a principal: as salas das outras unidades ficam
+      ...(formData.has("salas_por_unidade") ? { room_ids } : { room_id: room_ids[0] ?? null }),
       series_id,
       starts_at: starts,
       ends_at: ends,
@@ -128,10 +141,8 @@ export async function updateMeeting(
       ...(series_id ? { series_detached: true } : {}),
     }).eq("id", id);
 
-    if (error) {
-      if (error.code === "23P01") return { error: "Essa sala já está reservada nesse horário." };
-      return { error: error.message };
-    }
+    // sala ocupada: o banco já diz qual, quando e para qual reunião
+    if (error) return { error: error.message };
 
     // ocorrência gerada por série (auto-reserva) tem convite tratado como override
     const { data: mrow } = await supabase.from("meetings").select("series_slot").eq("id", id).maybeSingle();

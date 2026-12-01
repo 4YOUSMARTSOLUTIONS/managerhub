@@ -1,4 +1,4 @@
-import { salasParaSeletor } from "@/lib/salas";
+import { rotuloDaSala, salasParaSeletor } from "@/lib/salas";
 import { requireContext, effectiveUnitFilter } from "@/lib/tenant";
 import { createClient } from "@/lib/supabase/server";
 import { fetchAll } from "@/lib/supabase/fetch-all";
@@ -41,10 +41,11 @@ export default async function MeetingRecordsPage() {
       .eq("tenant_id", tenant.id)
       .eq("is_active", true)
       .order("id")),
-    supabase.from("rooms").select("id, name, unit_id").eq("tenant_id", tenant.id).eq("is_active", true).order("name"),
+    // as desativadas vêm junto só para dar nome a quem já as usa
+    supabase.from("rooms").select("id, name, unit_id, is_active").eq("tenant_id", tenant.id).order("name"),
     supabase
       .from("meeting_occurrences")
-      .select("id, series_id, occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, meeting_link, draft, registered_by, meeting_series(name), registrant:profiles!registered_by(full_name)")
+      .select("id, series_id, occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, meeting_link, draft, registered_by, meeting_series(name), registrant:profiles!registered_by(full_name)")
       .eq("tenant_id", tenant.id)
       .is("deleted_at", null)
       .order("started_at", { ascending: false, nullsFirst: false })
@@ -61,10 +62,13 @@ export default async function MeetingRecordsPage() {
 
   // as unidades ja vieram do requireContext; a consulta daqui repetia a de la
   const units = unitScope.units;
+  // Nomes com TODAS as unidades, e não só as que a pessoa vê: quem é só da Matriz
+  // também conduz reunião conjunta e precisa escolher a sala da Filial.
+  const todasUnidades = unitScope.todas;
   // a sala com a unidade (25/11/2026): cada reunião escolhe entre as das unidades dela
-  const rooms = salasParaSeletor(roomsData ?? [], units);
-  const roomById = new Map(rooms.map((r) => [r.id, r.name]));
-  const unitById = new Map(units.map((u) => [u.id, u.name]));
+  const rooms = salasParaSeletor(roomsData ?? [], todasUnidades);
+  const roomById = new Map(rooms.map((r) => [r.id, rotuloDaSala(r)]));
+  const unitById = new Map(todasUnidades.map((u) => [u.id, u.name]));
   const unitsBySeries = new Map<string, string[]>();
   for (const ul of unitLinks ?? []) {
     const arr = unitsBySeries.get(ul.series_id) ?? [];
@@ -113,14 +117,15 @@ export default async function MeetingRecordsPage() {
     name: s.name,
     periodicity: s.periodicity,
     nextDate: s.next_date,
+    nextTime: s.next_time,
     startTime: s.start_time,
     autoBook: s.auto_book,
     objetivo: s.objetivo,
     owner: s.owner,
     ownerUserId: s.owner_user_id,
     ownerUserName: s.owner_user_id ? personById.get(s.owner_user_id) ?? null : null,
-    roomId: s.room_id,
-    roomName: s.room_id ? roomById.get(s.room_id) ?? null : null,
+    roomIds: s.room_ids,
+    salas: s.room_ids.map((id) => roomById.get(id)).filter((n): n is string => !!n),
     isOnline: s.is_online,
     participantsText: s.participants_text,
     durationMin: s.duration_min,
@@ -183,6 +188,7 @@ export default async function MeetingRecordsPage() {
       occurredOn: o.occurred_on,
       status: o.status,
       autoFinished: o.auto_finished ?? false,
+      registroPendente: o.registro_pendente,
       meetingLink: o.meeting_link ?? null,
       startedAt: o.started_at,
       endedAt: o.ended_at,
@@ -204,6 +210,7 @@ export default async function MeetingRecordsPage() {
       people={people}
       rooms={rooms}
       units={units}
+      todasUnidades={todasUnidades}
       aiEnabled={flags.hasOpenAI}
       currentUserId={user.id}
       role={role}

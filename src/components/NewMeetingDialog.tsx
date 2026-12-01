@@ -7,8 +7,10 @@ import { initialActionState } from "@/lib/actions/types";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PeoplePicker, type Person } from "./PeoplePicker";
+import { SalasPorUnidade } from "./SalasPorUnidade";
 import { MEETING_STATUS } from "@/lib/constants";
 import { blockedReason } from "@/lib/holidays";
+import { salasPorExtenso, type SalaDaUnidade } from "@/lib/salas";
 import type { CalRoom, CalMeeting } from "./RoomCalendar";
 
 export type Prefill = {
@@ -24,7 +26,10 @@ export function NewMeetingDialog({
   onClose,
   initial,
   editing,
-  rooms,
+  salas,
+  detalhes,
+  unidades,
+  todasUnidades,
   routines,
   people,
   customHolidays = [],
@@ -33,14 +38,19 @@ export function NewMeetingDialog({
   onClose: () => void;
   initial?: Prefill;
   editing?: CalMeeting | null;
-  rooms: CalRoom[];
+  salas: SalaDaUnidade[];
+  /** lugares e recursos de cada sala */
+  detalhes: CalRoom[];
+  /** as unidades que a pessoa vê: um campo de sala para cada */
+  unidades: { id: string; name: string }[];
+  todasUnidades: { id: string; name: string }[];
   routines: Routine[];
   people: Person[];
   customHolidays?: { day: string; name: string }[];
 }) {
   const [state, action] = useActionState(editing ? updateMeeting : createMeeting, initialActionState);
   const [seriesId, setSeriesId] = useState("");
-  const [roomId, setRoomId] = useState("");
+  const [roomIds, setRoomIds] = useState<string[]>([]);
   const [title, setTitle] = useState("");
   const [participants, setParticipants] = useState<string[]>([]);
   const [localErr, setLocalErr] = useState("");
@@ -53,7 +63,7 @@ export function NewMeetingDialog({
   useEffect(() => {
     if (open) {
       setSeriesId(editing?.seriesId ?? "");
-      setRoomId(editing ? (editing.room?.id ?? "") : (initial?.roomId ?? ""));
+      setRoomIds(editing ? editing.rooms.map((r) => r.id) : initial?.roomId ? [initial.roomId] : []);
       setTitle(editing?.title ?? "");
       setParticipants(editing?.participantIds ?? []);
       setLocalErr("");
@@ -82,7 +92,10 @@ export function NewMeetingDialog({
   };
 
   const isRoutine = !!seriesId;
-  const selectedRoom = rooms.find((r) => r.id === roomId) ?? null;
+  const escolhidas = detalhes.filter((r) => roomIds.includes(r.id));
+  // só as unidades que têm sala: sem isto, sobraria um campo vazio
+  const comSala = new Set(salas.filter((s) => !s.inativa).map((s) => s.unitId));
+  const marcadas = unidades.filter((u) => comSala.has(u.id)).map((u) => u.id);
   const startDefault = editing ? editing.startInput : (initial?.startInput ?? "");
   const endDefault = editing ? editing.endInput : (initial?.endInput ?? "");
 
@@ -108,6 +121,8 @@ export function NewMeetingDialog({
           {editing && <input type="hidden" name="id" value={editing.id} />}
           <input type="hidden" name="series_id" value={seriesId} />
           <input type="hidden" name="participants" value={JSON.stringify(participants)} />
+          <input type="hidden" name="salas_por_unidade" value="1" />
+          {roomIds.map((id) => <input key={id} type="hidden" name="room_ids" value={id} />)}
           <div style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
             {routines.length > 0 && (
               <div>
@@ -135,27 +150,30 @@ export function NewMeetingDialog({
             {isRoutine && <input type="hidden" name="title" value={title} />}
 
             <div>
-              <label className="label">Sala</label>
-              <select name="room_id" className="select" value={roomId} onChange={(e) => setRoomId(e.target.value)}>
-                <option value="">Sem sala</option>
-                {rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-              </select>
-              {selectedRoom && (
-                <div style={{ marginTop: "0.5rem", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.4rem" }}>
-                  {(selectedRoom.capacity || selectedRoom.location) && (
+              <span className="label" style={{ display: "block" }}>{marcadas.length > 1 ? "Salas (uma por unidade)" : "Sala"}</span>
+              <SalasPorUnidade salas={salas} unidades={todasUnidades} marcadas={marcadas} value={roomIds} onChange={setRoomIds} />
+              {editing && editing.salasFaltando.length > 0 && (
+                <p style={{ fontSize: "0.8rem", margin: "0.4rem 0 0", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", borderRadius: 8, padding: "0.45rem 0.6rem" }}>
+                  Falta {salasPorExtenso(editing.salasFaltando)}: já estava reservada neste horário. Escolha outra sala ou mude o horário.
+                </p>
+              )}
+              {escolhidas.map((r) => (
+                <div key={r.id} style={{ marginTop: "0.5rem", display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.4rem" }}>
+                  {escolhidas.length > 1 && <span style={{ fontSize: "0.8rem", fontWeight: 600 }}>{r.name}</span>}
+                  {(r.capacity || r.location) && (
                     <span className="muted" style={{ fontSize: "0.8rem" }}>
-                      {selectedRoom.capacity ? `${selectedRoom.capacity} lugares` : ""}
-                      {selectedRoom.capacity && selectedRoom.location ? " · " : ""}
-                      {selectedRoom.location ?? ""}
+                      {r.capacity ? `${r.capacity} lugares` : ""}
+                      {r.capacity && r.location ? " · " : ""}
+                      {r.location ?? ""}
                     </span>
                   )}
-                  {selectedRoom.resources.length > 0 ? (
+                  {r.resources.length > 0 ? (
                     <span style={{ display: "inline-flex", flexWrap: "wrap", gap: "0.3rem" }}>
-                      {selectedRoom.resources.map((res) => <span key={res} className="badge badge-gray">{res}</span>)}
+                      {r.resources.map((res) => <span key={res} className="badge badge-gray badge-quiet">{res}</span>)}
                     </span>
                   ) : <span className="soft" style={{ fontSize: "0.8rem" }}>Sem recursos cadastrados.</span>}
                 </div>
-              )}
+              ))}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.8rem" }}>
               <div>

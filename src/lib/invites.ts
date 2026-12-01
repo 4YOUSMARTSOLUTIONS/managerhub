@@ -18,6 +18,7 @@ import { buildIcs, type IcsMethod } from "@/lib/ics";
 import { sendInvite, ORGANIZER_EMAIL } from "@/lib/mailer";
 import { formatDateTime } from "@/lib/format";
 import { PERIODICITY } from "@/lib/constants";
+import { localDaReuniao, rotuloDaSala } from "@/lib/salas";
 import type { Enums } from "@/types/database";
 
 // Data UTC no formato iCalendar (YYYYMMDDTHHMMSSZ), p/ o UNTIL da RRULE.
@@ -49,6 +50,34 @@ function seriesRrule(periodicity: Enums<"meeting_periodicity">, untilUtc: string
 // pulado (nada a enviar: sem chave, sem participante com e-mail, série auto).
 export type InviteResult = "sent" | "failed" | "skipped";
 
+/**
+ * "Principal · MATRIZ e Vendas · FILIAL (também online)" a partir dos ids. O
+ * nome leva a unidade porque Principal, Vendas e Salão de eventos existem nas
+ * duas (LUIZ, 01/12/2026).
+ */
+async function carregarLocais(admin: ReturnType<typeof createServiceClient>, tenantId: string) {
+  const [{ data: salas }, { data: unidades }] = await Promise.all([
+    admin.from("rooms").select("id, name, unit_id").eq("tenant_id", tenantId),
+    admin.from("units").select("id, name").eq("tenant_id", tenantId),
+  ]);
+  const unidade = new Map((unidades ?? []).map((u) => [u.id, u.name]));
+  const varias = unidade.size > 1;
+  const nome = new Map((salas ?? []).map((r) => [
+    r.id, rotuloDaSala({ name: r.name, unitName: varias && r.unit_id ? unidade.get(r.unit_id) ?? null : null }),
+  ]));
+  return (ids: string[], online: boolean) =>
+    localDaReuniao(ids.map((id) => nome.get(id)).filter((n): n is string => !!n), online);
+}
+
+/** Resposta de `reuniao_convite_dados`: a repetição como a agenda está agora. */
+type DadosDoConvite = {
+  inicio: string;
+  fim: string;
+  ate: string;
+  excluidas: string[];
+  excecoes: { slot: string; inicio: string; fim: string; salas: string[] }[];
+};
+
 function escapeHtml(s: string | null | undefined): string {
   return String(s ?? "")
     .replace(/&/g, "&amp;")
@@ -67,7 +96,7 @@ export async function dispatchInvite(meetingId: string, method: IcsMethod, opts:
     const admin = createServiceClient();
     const { data: m } = await admin
       .from("meetings")
-      .select("id, tenant_id, title, description, starts_at, ends_at, ics_sequence, organizer_id, series_id, rooms(name)")
+      .select("id, tenant_id, title, description, starts_at, ends_at, ics_sequence, organizer_id, series_id, room_ids")
       .eq("id", meetingId)
       .maybeSingle();
     if (!m) return "skipped";
@@ -101,7 +130,7 @@ export async function dispatchInvite(meetingId: string, method: IcsMethod, opts:
       .map((pr) => ({ name: pr.full_name ?? pr.email, email: pr.email }));
     if (attendees.length === 0) return "skipped";
 
-    const location = (m.rooms as unknown as { name: string } | null)?.name || "Online";
+    const location = (await carregarLocais(admin, m.tenant_id))(m.room_ids, false) ?? "Online";
     const organizerName = org?.full_name ?? "Manager HUB";
 
     const ics = buildIcs({
@@ -151,7 +180,7 @@ export async function dispatchSeriesInvite(seriesId: string, method: IcsMethod, 
     const admin = createServiceClient();
     const { data: s } = await admin
       .from("meeting_series")
-      .select("id, tenant_id, name, objetivo, periodicity, next_date, start_time, duration_min, duration_unit, ics_sequence, owner_user_id, auto_book, is_active, deleted_at, rooms(name)")
+      .select("id, tenant_id, name, objetivo, periodicity, next_date, start_time, duration_min, duration_unit, ics_sequence, owner_user_id, auto_book, is_active, deleted_at, is_online, room_ids")
       .eq("id", seriesId)
       .maybeSingle();
     if (!s || !s.next_date || !s.start_time) return "skipped";
@@ -180,14 +209,20 @@ export async function dispatchSeriesInvite(seriesId: string, method: IcsMethod, 
       .map((pr) => ({ name: pr.full_name ?? pr.email, email: pr.email }));
     if (attendees.length === 0) return "skipped";
 
+    // A repetição sai da mesma conta da reserva: começa na data prevista (e não
+    // no dia útil para onde o feriado a levou) e leva as datas que mudaram.
+    // Sem dados (sob demanda), vale a próxima data.
+    const dados = method === "CANCEL" ? null
+      : ((await admin.rpc("reuniao_convite_dados", { p_series: seriesId })).data as unknown as DadosDoConvite | null);
+
     // primeira ocorrência (horário de Brasília, offset fixo -03:00)
-    const start = new Date(`${s.next_date}T${s.start_time}-03:00`);
+    const start = new Date(dados?.inicio ?? `${s.next_date}T${s.start_time}-03:00`);
     const durMin = (s.duration_min ?? 60) * (s.duration_unit === "h" ? 60 : 1) || 60;
-    const end = new Date(start.getTime() + durMin * 60000);
+    const end = new Date(dados?.fim ?? start.getTime() + durMin * 60000);
     // horizonte: diária = 1 mês (evita ~365 ocorrências); demais = 12 meses
     const horizonMonths = s.periodicity === "diaria" ? 1 : 12;
-    const until = new Date(start);
-    until.setUTCMonth(until.getUTCMonth() + horizonMonths); // UTC-safe
+    const until = new Date(dados?.ate ?? start);
+    if (!dados) until.setUTCMonth(until.getUTCMonth() + horizonMonths); // UTC-safe
 
     const rrule = method === "CANCEL" ? null : seriesRrule(s.periodicity, toIcsUtc(until));
 
@@ -200,7 +235,14 @@ export async function dispatchSeriesInvite(seriesId: string, method: IcsMethod, 
       ? await admin.from("profiles").select("full_name").eq("id", s.owner_user_id).maybeSingle()
       : { data: null };
 
-    const location = (s.rooms as unknown as { name: string } | null)?.name || "Online";
+    const localDe = await carregarLocais(admin, s.tenant_id);
+    const location = localDe(s.room_ids, s.is_online) ?? "A definir";
+    const excecoes = (dados?.excecoes ?? []).map((x) => ({
+      slot: x.slot, inicio: x.inicio, fim: x.fim,
+      local: localDe(x.salas, s.is_online) ?? "A definir",
+    }));
+    // o e-mail mostra o dia em que a primeira vai mesmo acontecer
+    const primeira = excecoes.find((x) => new Date(x.slot).getTime() === start.getTime())?.inicio ?? start.toISOString();
     const organizerName = org?.full_name ?? "Manager HUB";
     const label = saiuDaLista
       ? "Você não participa mais da reunião"
@@ -217,6 +259,8 @@ export async function dispatchSeriesInvite(seriesId: string, method: IcsMethod, 
       start: start.toISOString(),
       end: end.toISOString(),
       rrule,
+      excluidas: dados?.excluidas,
+      excecoes,
       organizerName,
       organizerEmail: ORGANIZER_EMAIL,
       attendees,
@@ -227,7 +271,7 @@ export async function dispatchSeriesInvite(seriesId: string, method: IcsMethod, 
       (method === "CANCEL"
         ? `<p style="margin:2px 0">${saiuDaLista ? "Seu nome saiu da lista de participantes desta reunião recorrente." : "A série de reuniões recorrentes foi cancelada."}</p>`
         : `<p style="margin:2px 0"><strong>Frequência:</strong> ${escapeHtml(cadence)}</p>` +
-          `<p style="margin:2px 0"><strong>Primeira ocorrência:</strong> ${formatDateTime(start.toISOString())}</p>` +
+          `<p style="margin:2px 0"><strong>Primeira ocorrência:</strong> ${formatDateTime(primeira)}</p>` +
           `<p style="margin:2px 0"><strong>Local:</strong> ${escapeHtml(location)}</p>` +
           `<p style="margin:2px 0"><strong>Organizador:</strong> ${escapeHtml(organizerName)}</p>` +
           (s.objetivo ? `<p style="margin:8px 0 0">${escapeHtml(s.objetivo)}</p>` : "")) +
@@ -256,12 +300,12 @@ export async function dispatchOccurrenceOverride(meetingId: string, method: IcsM
     const admin = createServiceClient();
     const { data: m } = await admin
       .from("meetings")
-      .select("id, tenant_id, title, description, starts_at, ends_at, series_id, series_slot, rooms(name)")
+      .select("id, tenant_id, title, description, starts_at, ends_at, series_id, series_slot, room_ids")
       .eq("id", meetingId)
       .maybeSingle();
     if (!m || !m.series_id || !m.series_slot) return "skipped";
 
-    const { data: s } = await admin.from("meeting_series").select("auto_book, ics_sequence, owner_user_id").eq("id", m.series_id).maybeSingle();
+    const { data: s } = await admin.from("meeting_series").select("auto_book, is_online, ics_sequence, owner_user_id").eq("id", m.series_id).maybeSingle();
     if (!s?.auto_book) return "skipped";
 
     const { apiKey } = await getPlatformResend();
@@ -277,7 +321,7 @@ export async function dispatchOccurrenceOverride(meetingId: string, method: IcsM
     const { data: org } = s.owner_user_id
       ? await admin.from("profiles").select("full_name").eq("id", s.owner_user_id).maybeSingle()
       : { data: null };
-    const location = (m.rooms as unknown as { name: string } | null)?.name || "Online";
+    const location = (await carregarLocais(admin, m.tenant_id))(m.room_ids, s.is_online) ?? "A definir";
     const organizerName = org?.full_name ?? "Manager HUB";
     const seq = (s.ics_sequence ?? 0) + 1;
     const label = method === "CANCEL" ? "Ocorrência cancelada" : "Ocorrência remarcada";
