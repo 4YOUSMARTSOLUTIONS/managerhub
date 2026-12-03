@@ -47,14 +47,18 @@ export default async function MeetingsPage() {
     // mesma ideia nas series: os participantes vem junto, ja escopados
     supabase.from("meeting_series").select("id, name, meeting_series_participants(user_id)").eq("tenant_id", tenant.id).eq("is_active", true).is("deleted_at", null).order("name"),
     fetchAll(() => supabase.from("memberships").select("user_id, profiles!memberships_user_id_fkey(full_name)").eq("tenant_id", tenant.id).eq("is_active", true).order("id")),
-    supabase.from("holidays").select("day, name").eq("tenant_id", tenant.id),
+    supabase.from("holidays").select("day, name, unit_id").eq("tenant_id", tenant.id),
     // escopo de unidade: depende do unitScope (que ja veio do requireContext), nao
     // do resultado das consultas acima. Estava numa segunda onda sem precisar.
     scopeUnitIds
       ? supabase.from("meeting_series_units").select("series_id").in("unit_id", scopeUnitIds)
       : Promise.resolve({ data: null as { series_id: string }[] | null }),
   ]);
-  const customHolidays = (holidays ?? []).map((h) => ({ day: h.day, name: h.name }));
+  // o feriado de uma unidade só aparece no recorte dela, com o nome da unidade
+  const nomeDaUnidade = new Map(unitScope.todas.map((u) => [u.id, u.name]));
+  const customHolidays = (holidays ?? [])
+    .filter((h) => !h.unit_id || !scopeUnitIds || scopeUnitIds.includes(h.unit_id))
+    .map((h) => ({ day: h.day, name: h.unit_id ? `${h.name} (${nomeDaUnidade.get(h.unit_id) ?? "unidade"})` : h.name }));
 
   // Salas por unidade (LUIZ, 25/11/2026): a sala e a reserva dela seguem o
   // seletor do topo; sala ainda sem unidade aparece em qualquer recorte. Com mais

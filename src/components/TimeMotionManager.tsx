@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AGENDA_FREQUENCY_LABEL, AGENDA_WORKDAY_MINUTES, WEEKDAYS_PT } from "@/lib/constants";
 import { shortName } from "@/lib/format";
-import { taskOccursOn, nonWorkingReason, dateFromYMD, ymd, fmtMinutes } from "@/lib/agenda-schedule";
+import { taskOccursOn, nonWorkingReason, feriadosPorPessoa, dateFromYMD, ymd, fmtMinutes } from "@/lib/agenda-schedule";
 import type { AgendaFull } from "@/lib/agenda-types";
 import { responsavelEm } from "@/lib/agenda-responsavel";
 import { agendaAtivaEm, tarefaVigenteEm, tarefasAtuais } from "@/lib/agenda-vigencia";
@@ -24,9 +24,11 @@ export function TimeMotionManager(props: {
   nameById: Record<string, string>;
   reportIds: string[];
   agendas: AgendaFull[];
-  holidays: { day: string; name: string }[];
+  holidays: { day: string; name: string; unitId: string | null }[];
+  unidadesPorPessoa: Record<string, string[]>;
 }) {
-  const { currentUserId, isAdmin, people, nameById, reportIds, agendas, holidays } = props;
+  const { currentUserId, isAdmin, people, nameById, reportIds, agendas, holidays, unidadesPorPessoa } = props;
+  const feriadosDe = useMemo(() => feriadosPorPessoa(holidays, unidadesPorPessoa), [holidays, unidadesPorPessoa]);
 
   const [period, setPeriod] = useState<"prox4" | "mes" | "semana" | "custom">("prox4");
   const [from, setFrom] = useState("");
@@ -52,7 +54,7 @@ export function TimeMotionManager(props: {
       const byWeekdayCount = [0, 0, 0, 0, 0, 0, 0];
       const cur = new Date(rf);
       while (cur <= rt) {
-        if (!nonWorkingReason(cur, holidays)) {
+        if (!nonWorkingReason(cur, feriadosDe(subjectId))) {
           const ds = ymd(cur);
           let dayMin = 0;
           for (const a of agendas) {
@@ -78,7 +80,7 @@ export function TimeMotionManager(props: {
         .reduce((n, a) => n + tarefasAtuais(a).filter((t) => t.active).length, 0);
       return { totalMin, workingDays, avg, peak, overDays, byWeekday, taskCount };
     };
-  }, [range, agendas, holidays]);
+  }, [range, agendas, feriadosDe]);
 
   const breakdown = useMemo(() => {
     const [rf, rt] = range;
@@ -87,7 +89,7 @@ export function TimeMotionManager(props: {
       let workingDays = 0;
       const cur = new Date(rf);
       while (cur <= rt) {
-        if (!nonWorkingReason(cur, holidays)) {
+        if (!nonWorkingReason(cur, feriadosDe(subjectId))) {
           workingDays++;
           const ds = ymd(cur);
           for (const a of agendas) {
@@ -108,7 +110,7 @@ export function TimeMotionManager(props: {
         .map((e) => ({ ...e, avgPerDay: workingDays ? e.min / workingDays : 0 }))
         .sort((a, b) => b.min - a.min);
     };
-  }, [range, agendas, holidays]);
+  }, [range, agendas, feriadosDe]);
 
   // A cadeia (`my_managed_memberships`) inclui quem já foi desligado, de
   // propósito: o gestor ainda vê o histórico dele. Carga planejada é só de quem

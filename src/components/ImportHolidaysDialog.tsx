@@ -52,18 +52,19 @@ export function ImportHolidaysDialog({ open: openProp, onClose, hideTrigger }: {
   async function downloadTemplate() {
     const XLSX = await loadXlsx();
     const ws = XLSX.utils.aoa_to_sheet([
-      ["Data", "Nome", "Tipo"],
-      ["20/01/2026", "Aniversário da cidade", "Feriado"],
-      ["09/07/2026", "Revolução Constitucionalista (SP)", "Feriado"],
-      ["16/02/2026", "Carnaval", "Dia não trabalhado"],
-      ["04/07/2026", "Sábado não trabalhado", "Dia não trabalhado"],
+      ["Data", "Nome", "Tipo", "Unidade"],
+      ["20/01/2026", "Aniversário da cidade", "Feriado", "MATRIZ"],
+      ["09/07/2026", "Revolução Constitucionalista (SP)", "Feriado", ""],
+      ["16/02/2026", "Carnaval", "Dia não trabalhado", ""],
+      ["04/07/2026", "Sábado não trabalhado", "Dia não trabalhado", ""],
     ]);
-    ws["!cols"] = [{ wch: 16 }, { wch: 44 }, { wch: 22 }];
+    ws["!cols"] = [{ wch: 16 }, { wch: 44 }, { wch: 22 }, { wch: 18 }];
     const wsI = XLSX.utils.aoa_to_sheet([
       ["Coluna", "Obrigatório", "Como preencher"],
       ["Data", "Sim", "Formato dd/mm/aaaa (ex.: 20/01/2026)"],
       ["Nome", "Sim", "Nome do feriado ou do dia não trabalhado"],
       ["Tipo", "Não", "Feriado ou Dia não trabalhado. Em branco, o nome decide: sábado não trabalhado, ponte, recesso, folga e ponto facultativo viram dia não trabalhado; o resto, feriado."],
+      ["Unidade", "Não", "Nome da unidade, como está em Configurações. Em branco (ou Todas), vale para todas as unidades."],
       ["", "", "Feriado: sem expediente e, nas férias, o início não cai nele nem nos 2 dias antes (art. 134)."],
       ["", "", "Dia não trabalhado: sem expediente, mas não barra o início de férias."],
       ["", "", "Feriados nacionais já são automáticos; cadastre aqui só os próprios."],
@@ -89,6 +90,7 @@ export function ImportHolidaysDialog({ open: openProp, onClose, hideTrigger }: {
       let dayIdx = headers.findIndex((h) => h.includes("data") || h.includes("dia"));
       let nameIdx = headers.findIndex((h) => h.includes("nome") || h.includes("feriado") || h.includes("descri"));
       const tipoIdx = headers.findIndex((h) => h === "tipo" || h.startsWith("tipo "));
+      const unidadeIdx = headers.findIndex((h) => h.startsWith("unidade"));
       // fallback: sem cabeçalho reconhecido, assume coluna 0 = data, 1 = nome
       if (dayIdx === -1) dayIdx = 0;
       if (nameIdx === -1) nameIdx = 1;
@@ -100,7 +102,10 @@ export function ImportHolidaysDialog({ open: openProp, onClose, hideTrigger }: {
         const day = toISODay(r[dayIdx]);
         const name = String(r[nameIdx] ?? "").trim();
         if (!day || !name) { ign++; continue; }
-        parsed.push({ day, name, tipo: tipoDaLinha(tipoIdx >= 0 ? String(r[tipoIdx] ?? "") : "", name) });
+        parsed.push({
+          day, name, tipo: tipoDaLinha(tipoIdx >= 0 ? String(r[tipoIdx] ?? "") : "", name),
+          unidade: unidadeIdx >= 0 ? String(r[unidadeIdx] ?? "").trim() : "",
+        });
       }
       setRows(parsed); setIgnored(ign); setFileName(file.name);
     } catch (e) {
@@ -112,6 +117,7 @@ export function ImportHolidaysDialog({ open: openProp, onClose, hideTrigger }: {
     setImporting(true);
     const res = await importHolidays(rows);
     setImporting(false);
+    // com linhas importadas e aviso (unidade não encontrada), mostra o resumo
     if (res.error) { setSummary(res); return; }
     const parts = [`${res.imported} importado(s)`];
     if (res.skipped > 0) parts.push(`${res.skipped} ignorado(s)`);
@@ -134,7 +140,8 @@ export function ImportHolidaysDialog({ open: openProp, onClose, hideTrigger }: {
               <div style={{ background: "var(--surface-2)", borderRadius: 9, padding: "0.85rem 1rem", fontSize: "0.85rem" }}>
                 <p style={{ margin: "0 0 0.5rem" }} className="muted">
                   Planilha com as colunas <strong>Data</strong> (dd/mm/aaaa), <strong>Nome</strong> e, se quiser,
-                  <strong>Tipo</strong> (Feriado ou Dia não trabalhado). Datas já existentes são atualizadas.
+                  <strong>Tipo</strong> (Feriado ou Dia não trabalhado) e <strong>Unidade</strong> (em branco, vale
+                  para todas). A mesma data na mesma unidade é atualizada.
                 </p>
                 <button type="button" className="btn btn-ghost btn-sm" onClick={downloadTemplate}>↓ Baixar modelo</button>
               </div>
@@ -159,7 +166,7 @@ export function ImportHolidaysDialog({ open: openProp, onClose, hideTrigger }: {
                   {rows.length > 0 && (
                     <ul className="muted" style={{ margin: "0.5rem 0 0", paddingLeft: "1.1rem", fontSize: "0.8rem", maxHeight: 150, overflow: "auto" }}>
                       {rows.slice(0, 12).map((r, i) => (
-                        <li key={i}>{formatDate(r.day)}: {r.name}{r.tipo === "nao_trabalhado" && " (dia não trabalhado)"}</li>
+                        <li key={i}>{formatDate(r.day)}: {r.name}{r.tipo === "nao_trabalhado" && " (dia não trabalhado)"}{r.unidade ? ` · ${r.unidade}` : ""}</li>
                       ))}
                       {rows.length > 12 && <li>… e mais {rows.length - 12}</li>}
                     </ul>

@@ -156,7 +156,7 @@ const dataDoPedido = (iso: string) =>
  */
 export function FeriasManager({
   rows, meuId, ehDp, veComoDp = false, ehOwner, ehGestor, equipe, vejoEmpresa, podeSolicitar, avisoSolicitar,
-  pessoasLancar, meusAquisitivos, feriados, hoje, painel, usaFolha, ultimaImportacao, setores, unidades,
+  pessoasLancar, meusAquisitivos, feriados, unidadesPorPessoa, hoje, painel, usaFolha, ultimaImportacao, setores, unidades,
   antecedencia, prazos, escolhasDecimo, painelDecimo, aguardandoDecimo,
 }: {
   rows: FeriasRow[];
@@ -180,6 +180,8 @@ export function FeriasManager({
   pessoasLancar: Person[];
   meusAquisitivos: AquisitivoInfo[];
   feriados: FeriadoCustom[];
+  /** as unidades de cada pessoa: o feriado de uma unidade só vale para quem é dela */
+  unidadesPorPessoa: Record<string, string[]>;
   hoje: string;
   painel: FeriasPainel | null;
   /** a empresa importa os aquisitivos da folha */
@@ -553,6 +555,8 @@ export function FeriasManager({
           pessoas={pessoasLancar}
           aquisitivos={dialogo === "solicitar" ? meusAquisitivos : null}
           feriados={feriados}
+          unidadesPorPessoa={unidadesPorPessoa}
+          meuId={meuId}
           hoje={hoje}
           ehDp={ehDp}
           usaFolha={usaFolha}
@@ -571,6 +575,8 @@ export function FeriasManager({
           modo="reenviar"
           aquisitivos={reenvio.userId === meuId ? meusAquisitivos : null}
           feriados={feriados}
+          unidadesPorPessoa={unidadesPorPessoa}
+          meuId={meuId}
           hoje={hoje}
           usaFolha={usaFolha}
           // o pedido do colaborador segue a dele; o lançado pelo gestor/DP, a de
@@ -597,6 +603,8 @@ export function FeriasManager({
           modo="reagendar"
           aquisitivos={null}
           feriados={feriados}
+          unidadesPorPessoa={unidadesPorPessoa}
+          meuId={meuId}
           hoje={hoje}
           // o DP com a dele; o próprio dono com a do colaborador; o gestor da equipe com a do gestor
           antecedencia={antecedencia[quemNo(reagendando.userId === meuId ? "colaborador" : "lancamento")]}

@@ -67,6 +67,27 @@ export function nationalHolidays(year: number): Map<string, string> {
   return map;
 }
 
+/**
+ * Os feriados que valem para quem está nestas unidades (LUIZ, 03/12/2026): os
+ * da empresa toda e, dos de uma unidade, os do dia em que TODAS estão de folga.
+ * Sem unidade, só os da empresa toda. Mesma regra de `feriado_nas_unidades`.
+ */
+export function feriadosDasUnidades<T extends { day: string; unitId?: string | null }>(feriados: T[], unidades: string[]): T[] {
+  const daEmpresa = feriados.filter((f) => !f.unitId);
+  if (unidades.length === 0) return daEmpresa;
+  const porDia = new Map<string, T[]>();
+  for (const f of feriados) {
+    if (!f.unitId || !unidades.includes(f.unitId)) continue;
+    const lista = porDia.get(f.day) ?? [];
+    lista.push(f);
+    porDia.set(f.day, lista);
+  }
+  const deTodas = [...porDia.values()]
+    .filter((lista) => unidades.every((u) => lista.some((f) => f.unitId === u)))
+    .map((lista) => lista[0]);
+  return [...daEmpresa, ...deTodas];
+}
+
 /** Nome do feriado (nacional ou customizado) para a data, ou null. */
 export function holidayName(date: Date, custom?: { day: string; name: string }[]): string | null {
   const key = dateKey(date);

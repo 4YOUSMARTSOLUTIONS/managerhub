@@ -19,7 +19,9 @@ export type AgendaData = {
   checklistRuns: ChecklistRunLite[];
   /** tarefas do Planner com prazo, para o dia consolidar (fora da aderência) */
   plannerTasks: PlannerTaskLite[];
-  holidays: { day: string; name: string }[];
+  holidays: { day: string; name: string; unitId: string | null }[];
+  /** as unidades de cada pessoa: o feriado de uma unidade só tira o dia de quem é dela */
+  unidadesPorPessoa: Record<string, string[]>;
   /** logs que já têm comentário ou anexo (a observação sai do próprio log). */
   logsComAnexoOuComentario: string[];
   /** De quem é o diário em tela (`?de=`), já conferido contra quem a pessoa alcança. */
@@ -96,11 +98,11 @@ export async function loadAgendaData(secao: SecaoAgenda, de: string | null = nul
     comRegistros
       ? supabase.from("checklist_runs").select("checklist_id, executor_id, period_key").not("completed_at", "is", null).gte("created_at", fromIso)
       : nada,
-    comRegistros ? supabase.from("holidays").select("day, name").eq("tenant_id", tenant.id) : nada,
+    comRegistros ? supabase.from("holidays").select("day, name, unit_id").eq("tenant_id", tenant.id) : nada,
     // lotação e nome numa leitura só (antes eram duas: getMembers e esta)
     fetchAll(() => supabase
       .from("memberships")
-      .select("user_id, position_id, department_id, profiles!memberships_user_id_fkey(id, full_name, email)")
+      .select("user_id, position_id, department_id, profiles!memberships_user_id_fkey(id, full_name, email), membership_units(unit_id)")
       .eq("tenant_id", tenant.id)
       .eq("is_active", true)
       .order("id")),
@@ -123,6 +125,7 @@ export async function loadAgendaData(secao: SecaoAgenda, de: string | null = nul
   type VinculoComPerfil = {
     user_id: string; position_id: string | null; department_id: string | null;
     profiles: { id: string; full_name: string | null; email: string | null } | null;
+    membership_units: { unit_id: string }[] | null;
   };
   const vinculos = (membershipRes.data ?? []) as unknown as VinculoComPerfil[];
   const people = vinculos
@@ -204,7 +207,9 @@ export async function loadAgendaData(secao: SecaoAgenda, de: string | null = nul
     checklistId: r.checklist_id, executorId: r.executor_id, periodKey: r.period_key ?? "",
   }));
 
-  const holidays = (holidayRes.data ?? []).map((h) => ({ day: h.day, name: h.name }));
+  const holidays = (holidayRes.data ?? []).map((h) => ({ day: h.day, name: h.name, unitId: h.unit_id }));
+  const unidadesPorPessoa: Record<string, string[]> = {};
+  for (const m of vinculos) unidadesPorPessoa[m.user_id] = (m.membership_units ?? []).map((x) => x.unit_id);
 
   const logsComAnexoOuComentario = [...new Set([
     ...(comentRes.data ?? []).map((c) => c.log_id),
@@ -230,7 +235,7 @@ export async function loadAgendaData(secao: SecaoAgenda, de: string | null = nul
     }))
     .filter((t) => t.assigneeIds.length > 0);
 
-  return { currentUserId: user.id, isAdmin, today, people, nameById, orgByUser, reportIds, agendas, logs, checklistScheds, checklistRuns, plannerTasks, holidays, logsComAnexoOuComentario, diarioDe, escolheQualquerResponsavel: isDp };
+  return { currentUserId: user.id, isAdmin, today, people, nameById, orgByUser, reportIds, agendas, logs, checklistScheds, checklistRuns, plannerTasks, holidays, unidadesPorPessoa, logsComAnexoOuComentario, diarioDe, escolheQualquerResponsavel: isDp };
 }
 
 const COLUNAS_DO_LOG = "id, agenda_id, task_id, log_date, status, note, actual_minutes";

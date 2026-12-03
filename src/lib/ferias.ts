@@ -11,7 +11,7 @@ import { somarDias } from "@/lib/format";
 
 /** Dia da lista da empresa. `nao_trabalhado` (sábado de folga, ponte, ponto
  *  facultativo) não é feriado: não entra na regra do art. 134 (LUIZ, 27/11/2026). */
-export type FeriadoCustom = { day: string; name: string; tipo?: "feriado" | "nao_trabalhado" };
+export type FeriadoCustom = { day: string; name: string; tipo?: "feriado" | "nao_trabalhado"; unitId?: string | null };
 
 export type PeriodoInput = {
   inicio: string; // YYYY-MM-DD

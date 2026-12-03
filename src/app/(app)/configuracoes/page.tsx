@@ -1174,6 +1174,21 @@ export default async function SettingsPage({
 
   // Feriado x dia não trabalhado (LUIZ, 27/11/2026): só o feriado entra na
   // regra de início das férias (art. 134); os dois tiram o expediente.
+  // Feriado por unidade (LUIZ, 03/12/2026): municipal fica na unidade da cidade
+  const nomeDaUnidadeFeriado = new Map(unitScope.todas.map((u) => [u.id, u.name]));
+  const campoUnidadeFeriado = (atual: string | null) => unitScope.todas.length > 1 ? (
+    <div>
+      <label className="label">Unidade</label>
+      <select name="unit_id" className="select" defaultValue={atual ?? ""}>
+        <option value="">Todas as unidades</option>
+        {unitScope.todas.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
+      </select>
+      <p className="soft" style={{ fontSize: "0.76rem", margin: "0.35rem 0 0" }}>
+        Feriado municipal fica só na unidade da cidade: as férias, a agenda e as reuniões das outras unidades seguem normais.
+      </p>
+    </div>
+  ) : null;
+
   const campoTipoFeriado = (atual: string) => (
     <div>
       <label className="label">Tipo</label>
@@ -1197,7 +1212,7 @@ export default async function SettingsPage({
       action={
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center" }}>
           {seEdita(<ImportHolidaysDialog />)}
-          <ExportButton filename="feriados.xlsx" sheetName="Feriados" headers={["Data", "Nome", "Tipo"]} rows={(holidays ?? []).map((h) => { const [y, m, d] = h.day.split("-"); return [`${d}/${m}/${y}`, h.name, h.tipo === "nao_trabalhado" ? "Dia não trabalhado" : "Feriado"]; })} />
+          <ExportButton filename="feriados.xlsx" sheetName="Feriados" headers={["Data", "Nome", "Tipo", "Unidade"]} rows={(holidays ?? []).map((h) => { const [y, m, d] = h.day.split("-"); return [`${d}/${m}/${y}`, h.name, h.tipo === "nao_trabalhado" ? "Dia não trabalhado" : "Feriado", h.unit_id ? nomeDaUnidadeFeriado.get(h.unit_id) ?? "" : "Todas"]; })} />
           {seEdita(
             <FormModal triggerLabel="+ Novo dia" title="Novo feriado ou dia não trabalhado" action={createHoliday} submitLabel="Adicionar">
               <div>
@@ -1209,6 +1224,7 @@ export default async function SettingsPage({
                 <input name="name" className="input" required placeholder="Ex.: Aniversário da cidade" />
               </div>
               {campoTipoFeriado("feriado")}
+              {campoUnidadeFeriado(null)}
             </FormModal>
           )}
         </div>
@@ -1228,11 +1244,15 @@ export default async function SettingsPage({
           impede. Já as reuniões <strong>recorrentes</strong> que caírem em domingo, feriado ou dia não trabalhado são
           <strong> deslocadas para o próximo dia útil</strong>.
         </p>
+        <p style={{ margin: 0 }}>
+          Um feriado de <strong>uma unidade</strong> só vale para quem é dela. A reunião de mais de uma unidade só muda de
+          dia quando todas estão de folga; se só uma estiver, ela continua marcada e o dono é avisado.
+        </p>
       </div>
       {holidays && holidays.length > 0 ? (
         <table className="table">
           <thead>
-            <tr><th>Data</th><th>Nome</th><th>Tipo</th>{canEdit && <th style={{ textAlign: "right" }}>Ações</th>}</tr>
+            <tr><th>Data</th><th>Nome</th><th>Tipo</th>{unitScope.todas.length > 1 && <th>Unidade</th>}{canEdit && <th style={{ textAlign: "right" }}>Ações</th>}</tr>
           </thead>
           <tbody>
             {holidays.map((h) => (
@@ -1240,10 +1260,13 @@ export default async function SettingsPage({
                 <td className="muted">{formatDate(h.day)}</td>
                 <td style={{ fontWeight: 600 }}>{h.name}</td>
                 <td><Badge variant="quiet">{h.tipo === "nao_trabalhado" ? "Dia não trabalhado" : "Feriado"}</Badge></td>
+                {unitScope.todas.length > 1 && (
+                  <td className="muted">{h.unit_id ? nomeDaUnidadeFeriado.get(h.unit_id) ?? "—" : "Todas"}</td>
+                )}
                 {canEdit && (
                 <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
                   <span style={{ display: "inline-flex", gap: "0.35rem", alignItems: "center", justifyContent: "flex-end" }}>
-                  {/* a data é a chave (upsert por data): edita nome e tipo */}
+                  {/* edita pelo id: a mesma data pode ter um feriado por unidade */}
                   <FormModal
                     triggerLabel={<Pencil size={16} />}
                     triggerClassName="icon-btn"
@@ -1252,12 +1275,14 @@ export default async function SettingsPage({
                     action={createHoliday}
                     submitLabel="Salvar"
                   >
+                    <input type="hidden" name="id" value={h.id} />
                     <input type="hidden" name="day" value={h.day} />
                     <div>
                       <label className="label">Nome</label>
                       <input name="name" className="input" required defaultValue={h.name} />
                     </div>
                     {campoTipoFeriado(h.tipo)}
+                    {campoUnidadeFeriado(h.unit_id)}
                   </FormModal>
                   <ConfirmActionButton
                     action={deleteHoliday}

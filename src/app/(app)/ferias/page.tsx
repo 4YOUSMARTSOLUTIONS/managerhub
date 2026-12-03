@@ -1,5 +1,6 @@
 import { requireContext, getMembers, effectiveUnitFilter } from "@/lib/tenant";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { minhaEquipe } from "@/lib/team";
 import { moduleGate } from "@/lib/module-gate";
 import {
@@ -91,6 +92,14 @@ export default async function FeriasPage() {
     ? (await supabase.rpc("ferias_painel_decimo", { p_tenant: tenant.id, p_ano: await anoDecimoP, p_unit_ids: unidades })).data
     : null)();
 
+  // a unidade de cada um, para o aviso de feriado na tela (o banco confere de novo)
+  const unidadesP = fetchAll(() => supabase
+    .from("memberships")
+    .select("user_id, membership_units(unit_id)")
+    .eq("tenant_id", tenant.id)
+    .eq("is_active", true)
+    .order("id"));
+
   const [
     { data: linhas }, membros, equipe,
     { data: meuVinculo }, { data: bloqueados }, { data: feriados },
@@ -103,7 +112,7 @@ export default async function FeriasPage() {
     podeLiderar ? minhaEquipe(supabase, tenant.id) : Promise.resolve([] as string[]),
     meuVinculoP,
     bloqueadosP,
-    supabase.from("holidays").select("day, name, tipo").eq("tenant_id", tenant.id),
+    supabase.from("holidays").select("day, name, tipo, unit_id").eq("tenant_id", tenant.id),
     supabase.rpc("ferias_periodos_aquisitivos", {
       p_tenant: tenant.id, p_user: user.id, p_hoje: hoje,
     }),
@@ -212,6 +221,11 @@ export default async function FeriasPage() {
   // gestor para a própria cadeia. O servidor revalida (manages_user / papel).
   const alcanceLancar = ehDp ? [...nomePorId.keys()] : equipe;
   const semFerias = new Set(((await foraDaFolhaP).data ?? []).map((m) => m.user_id));
+  // o feriado de uma unidade só vale para quem é dela (LUIZ, 03/12/2026)
+  const unidadesPorPessoa: Record<string, string[]> = {};
+  for (const v of (await unidadesP).data ?? []) {
+    unidadesPorPessoa[v.user_id] = ((v.membership_units ?? []) as unknown as { unit_id: string }[]).map((x) => x.unit_id);
+  }
   const pessoasLancar = alcanceLancar
     .filter((id) => id !== user.id && !semFerias.has(id))
     .map((id) => ({ id, name: nomePorId.get(id) ?? "" }))
@@ -236,7 +250,8 @@ export default async function FeriasPage() {
         avisoSolicitar={avisoSolicitar}
         pessoasLancar={pessoasLancar}
         meusAquisitivos={meusAquisitivos}
-        feriados={(feriados ?? []).map((f) => ({ day: f.day, name: f.name, tipo: f.tipo }))}
+        feriados={(feriados ?? []).map((f) => ({ day: f.day, name: f.name, tipo: f.tipo, unitId: f.unit_id }))}
+        unidadesPorPessoa={unidadesPorPessoa}
         hoje={hoje}
         painel={(painel ?? null) as FeriasPainel | null}
         usaFolha={usaFolha}

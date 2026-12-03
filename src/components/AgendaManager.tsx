@@ -25,7 +25,7 @@ import { responsavelEm, responsaveisDaAgenda } from "@/lib/agenda-responsavel";
 import { AGENDA_STATUS_LABEL, AGENDA_STATUS_TONE } from "@/lib/constants";
 import { formatDate, shortName } from "@/lib/format";
 import {
-  taskOccursOn, checklistTargetsUser, checklistOccurrenceForDate, nonWorkingReason,
+  taskOccursOn, checklistTargetsUser, checklistOccurrenceForDate, nonWorkingReason, feriadosPorPessoa,
   adherenceFromStatuses, pct, dateFromYMD, ymd,
 } from "@/lib/agenda-schedule";
 import { setLogStatus, toggleAgendaActive, deleteAgenda } from "@/lib/actions/agenda";
@@ -50,7 +50,8 @@ export function AgendaManager(props: {
   checklistScheds: ChecklistSchedFull[];
   plannerTasks: PlannerTaskLite[];
   checklistRuns: ChecklistRunLite[];
-  holidays: { day: string; name: string }[];
+  holidays: { day: string; name: string; unitId: string | null }[];
+  unidadesPorPessoa: Record<string, string[]>;
   logsComAnexoOuComentario?: string[];
   /** de quem é o diário em tela (`?de=`), já conferido no servidor */
   diarioDe?: string;
@@ -58,7 +59,8 @@ export function AgendaManager(props: {
   escolheQualquerResponsavel?: boolean;
 }) {
   const section: AgendaSection = props.section ?? "diario";
-  const { currentUserId, isAdmin, people, nameById, orgByUser, reportIds, agendas, logs, checklistScheds, checklistRuns, plannerTasks, holidays } = props;
+  const { currentUserId, isAdmin, people, nameById, orgByUser, reportIds, agendas, logs, checklistScheds, checklistRuns, plannerTasks, holidays, unidadesPorPessoa } = props;
+  const feriadosDe = useMemo(() => feriadosPorPessoa(holidays, unidadesPorPessoa), [holidays, unidadesPorPessoa]);
   const router = useRouter();
   const [, start] = useTransition();
 
@@ -147,7 +149,7 @@ export function AgendaManager(props: {
   // ----- construção dos itens de um dia para um responsável -----
   const buildDayItems = (subjectUserId: string, dateStr: string): { items: DayItem[]; nonWorking: string | null; reserved: number } => {
     const date = dateFromYMD(dateStr);
-    const nonWorking = nonWorkingReason(date, holidays);
+    const nonWorking = nonWorkingReason(date, feriadosDe(subjectUserId));
     const items: DayItem[] = [];
     let reserved = 0;
     for (const a of agendas) {
@@ -223,7 +225,7 @@ export function AgendaManager(props: {
     const end = to > todayDate ? todayDate : to;
     const cur = new Date(from);
     while (cur <= end) {
-      if (!nonWorkingReason(cur, holidays)) {
+      if (!nonWorkingReason(cur, feriadosDe(subjectUserId))) {
         const ds = ymd(cur);
         const isPast = ds < todayStr;
         for (const a of agendas) {

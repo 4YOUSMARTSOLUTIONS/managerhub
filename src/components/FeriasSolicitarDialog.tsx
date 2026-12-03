@@ -1,5 +1,6 @@
 "use client";
 
+import { feriadosDasUnidades } from "@/lib/holidays";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -34,7 +35,7 @@ import {
  * Fecha por X ou Cancelar, nunca por clique no fundo.
  */
 export function FeriasSolicitarDialog({
-  modo, pessoas, aquisitivos, feriados, hoje, inicial, ehDp = false, usaFolha = false,
+  modo, pessoas, aquisitivos, feriados, unidadesPorPessoa = {}, meuId = "", hoje, inicial, ehDp = false, usaFolha = false,
   antecedencia = 0, antecedenciaQuem = "colaborador", decimos, prazos, pedidoEm, alvoId, onFechar,
 }: {
   modo: "solicitar" | "lancar" | "reenviar" | "reagendar";
@@ -43,6 +44,10 @@ export function FeriasSolicitarDialog({
   /** aquisitivos de quem vai tirar férias; null = sem validação de saldo no cliente */
   aquisitivos: AquisitivoInfo[] | null;
   feriados: FeriadoCustom[];
+  /** as unidades de cada pessoa: o feriado de uma unidade só vale para quem é dela */
+  unidadesPorPessoa?: Record<string, string[]>;
+  /** quem está usando a tela: no "Solicitar", as férias são dela */
+  meuId?: string;
   hoje: string;
   /** nos modos reenviar e reagendar: a linha de origem */
   inicial?: { id: string; inicio: string; fim: string; abono: number; decimo: boolean };
@@ -101,13 +106,20 @@ export function FeriasSolicitarDialog({
 
   const minimo = inicioMinimo(hoje, antecedencia);
 
+  // de quem são as férias: o feriado da unidade dela entra no art. 134
+  const alvo = modo === "lancar" ? userId[0] : alvoId ?? meuId;
+  const feriadosDoAlvo = useMemo(
+    () => feriadosDasUnidades(feriados, (alvo && unidadesPorPessoa[alvo]) || []),
+    [feriados, alvo, unidadesPorPessoa],
+  );
+
   // o aviso por período aparece embaixo do campo, sem esperar o Salvar
   const avisos = useMemo(() => periodos.map((p) => {
     if (!p.inicio) return null;
     if (p.inicio <= hoje) return "A previsão precisa começar depois de hoje.";
     if (minimo && p.inicio < minimo) return mensagemAntecedencia(hoje, antecedencia, antecedenciaQuem);
-    return motivoInicioInvalido(p.inicio, feriados);
-  }), [periodos, hoje, feriados, minimo, antecedencia, antecedenciaQuem]);
+    return motivoInicioInvalido(p.inicio, feriadosDoAlvo);
+  }), [periodos, hoje, feriadosDoAlvo, minimo, antecedencia, antecedenciaQuem]);
 
   const mudar = (i: number, patch: Partial<PeriodoInput>) =>
     setPeriodos((xs) => xs.map((p, j) => (j === i ? { ...p, ...patch } : p)));
@@ -185,7 +197,7 @@ export function FeriasSolicitarDialog({
     }
     // validação client: completa quando temos os aquisitivos, leve quando não
     if (aqs) {
-      const r = validarConjunto(periodosEnvio, aqs, hoje, feriados, {
+      const r = validarConjunto(periodosEnvio, aqs, hoje, feriadosDoAlvo, {
         permiteDobro: modo === "lancar" && dobro,
         usaFolha,
         antecedencia,

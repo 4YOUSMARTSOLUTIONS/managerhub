@@ -629,9 +629,10 @@ export type Database = {
       }
       holidays: {
         // tipo (27/11/2026): "feriado" conta no art. 134 das férias; "nao_trabalhado" só tira o expediente
-        Row: { id: string; tenant_id: string; day: string; name: string; tipo: "feriado" | "nao_trabalhado"; created_by: string | null; created_at: string }
-        Insert: { id?: string; tenant_id: string; day: string; name: string; tipo?: "feriado" | "nao_trabalhado"; created_by?: string | null; created_at?: string }
-        Update: { id?: string; tenant_id?: string; day?: string; name?: string; tipo?: "feriado" | "nao_trabalhado"; created_by?: string | null; created_at?: string }
+        // unit_id (03/12/2026): nulo = todas as unidades
+        Row: { id: string; tenant_id: string; day: string; name: string; tipo: "feriado" | "nao_trabalhado"; unit_id: string | null; created_by: string | null; created_at: string }
+        Insert: { id?: string; tenant_id: string; day: string; name: string; tipo?: "feriado" | "nao_trabalhado"; unit_id?: string | null; created_by?: string | null; created_at?: string }
+        Update: { id?: string; tenant_id?: string; day?: string; name?: string; tipo?: "feriado" | "nao_trabalhado"; unit_id?: string | null; created_by?: string | null; created_at?: string }
         Relationships: []
       }
       sdpo_programas: {
@@ -2612,6 +2613,8 @@ export type Database = {
         Returns: Json
       }
       reuniao_seguinte: { Args: { p_series: string }; Returns: string | null }
+      // texto quando uma das unidades da reunião está de folga na próxima data
+      reuniao_folga_da_proxima: { Args: { p_series: string }; Returns: string | null }
       // "andamento" ou "pendente" (o sistema já encerrou e falta concluir o registro)
       reuniao_salvar_rascunho: { Args: { p_id: string; p_draft: Json }; Returns: string }
       // só service role

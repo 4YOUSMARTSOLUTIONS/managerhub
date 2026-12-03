@@ -612,6 +612,9 @@ export async function saveSeries(input: SeriesInput): Promise<ActionState & { av
           const resto = semSala.length - 5;
           avisos.push(resto === 1 ? "Falta sala em mais 1 data." : `Falta sala em mais ${resto} datas.`);
         }
+        // uma das unidades de folga na próxima: a reunião fica, só avisa (LUIZ, 03/12/2026)
+        const { data: folga } = await supabase.rpc("reuniao_folga_da_proxima", { p_series: id });
+        if (folga) avisos.push(`${folga} Se for melhor, mude a data da próxima reunião.`);
         if (semSala.length > 0) {
           avisos.push("Para resolver, abra a reserva da data em Salas de reuniões e escolha outra sala ou outro horário. Se a sala vagar, o sistema reserva sozinho.");
         }

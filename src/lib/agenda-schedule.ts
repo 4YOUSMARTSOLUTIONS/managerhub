@@ -1,5 +1,5 @@
 import type { Enums } from "@/types/database";
-import { blockedReason } from "@/lib/holidays";
+import { blockedReason, feriadosDasUnidades } from "@/lib/holidays";
 import { currentOccurrence, type Occurrence } from "@/lib/checklist-schedule";
 import { AGENDA_STATUS_WEIGHT } from "@/lib/constants";
 
@@ -36,6 +36,25 @@ export function taskOccursOn(t: TaskLite, date: Date): boolean {
     case "unica":
       return !!t.fixedDate && t.fixedDate === ymd(date);
   }
+}
+
+/**
+ * Os feriados de cada pessoa, pelas unidades dela, guardados por pessoa: a
+ * agenda pergunta dia a dia (LUIZ, 03/12/2026: o feriado da Filial não tira o
+ * dia de quem é da Matriz).
+ */
+export function feriadosPorPessoa<T extends { day: string; name: string; unitId?: string | null }>(
+  feriados: T[], unidadesPorPessoa: Record<string, string[]>,
+): (pessoa: string) => T[] {
+  const cache = new Map<string, T[]>();
+  return (pessoa) => {
+    let lista = cache.get(pessoa);
+    if (!lista) {
+      lista = feriadosDasUnidades(feriados, unidadesPorPessoa[pessoa] ?? []);
+      cache.set(pessoa, lista);
+    }
+    return lista;
+  };
 }
 
 /** Dia não trabalhado (domingo ou feriado): retorna o motivo, ou null se é dia útil. */
