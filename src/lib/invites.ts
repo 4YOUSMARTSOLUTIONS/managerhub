@@ -69,6 +69,32 @@ async function carregarLocais(admin: ReturnType<typeof createServiceClient>, ten
     localDaReuniao(ids.map((id) => nome.get(id)).filter((n): n is string => !!n), online);
 }
 
+type Perfil = { full_name: string | null; email: string | null } | null;
+
+/**
+ * O dono da reunião recebe o convite mesmo fora da lista de participantes
+ * (LUIZ, 03/12/2026: a dona da RPS FINANCEIRO não recebia). Entra só no
+ * convite, e não na lista nem na presença.
+ */
+async function perfilDoDono(admin: ReturnType<typeof createServiceClient>, ownerId: string | null): Promise<Perfil> {
+  if (!ownerId) return null;
+  const { data } = await admin.from("profiles").select("full_name, email").eq("id", ownerId).maybeSingle();
+  return data ?? null;
+}
+
+/** Quem tem e-mail, uma vez só (o dono pode também estar na lista). */
+function semRepetir(pessoas: Perfil[]): { name: string; email: string }[] {
+  const vistos = new Set<string>();
+  const saida: { name: string; email: string }[] = [];
+  for (const p of pessoas) {
+    const email = p?.email?.trim();
+    if (!email || vistos.has(email.toLowerCase())) continue;
+    vistos.add(email.toLowerCase());
+    saida.push({ name: p?.full_name ?? email, email });
+  }
+  return saida;
+}
+
 /** Resposta de `reuniao_convite_dados`: a repetição como a agenda está agora. */
 type DadosDoConvite = {
   inicio: string;
@@ -202,11 +228,10 @@ export async function dispatchSeriesInvite(seriesId: string, method: IcsMethod, 
         .select("profiles(full_name, email)")
         .eq("series_id", seriesId);
       pessoas = (parts ?? []).map((p) => (p as unknown as { profiles: { full_name: string | null; email: string | null } | null }).profiles);
+      pessoas.push(await perfilDoDono(admin, s.owner_user_id));
     }
 
-    const attendees = pessoas
-      .filter((pr): pr is { full_name: string | null; email: string } => !!pr?.email)
-      .map((pr) => ({ name: pr.full_name ?? pr.email, email: pr.email }));
+    const attendees = semRepetir(pessoas);
     if (attendees.length === 0) return "skipped";
 
     // A repetição sai da mesma conta da reserva: começa na data prevista (e não
@@ -312,10 +337,10 @@ export async function dispatchOccurrenceOverride(meetingId: string, method: IcsM
     if (!apiKey) return "skipped";
 
     const { data: parts } = await admin.from("meeting_series_participants").select("profiles(full_name, email)").eq("series_id", m.series_id);
-    const attendees = (parts ?? [])
-      .map((p) => (p as unknown as { profiles: { full_name: string | null; email: string | null } | null }).profiles)
-      .filter((pr): pr is { full_name: string | null; email: string } => !!pr?.email)
-      .map((pr) => ({ name: pr.full_name ?? pr.email, email: pr.email }));
+    const attendees = semRepetir([
+      ...(parts ?? []).map((p) => (p as unknown as { profiles: { full_name: string | null; email: string | null } | null }).profiles),
+      await perfilDoDono(admin, s.owner_user_id),
+    ]);
     if (attendees.length === 0) return "skipped";
 
     const { data: org } = s.owner_user_id
