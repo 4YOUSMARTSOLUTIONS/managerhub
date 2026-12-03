@@ -3142,7 +3142,8 @@ function Ficha({
       tone: "danger",
       confirmLabel: "Cancelar o lançamento",
       message: linha.status === "aprovado"
-        ? `Cancelar ${(linha.typeName ?? "a ausência").toLowerCase()} de ${linha.fullName ?? "colaborador"}? Ela deixa de contar para a remuneração variável, e o lançamento fica registrado como cancelado.`
+        ? `Cancelar ${(linha.typeName ?? "a ausência").toLowerCase()} de ${linha.fullName ?? "colaborador"}? Ela deixa de contar para a remuneração variável, e o lançamento fica registrado como cancelado.${
+            linha.emailStatus === "sent" ? " Quem recebeu o comunicado recebe um e-mail para desconsiderá-lo, com o motivo do cancelamento." : ""}`
         : linha.status === "aberto" && linha.emailStatus === "sent"
           ? "O lançamento fica registrado como cancelado, e quem recebeu o comunicado recebe um e-mail pedindo para desconsiderá-lo."
           : "O lançamento fica registrado como cancelado.",

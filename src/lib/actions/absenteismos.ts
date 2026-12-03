@@ -1271,6 +1271,20 @@ export async function cancelarAbsenteismo(formData: FormData): Promise<ActionSta
         warning: "Lançamento cancelado, mas o e-mail pedindo para desconsiderar o comunicado não saiu. Avise o DP.",
       };
     }
+    // Cancelado depois de aprovado (só owner/admin, LUIZ 03/12/2026): quem
+    // recebeu o comunicado e a aprovação recebe o pedido para desconsiderar,
+    // com o motivo do cancelamento. Importado sem e-mail não avisa ninguém.
+    if (antes?.status === "aprovado" && (await jaComunicou(id))) {
+      const envio = await dispatchComunicadoAbsenteismo(id, "cancelado_aprovado", userId);
+      if (envio.status === "sent") {
+        return { ok: true, message: "Lançamento cancelado. Quem recebeu o comunicado recebeu o pedido para desconsiderá-lo, com o motivo." };
+      }
+      return {
+        ok: true,
+        message: "Lançamento cancelado.",
+        warning: "Lançamento cancelado, mas o e-mail pedindo para desconsiderar o comunicado não saiu. Avise quem recebeu.",
+      };
+    }
     return { ok: true, message: "Lançamento cancelado." };
   } catch (e) {
     return { error: (e as Error).message };

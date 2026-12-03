@@ -35,13 +35,17 @@ import { faixaDaAusencia } from "@/lib/absenteismo-horas";
  * das primeiras horas) e o DP precisa desconsiderar o comunicado anterior
  * (LUIZ, 12/11/2026). Só sai quando um comunicado já tinha saído.
  *
+ * `cancelado_aprovado`: o administrador ou o proprietário cancelou um
+ * lançamento que o DP já tinha aprovado (LUIZ, 03/12/2026). Vai a quem recebeu
+ * o comunicado, pede para desconsiderar e leva o motivo do cancelamento.
+ *
  * `continua`: o lançamento em aberto ganhou mais um dia sem comparecer ("Continua
  * ausente", LUIZ, 17/11/2026). Os dias se acumulam no mesmo lançamento.
  *
  * `encerrada`: a falta sem data de término ganhou o último dia (LUIZ,
  * 17/11/2026), pela ficha ou pelo desligamento do colaborador.
  */
-export type EventoComunicado = "aberto" | "confirmado" | "aprovado" | "reprovado" | "reenvio" | "direto" | "cancelado" | "continua" | "encerrada";
+export type EventoComunicado = "aberto" | "confirmado" | "aprovado" | "reprovado" | "reenvio" | "direto" | "cancelado" | "cancelado_aprovado" | "continua" | "encerrada";
 
 /** o término da falta que segue sem data (o mesmo SEM_RETORNO de constants.ts) */
 const SEM_TERMINO = "9999-12-31";
@@ -142,6 +146,7 @@ function assunto(evento: EventoComunicado, l: Linha): string {
   const quem = l.snap_full_name ?? "Colaborador";
   const dia = dataBr(l.occurred_on);
   if (evento === "cancelado") return `Desconsiderar o comunicado: ${quem} em ${dia}`;
+  if (evento === "cancelado_aprovado") return `Absenteísmo cancelado, desconsiderar: ${quem} em ${dia}`;
   if (evento === "aprovado") return `Absenteísmo aprovado: ${quem} em ${dia}`;
   if (evento === "reprovado") return `Absenteísmo reprovado: ${quem} em ${dia}`;
   if (evento === "confirmado") return `Motivo confirmado: ${quem} em ${dia}`;
@@ -254,7 +259,7 @@ function corpo(
     }
   }
   linhas.push(["Lançado por", autor]);
-  if (evento === "cancelado") {
+  if (evento === "cancelado" || evento === "cancelado_aprovado") {
     linhas.push(["Cancelado por", quemCancelou ?? autor]);
     if (l.cancel_note) linhas.push(["Motivo do cancelamento", l.cancel_note]);
   }
@@ -262,6 +267,8 @@ function corpo(
   const situacao =
     evento === "cancelado"
       ? "Desconsidere o comunicado anterior sobre esta ausência: o lançamento foi cancelado, porque a ausência não se confirmou."
+      : evento === "cancelado_aprovado"
+      ? "Desconsidere os comunicados anteriores sobre esta ausência: o lançamento, que o DP já tinha aprovado, foi cancelado e deixa de valer como ausência registrada."
       : evento === "aberto"
       ? parcial
         ? "Ausência parcial: o colaborador trabalhou no restante do dia. Situação ainda não confirmada, e o motivo será informado quando o gestor confirmar o lançamento."
@@ -340,7 +347,7 @@ export async function dispatchComunicadoAbsenteismo(
       sent_by: atorId ?? null,
     });
     // o lançamento cancelado é imutável (guarda do banco): o envio fica só no log
-    if (evento !== "cancelado") {
+    if (evento !== "cancelado" && evento !== "cancelado_aprovado") {
       await admin
         .from("absenteismo_lancamentos")
         .update({ email_status: status, email_at: new Date().toISOString() })
@@ -372,7 +379,7 @@ export async function dispatchComunicadoAbsenteismo(
       admin.from("profiles").select("full_name, email").eq("id", linha.created_by).maybeSingle(),
       getPlatformResend(),
       // quem cancelou pode não ser quem lançou (o DP, o gestor da pessoa)
-      modelo === "cancelado" && atorId
+      (modelo === "cancelado" || modelo === "cancelado_aprovado") && atorId
         ? admin.from("profiles").select("full_name").eq("id", atorId).maybeSingle()
         : Promise.resolve({ data: null as { full_name: string | null } | null }),
       // só a contagem de dias sai daqui; a categoria do CID fica dentro da RPC
