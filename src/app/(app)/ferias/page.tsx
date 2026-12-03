@@ -6,6 +6,7 @@ import { moduleGate } from "@/lib/module-gate";
 import {
   FeriasManager, type FeriasPainel, type FeriasRow, type UltimaImportacaoFolha,
 } from "@/components/FeriasManager";
+import type { LinhaAProgramar } from "@/components/FeriasAProgramar";
 import {
   anoDaEscolhaDecimo, aquisitivoDaLinha,
   type AquisitivoInfo, type DecimoPelaEscolha, type EscolhaDecimoDaEquipe,
@@ -92,6 +93,12 @@ export default async function FeriasPage() {
     ? (await supabase.rpc("ferias_painel_decimo", { p_tenant: tenant.id, p_ano: await anoDecimoP, p_unit_ids: unidades })).data
     : null)();
 
+  // quem tem saldo e ainda não programou (LUIZ, 03/12/2026): o banco decide o
+  // alcance (DP e Gerencial a empresa, gestor a cadeia); a unidade do topo encolhe
+  const aProgramarP = (async () => (ehDp || veComoDp || podeLiderar)
+    ? (await supabase.rpc("ferias_a_programar", { p_tenant: tenant.id, p_unit_ids: unidades })).data
+    : null)();
+
   // a unidade de cada um, para o aviso de feriado na tela (o banco confere de novo)
   const unidadesP = fetchAll(() => supabase
     .from("memberships")
@@ -105,7 +112,7 @@ export default async function FeriasPage() {
     { data: meuVinculo }, { data: bloqueados }, { data: feriados },
     { data: aquisitivos }, { data: painel }, { data: importacao }, { data: setores },
     { data: config },
-    minhaEscolha, anoDecimo, escolhasDaEquipe, { data: esperaDecimo },
+    minhaEscolha, anoDecimo, escolhasDaEquipe, { data: esperaDecimo }, aProgramar,
   ] = await Promise.all([
     lista,
     getMembers(tenant.id),
@@ -133,6 +140,7 @@ export default async function FeriasPage() {
     ehDp || veComoDp
       ? supabase.rpc("ferias_efetivacao_aguardando_decimo", { p_tenant: tenant.id })
       : Promise.resolve({ data: null }),
+    aProgramarP,
   ]);
 
   const situacaoFolha = (importacao ?? null) as {
@@ -271,6 +279,7 @@ export default async function FeriasPage() {
         escolhasDecimo={escolhasDecimo}
         painelDecimo={painelDecimo}
         aguardandoDecimo={aguardandoDecimo}
+        aProgramar={aProgramar ? (aProgramar as unknown as LinhaAProgramar[]) : null}
       />
     </div>
   );

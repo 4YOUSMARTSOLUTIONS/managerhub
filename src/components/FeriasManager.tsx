@@ -20,6 +20,7 @@ import { confirmDialog } from "@/components/ui/confirm";
 import type { Person } from "@/components/PeoplePicker";
 import { FeriasCalendario } from "@/components/FeriasCalendario";
 import { FeriasProgramacao } from "@/components/FeriasProgramacao";
+import { FeriasAProgramar, periodoCompleto, pessoasEm, type LinhaAProgramar } from "@/components/FeriasAProgramar";
 import { FeriasTimeline, type TimelineLinha } from "@/components/FeriasTimeline";
 import {
   AlertaCoincidencia, AlertaDeCoincidencias, LinhaDoTempoDaEquipe, coincidenciasDoPedido, descreverCoincidencia,
@@ -157,7 +158,7 @@ const dataDoPedido = (iso: string) =>
 export function FeriasManager({
   rows, meuId, ehDp, veComoDp = false, ehOwner, ehGestor, equipe, vejoEmpresa, podeSolicitar, avisoSolicitar,
   pessoasLancar, meusAquisitivos, feriados, unidadesPorPessoa, hoje, painel, usaFolha, ultimaImportacao, setores, unidades,
-  antecedencia, prazos, escolhasDecimo, painelDecimo, aguardandoDecimo,
+  antecedencia, prazos, escolhasDecimo, painelDecimo, aguardandoDecimo, aProgramar,
 }: {
   rows: FeriasRow[];
   meuId: string;
@@ -207,6 +208,11 @@ export function FeriasManager({
    * escolhe o 13º do ano (id → prazo da escolha, aaaa-mm-dd).
    */
   aguardandoDecimo: Record<string, string>;
+  /**
+   * Quem tem saldo num período aquisitivo e ainda não programou (LUIZ,
+   * 03/12/2026); null = não acompanha equipe.
+   */
+  aProgramar: LinhaAProgramar[] | null;
 }) {
   // aba aberta: os cartões do Painel levam aos detalhes
   const [aba, setAba] = useState<string | undefined>(undefined);
@@ -332,6 +338,15 @@ export function FeriasManager({
     [painelDecimo, pessoasNoEscopo],
   );
   const decimoPendentes = decimoNoEscopo.filter((p) => p.quer === null).length;
+  // férias a programar, no mesmo recorte; o cartão e a aba contam pessoas com
+  // período completo, as que já podem tirar férias
+  const aProgramarNoEscopo = useMemo(
+    () => (aProgramar ?? []).filter((l) => !pessoasNoEscopo || pessoasNoEscopo.has(l.userId)),
+    [aProgramar, pessoasNoEscopo],
+  );
+  const aProgramarCompletos = useMemo(() => aProgramarNoEscopo.filter(periodoCompleto), [aProgramarNoEscopo]);
+  const aProgramarPessoas = pessoasEm(aProgramarCompletos);
+  const aProgramarPeloGestor = pessoasEm(aProgramarCompletos.filter((l) => l.peloGestor));
 
   // Cinco cartões (LUIZ, 12/11/2026): aprovação e efetivação num só, os dois
   // prazos de concessão num só, e cada número leva ao detalhe. Ficam só no
@@ -378,6 +393,23 @@ export function FeriasManager({
               cor: decimoPendentes > 0 ? "var(--mh-warning)" : undefined,
               hint: decimoPendentes > 0 ? `${decimoPendentes} sem escolher` : "todos já escolheram",
               acao: "Ver na aba Escolha do 13º", onClick: () => irPara("decimo"),
+            }}
+          />
+        )}
+        {aProgramar && (
+          <CartaoResumo
+            titulo="A programar"
+            principal={{
+              valor: aProgramarPessoas,
+              cor: aProgramarPessoas > 0 ? "var(--mh-warning)" : undefined,
+              hint: aProgramarPessoas === 0
+                ? "ninguém com período completo"
+                : aProgramarPeloGestor === aProgramarPessoas
+                  ? "todas pelo gestor"
+                  : aProgramarPeloGestor === 0
+                    ? "todas pelo colaborador"
+                    : `${aProgramarPeloGestor} pelo gestor, ${aProgramarPessoas - aProgramarPeloGestor} pelo colaborador`,
+              acao: "Ver na aba A programar", onClick: () => irPara("programar"),
             }}
           />
         )}
@@ -431,6 +463,10 @@ export function FeriasManager({
       { id: "programacao", label: "Programação", content: (
         <FeriasProgramacao setores={setores} unidades={unidades} hoje={hoje} soUsuarios={pessoasNoEscopo} />
       ) },
+      ...(aProgramar ? [{
+        id: "programar", label: `A programar${aProgramarPessoas ? ` (${aProgramarPessoas})` : ""}`, content: (
+          <FeriasAProgramar linhas={aProgramarNoEscopo} />
+        ) }] : []),
       { id: "fila", label: `Aprovações${fila.length ? ` (${fila.length})` : ""}`, content: (
         // o aviso de "as outras estão em Toda a empresa" só vale para o DP: o
         // Gerencial não decide as outras equipes, então elas nunca entram na fila dele
