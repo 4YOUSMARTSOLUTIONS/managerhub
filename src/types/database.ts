@@ -679,26 +679,30 @@ export type Database = {
       }
       actions: {
         Row: { id: string; code: number; tenant_id: string; is_sdpo: boolean; pilar_id: string | null; secao_id: string | null; bloco_id: string | null; item_id: string | null; meeting_series_id: string | null; occurrence_id: string | null; kpi_id: string | null; tool_id: string | null; unit_id: string | null; department_id: string | null; subdepartment_id: string | null; requester_id: string | null; problem_statement: string | null; due_date: string | null; priority: Database["public"]["Enums"]["priority_level"]; created_by: string | null; created_at: string; updated_at: string; legacy_pilar: string | null; legacy_secao: string | null; legacy_bloco: string | null; legacy_item: string | null; legacy_requester: string | null; legacy_created_by: string | null; legacy_meeting: string | null; legacy_unit: string | null; legacy_kpi: string | null; legacy_tool: string | null; programa_id: string | null; legacy_programa: string | null }
-        Insert: { id?: string; code?: number; tenant_id: string; is_sdpo?: boolean; pilar_id?: string | null; secao_id?: string | null; bloco_id?: string | null; item_id?: string | null; meeting_series_id?: string | null; occurrence_id?: string | null; kpi_id?: string | null; tool_id?: string | null; unit_id?: string | null; department_id?: string | null; subdepartment_id?: string | null; requester_id?: string | null; problem_statement?: string | null; due_date?: string | null; priority?: Database["public"]["Enums"]["priority_level"]; created_by?: string | null; created_at?: string; updated_at?: string }
-        Update: { id?: string; code?: number; tenant_id?: string; is_sdpo?: boolean; pilar_id?: string | null; secao_id?: string | null; bloco_id?: string | null; item_id?: string | null; meeting_series_id?: string | null; occurrence_id?: string | null; kpi_id?: string | null; tool_id?: string | null; unit_id?: string | null; department_id?: string | null; subdepartment_id?: string | null; requester_id?: string | null; problem_statement?: string | null; due_date?: string | null; priority?: Database["public"]["Enums"]["priority_level"]; created_by?: string | null; created_at?: string; updated_at?: string }
+        // escrita só pelas RPCs (20261203181000_acoes_e_copias_so_por_rpc; excluir continua, só Proprietário)
+        Insert: never
+        Update: never
         Relationships: []
       }
       action_demandas: {
         Row: { id: string; action_id: string; tenant_id: string; description: string; status: Database["public"]["Enums"]["action_status"]; due_date: string | null; completed_at: string | null; created_at: string; legacy_assignees: string | null }
-        Insert: { id?: string; action_id: string; tenant_id: string; description: string; status?: Database["public"]["Enums"]["action_status"]; due_date?: string | null; completed_at?: string | null; created_at?: string }
-        Update: { id?: string; action_id?: string; tenant_id?: string; description?: string; status?: Database["public"]["Enums"]["action_status"]; due_date?: string | null; completed_at?: string | null; created_at?: string }
+        // escrita só pelas RPCs do tratamento (20261203180000_tratamento_de_acoes_so_por_rpc)
+        Insert: never
+        Update: never
         Relationships: []
       }
       demanda_requests: {
         Row: { id: string; tenant_id: string; demanda_id: string; type: string; status: string; requested_by: string | null; new_due_date: string | null; note: string | null; decided_by: string | null; decided_at: string | null; decision_note: string | null; created_at: string }
-        Insert: { id?: string; tenant_id: string; demanda_id: string; type: string; status?: string; requested_by?: string | null; new_due_date?: string | null; note?: string | null; decided_by?: string | null; decided_at?: string | null; decision_note?: string | null; created_at?: string }
-        Update: { id?: string; tenant_id?: string; demanda_id?: string; type?: string; status?: string; requested_by?: string | null; new_due_date?: string | null; note?: string | null; decided_by?: string | null; decided_at?: string | null; decision_note?: string | null; created_at?: string }
+        // escrita só pelas RPCs do tratamento (20261203180000_tratamento_de_acoes_so_por_rpc)
+        Insert: never
+        Update: never
         Relationships: []
       }
       demanda_events: {
         Row: { id: string; tenant_id: string; demanda_id: string; type: string; actor_id: string | null; body: string | null; meta: Json; created_at: string }
-        Insert: { id?: string; tenant_id: string; demanda_id: string; type: string; actor_id?: string | null; body?: string | null; meta?: Json; created_at?: string }
-        Update: { id?: string; tenant_id?: string; demanda_id?: string; type?: string; actor_id?: string | null; body?: string | null; meta?: Json; created_at?: string }
+        // escrita só pelas RPCs do tratamento (20261203180000_tratamento_de_acoes_so_por_rpc)
+        Insert: never
+        Update: never
         Relationships: []
       }
       notifications: {
@@ -709,14 +713,16 @@ export type Database = {
       }
       action_demanda_assignees: {
         Row: { demanda_id: string; user_id: string; done_requested_at: string | null; completed_at: string | null }
-        Insert: { demanda_id: string; user_id: string; done_requested_at?: string | null; completed_at?: string | null }
-        Update: { demanda_id?: string; user_id?: string; done_requested_at?: string | null; completed_at?: string | null }
+        // escrita só pelas RPCs do tratamento (20261203180000_tratamento_de_acoes_so_por_rpc)
+        Insert: never
+        Update: never
         Relationships: []
       }
       action_cc: {
         Row: { action_id: string; user_id: string }
-        Insert: { action_id: string; user_id: string }
-        Update: { action_id?: string; user_id?: string }
+        // escrita só pelas RPCs (20261203181000_acoes_e_copias_so_por_rpc)
+        Insert: never
+        Update: never
         Relationships: []
       }
       action_attachments: {
