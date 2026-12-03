@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { Paperclip, X } from "lucide-react";
+import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import { Avatar } from "@/components/ui/Avatar";
 import { ACTION_STATUS, effStatus, assigneeEffStatus } from "@/lib/constants";
@@ -13,6 +15,9 @@ import {
   type TimelineEvent, type PendingReq,
 } from "@/lib/actions/actions";
 import { PeoplePicker, type Person } from "./PeoplePicker";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
+import { prepararArquivos } from "@/lib/reduzir-imagem";
+import { ACCEPT_ANEXO, MAX_ANEXOS_COMENTARIO, MIMES_ANEXO, TAMANHO_ANEXO } from "@/lib/uploads";
 import type { Enums } from "@/types/database";
 
 export type AssigneeState = { id: string; name: string; doneRequestedAt: string | null; completedAt: string | null };
@@ -63,6 +68,21 @@ function AttLink({ path, filename }: { path: string; filename: string }) {
   );
 }
 
+/** A imagem que veio com um comentário: a miniatura abre o arquivo inteiro. */
+function Miniatura({ path, filename, src }: { path: string; filename: string; src: string }) {
+  const open = async () => { const url = await getAttachmentUrl(path); if (url) window.open(url, "_blank"); };
+  return (
+    <button type="button" onClick={open} title={filename} aria-label={`Abrir ${filename}`}
+      style={{ padding: 0, border: "1px solid var(--border)", borderRadius: 8, overflow: "hidden", cursor: "pointer", background: "none", lineHeight: 0 }}>
+      {/* eslint-disable-next-line @next/next/no-img-element -- endereço assinado do bucket privado, de 10 minutos */}
+      <img src={src} alt={filename} style={{ width: 96, height: 72, objectFit: "cover", display: "block" }} />
+    </button>
+  );
+}
+
+const tamanhoLegivel = (bytes: number) =>
+  bytes >= 1024 * 1024 ? `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+
 const EVENT_LABEL: Record<string, string> = {
   created: "criou esta ação",
   status_changed: "alterou o status",
@@ -108,6 +128,10 @@ export function DemandaPanel({
   // problema recém-salvo só apareceria ao reabrir
   const [problema, setProblema] = useState<string | null>(null);
   const [comment, setComment] = useState("");
+  // imagens e documentos que vão junto do comentário (LUIZ, 03/12/2026)
+  const [arquivos, setArquivos] = useState<File[]>([]);
+  const [preparando, setPreparando] = useState(false);
+  const seletor = useRef<HTMLInputElement>(null);
   const [mode, setMode] = useState<string>("");
   const [note, setNote] = useState("");
   const [dueInput, setDueInput] = useState("");
@@ -120,7 +144,7 @@ export function DemandaPanel({
 
   useEffect(() => {
     if (open && demanda) {
-      setComment(""); setMode(""); setNote(""); setDueInput(""); setError("");
+      setComment(""); setArquivos([]); setMode(""); setNote(""); setDueInput(""); setError("");
       setStatus(demanda.status); setDue(demanda.dueDate); setProblema(demanda.problem);
       setReassignIds(demanda.assigneeIds);
       load(demanda.id);
@@ -156,11 +180,39 @@ export function DemandaPanel({
     start(async () => {
       const res = await fn();
       if (res.error) { setError(res.error); return; }
-      setMode(""); setNote(""); setDueInput(""); setComment("");
+      setMode(""); setNote(""); setDueInput(""); setComment(""); setArquivos([]);
       await load(demanda.id);
       router.refresh();
     });
   };
+
+  /**
+   * Junta ao comentário os arquivos escolhidos ou colados. A foto grande é
+   * reduzida e o que a regra recusa é avisado na hora, nunca descartado calado.
+   */
+  const adicionarArquivos = async (lista: File[]) => {
+    if (lista.length === 0) return;
+    const vagas = MAX_ANEXOS_COMENTARIO - arquivos.length;
+    if (vagas <= 0) { toast.error(`No máximo ${MAX_ANEXOS_COMENTARIO} arquivos por comentário.`); return; }
+    setPreparando(true);
+    try {
+      const { aceitos, recusas } = await prepararArquivos(lista.slice(0, vagas), TAMANHO_ANEXO, MIMES_ANEXO, true);
+      for (const r of recusas) toast.error(r);
+      if (lista.length > vagas) toast.error(`No máximo ${MAX_ANEXOS_COMENTARIO} arquivos por comentário: ${lista.length - vagas} ficaram de fora.`);
+      if (aceitos.length) setArquivos((atuais) => [...atuais, ...aceitos]);
+    } finally {
+      setPreparando(false);
+    }
+  };
+
+  const enviarComentario = () => run(async () => {
+    const fd = new FormData();
+    fd.set("demanda", demanda.id);
+    fd.set("body", comment);
+    const naoFoi = await juntarArquivos(fd, [{ campo: "files", arquivos }]);
+    if (naoFoi) return { error: naoFoi };
+    return demandaComment(fd);
+  });
 
   const Btn = ({ m, label, tone }: { m: string; label: string; tone?: string }) => (
     <button type="button" className="btn btn-ghost btn-sm" style={tone === "danger" ? { color: "var(--mh-danger)" } : undefined} onClick={() => { setMode(mode === m ? "" : m); setNote(""); setDueInput(""); }}>{label}</button>
@@ -352,12 +404,60 @@ export function DemandaPanel({
 
           {error && <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0, background: "var(--mh-danger-soft)", padding: "0.5rem 0.7rem", borderRadius: 8 }}>{error}</p>}
 
-          {/* Comentário */}
+          {/* Comentário, com imagens e documentos junto */}
           <div>
-            <label className="label">Comentar</label>
-            <div style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start" }}>
-              <textarea className="textarea" value={comment} onChange={(e) => setComment(e.target.value)} placeholder="Escreva um comentário…" style={{ minHeight: 48 }} />
-              <button type="button" className="btn btn-primary btn-sm" disabled={pending || !comment.trim()} onClick={() => run(() => demandaComment(demanda.id, comment))}>Enviar</button>
+            <label className="label" htmlFor="comentario-da-demanda">Comentar</label>
+            <textarea
+              id="comentario-da-demanda" className="textarea" value={comment} onChange={(e) => setComment(e.target.value)}
+              placeholder="Escreva um comentário…" style={{ minHeight: 48 }}
+              // print colado no texto vira anexo; texto colado segue como texto
+              onPaste={(e) => {
+                const colados = Array.from(e.clipboardData.files ?? []);
+                if (colados.length === 0) return;
+                if (!e.clipboardData.getData("text/plain")) e.preventDefault();
+                // "image.png" de todo print vira "print 14h05m32s.png", para distinguir na lista
+                const hora = new Date().toLocaleTimeString("pt-BR").replace(/^(\d+):(\d+):(\d+)$/, "$1h$2m$3s");
+                void adicionarArquivos(colados.map((f, i) => (/^image\.\w+$/i.test(f.name)
+                  ? new File([f], `print ${hora}${i ? ` (${i + 1})` : ""}.${f.name.split(".").pop()}`, { type: f.type })
+                  : f)));
+              }}
+            />
+            {arquivos.length > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.45rem" }}>
+                {arquivos.map((f, i) => (
+                  <span key={`${f.name}-${i}`} className="reg-chip" style={{ border: "1px solid var(--border)", fontSize: "0.78rem", gap: "0.3rem" }}>
+                    <Paperclip size={12} aria-hidden />
+                    <span style={{ maxWidth: 220, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={f.name}>{f.name}</span>
+                    <span className="soft">{tamanhoLegivel(f.size)}</span>
+                    <button type="button" aria-label={`Tirar ${f.name}`} title="Tirar do comentário" disabled={pending}
+                      onClick={() => setArquivos((atuais) => atuais.filter((_, j) => j !== i))}
+                      style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--text-muted)", lineHeight: 0 }}>
+                      <X size={13} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginTop: "0.45rem", flexWrap: "wrap" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", minWidth: 0 }}>
+                <input ref={seletor} type="file" multiple hidden accept={ACCEPT_ANEXO}
+                  onChange={(e) => {
+                    // o FileList esvazia quando o campo é limpo: copiar antes
+                    const escolhidos = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    void adicionarArquivos(escolhidos);
+                  }} />
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => seletor.current?.click()}
+                  disabled={pending || preparando || arquivos.length >= MAX_ANEXOS_COMENTARIO}>
+                  <Paperclip size={14} aria-hidden /> Anexar
+                </button>
+                <span className="soft" style={{ fontSize: "0.74rem" }}>
+                  {preparando ? "Preparando os arquivos…" : "Imagens e documentos até 10 MB. Um print pode ser colado no texto."}
+                </span>
+              </div>
+              <button type="button" className="btn btn-primary btn-sm" disabled={pending || preparando || !comment.trim()} onClick={enviarComentario}>
+                {pending && arquivos.length > 0 ? "Enviando…" : "Enviar"}
+              </button>
             </div>
           </div>
 
@@ -375,6 +475,13 @@ export function DemandaPanel({
                       <span className="soft" style={{ fontSize: "0.74rem" }}> · {formatDateTime(e.createdAt)}</span>
                     </div>
                     {e.body && <div className="muted" style={{ fontSize: "0.83rem", marginTop: 2, whiteSpace: "pre-wrap" }}>{e.body}</div>}
+                    {e.anexos.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.4rem", alignItems: "flex-start" }}>
+                        {e.anexos.map((an) => (an.miniatura
+                          ? <Miniatura key={an.id} path={an.path} filename={an.filename} src={an.miniatura} />
+                          : <AttLink key={an.id} path={an.path} filename={an.filename} />))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}

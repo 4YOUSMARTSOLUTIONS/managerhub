@@ -720,8 +720,8 @@ export type Database = {
         Relationships: []
       }
       action_attachments: {
-        Row: { id: string; action_id: string; demanda_id: string | null; tenant_id: string; path: string; filename: string; size: number | null; content_type: string | null; uploaded_by: string | null; created_at: string }
-        Insert: { id?: string; action_id: string; demanda_id?: string | null; tenant_id: string; path: string; filename: string; size?: number | null; content_type?: string | null; uploaded_by?: string | null; created_at?: string }
+        Row: { id: string; action_id: string; demanda_id: string | null; event_id: string | null; tenant_id: string; path: string; filename: string; size: number | null; content_type: string | null; uploaded_by: string | null; created_at: string }
+        Insert: { id?: string; action_id: string; demanda_id?: string | null; event_id?: string | null; tenant_id: string; path: string; filename: string; size?: number | null; content_type?: string | null; uploaded_by?: string | null; created_at?: string }
         Update: never
         Relationships: []
       }
@@ -2407,6 +2407,7 @@ export type Database = {
       ferias_reabrir_decimo: { Args: { p_tenant: string; p_user: string; p_ano: number }; Returns: undefined }
       ferias_painel_decimo: { Args: { p_tenant: string; p_ano: number; p_unit_ids?: string[] | null }; Returns: Json }
       ferias_a_programar: { Args: { p_tenant: string; p_unit_ids?: string[] | null }; Returns: Json }
+      demanda_comentar: { Args: { p_demanda: string; p_body: string; p_anexos?: Json }; Returns: string }
       // DP: previsões aprovadas que esperam o operacional escolher o 13º (a efetivação recusa até lá)
       ferias_efetivacao_aguardando_decimo: { Args: { p_tenant: string }; Returns: { solicitacao_id: string; prazo: string }[] }
       // férias que cruzam [p_inicio, p_fim]: fato + solicitada/aprovada, escopo decidido dentro (AgendaItem[])

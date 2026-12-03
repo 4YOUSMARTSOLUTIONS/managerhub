@@ -7,7 +7,8 @@ import type { Enums } from "@/types/database";
 import type { FilterOptions } from "@/components/ActionsManager";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 import { arquivosDoFormulario } from "@/lib/receber-arquivos";
-import { recusaDeUpload, TAMANHO_ANEXO, MIMES_ANEXO } from "@/lib/uploads";
+import { recusaDeUpload, TAMANHO_ANEXO, MIMES_ANEXO, MAX_ANEXOS_COMENTARIO } from "@/lib/uploads";
+import { createServiceClient } from "@/lib/supabase/admin";
 
 const BUCKET = "action-attachments";
 
@@ -390,11 +391,64 @@ export async function demandaSetStatus(demandaId: string, status: Enums<"action_
   } catch (e) { return { error: (e as Error).message }; }
 }
 
-export async function demandaComment(demandaId: string, body: string): Promise<ActionState> {
+/**
+ * Comenta a demanda, com imagens e documentos junto (LUIZ, 03/12/2026).
+ *
+ * `formData`: `demanda`, `body` e os arquivos em `files` (pela tela, com
+ * `juntarArquivos`). Os arquivos sobem para a pasta da ação no bucket dos
+ * anexos e `demanda_comentar` grava o comentário e os anexos de uma vez,
+ * conferindo de novo quem vê a ação e cada caminho.
+ *
+ * O upload vai pelo service role: a policy do bucket só deixa gravar quem gere
+ * a ação, e quem comenta costuma ser o responsável. Por isso a ação é
+ * conferida ANTES, pela RLS, e o arquivo que sobe e não vira comentário é
+ * apagado na hora.
+ */
+export async function demandaComment(formData: FormData): Promise<ActionState> {
   try {
-    const { supabase } = await actionContext();
-    const { error } = await supabase.rpc("demanda_comment", { p_demanda: demandaId, p_body: body });
-    if (error) return { error: error.message };
+    const { supabase, tenantId, userId } = await actionContext();
+    const demandaId = String(formData.get("demanda") ?? "");
+    const body = String(formData.get("body") ?? "").trim();
+    if (!demandaId) return { error: "Ação inválida." };
+    if (!body) return { error: "Escreva um comentário." };
+
+    // antes de gravar qualquer coisa: o arquivo sai do bucket temporário ao ser lido
+    const arquivos = (await arquivosDoFormulario(formData, "files", userId)).filter((f) => f.size > 0);
+    if (arquivos.length > MAX_ANEXOS_COMENTARIO) {
+      return { error: `No máximo ${MAX_ANEXOS_COMENTARIO} arquivos por comentário.` };
+    }
+    for (const f of arquivos) {
+      const recusa = recusaDeUpload(f, TAMANHO_ANEXO, MIMES_ANEXO);
+      if (recusa) return { error: recusa };
+    }
+
+    const subidos: { path: string; filename: string; size: number; contentType: string | null }[] = [];
+    if (arquivos.length > 0) {
+      // a ação desta demanda, só se a pessoa a vê (a RLS de `actions` é a mesma regra)
+      const { data: dem } = await supabase.from("action_demandas").select("action_id").eq("id", demandaId).maybeSingle();
+      const { data: acao } = dem
+        ? await supabase.from("actions").select("id").eq("id", dem.action_id).eq("tenant_id", tenantId).maybeSingle()
+        : { data: null };
+      if (!acao) return { error: "Ação não encontrada." };
+
+      const bucket = createServiceClient().storage.from(BUCKET);
+      for (const f of arquivos) {
+        const safe = f.name.replace(/[^\w.\-]+/g, "_");
+        const path = `${tenantId}/${acao.id}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
+        const up = await bucket.upload(path, f, { contentType: f.type || undefined, upsert: false });
+        if (up.error) {
+          if (subidos.length) await bucket.remove(subidos.map((s) => s.path));
+          return { error: `Não foi possível enviar "${f.name}". Confira o arquivo e tente de novo.` };
+        }
+        subidos.push({ path, filename: f.name, size: f.size, contentType: f.type || null });
+      }
+    }
+
+    const { error } = await supabase.rpc("demanda_comentar", { p_demanda: demandaId, p_body: body, p_anexos: subidos });
+    if (error) {
+      if (subidos.length) await createServiceClient().storage.from(BUCKET).remove(subidos.map((s) => s.path));
+      return { error: error.message };
+    }
     rv();
     return { ok: true };
   } catch (e) { return { error: (e as Error).message }; }
@@ -496,19 +550,39 @@ export async function demandaAssigneeReopen(demandaId: string, userId: string, n
   } catch (e) { return { error: (e as Error).message }; }
 }
 
-export type TimelineEvent = { id: string; type: string; actorId: string | null; actorName: string | null; body: string | null; meta: Record<string, unknown>; createdAt: string };
+/** anexo de um comentário; `miniatura` só nas imagens que o navegador mostra (endereço de 10 min) */
+export type AnexoDoComentario = { id: string; filename: string; path: string; miniatura: string | null };
+export type TimelineEvent = { id: string; type: string; actorId: string | null; actorName: string | null; body: string | null; meta: Record<string, unknown>; createdAt: string; anexos: AnexoDoComentario[] };
 export type PendingReq = { id: string; type: string; newDueDate: string | null; note: string | null; requestedByName: string | null; createdAt: string };
 
 export async function getDemandaTimeline(demandaId: string): Promise<{ events: TimelineEvent[]; requests: PendingReq[]; status: Enums<"action_status">; dueDate: string | null }> {
   const { supabase, tenantId } = await actionContext();
-  const [{ data: events }, { data: reqs }, { data: profs }, { data: dem }] = await Promise.all([
+  const [{ data: events }, { data: reqs }, { data: profs }, { data: dem }, { data: anexos }] = await Promise.all([
     supabase.from("demanda_events").select("id, type, actor_id, body, meta, created_at").eq("demanda_id", demandaId).order("created_at", { ascending: true }),
     supabase.from("demanda_requests").select("id, type, new_due_date, note, requested_by, created_at").eq("demanda_id", demandaId).eq("status", "pending"),
     // fetchAll: a empresa passa de 1000 vínculos e o autor que ficasse de fora
     // aparecia sem nome na linha do tempo
     fetchAll(() => supabase.from("memberships").select("user_id, profiles!memberships_user_id_fkey(full_name)").eq("tenant_id", tenantId).order("id")),
     supabase.from("action_demandas").select("status, due_date").eq("id", demandaId).single(),
+    // os arquivos que vieram com os comentários (a RLS segue a visibilidade da ação)
+    supabase.from("action_attachments").select("id, event_id, filename, path, content_type")
+      .eq("demanda_id", demandaId).not("event_id", "is", null).order("created_at", { ascending: true }),
   ]);
+  // miniatura das imagens que o navegador desenha (HEIC só o Safari): um
+  // endereço assinado para cada, de uma vez
+  const ehImagem = (t: string | null) => !!t && /^image\/(jpeg|png|webp|gif)$/.test(t);
+  const imagens = (anexos ?? []).filter((a) => ehImagem(a.content_type)).map((a) => a.path);
+  const assinadas = imagens.length
+    ? (await supabase.storage.from(BUCKET).createSignedUrls(imagens, 60 * 10)).data ?? []
+    : [];
+  const miniaturaDe = new Map(assinadas.filter((s) => s.signedUrl && s.path).map((s) => [s.path!, s.signedUrl]));
+  const anexosDe = new Map<string, AnexoDoComentario[]>();
+  for (const a of anexos ?? []) {
+    if (!a.event_id) continue;
+    const lista = anexosDe.get(a.event_id) ?? [];
+    lista.push({ id: a.id, filename: a.filename, path: a.path, miniatura: miniaturaDe.get(a.path) ?? null });
+    anexosDe.set(a.event_id, lista);
+  }
   const nameById = new Map((profs ?? []).map((m) => [m.user_id, (m.profiles as { full_name: string | null } | null)?.full_name ?? "—"]));
   return {
     // migração: quando o autor não é usuário desta empresa, cai no rótulo guardado
@@ -519,7 +593,7 @@ export async function getDemandaTimeline(demandaId: string): Promise<{ events: T
       return {
         id: e.id, type: e.type, actorId: e.actor_id,
         actorName: (e.actor_id ? nameById.get(e.actor_id) ?? null : null) ?? label,
-        body: e.body, meta, createdAt: e.created_at,
+        body: e.body, meta, createdAt: e.created_at, anexos: anexosDe.get(e.id) ?? [],
       };
     }),
     requests: (reqs ?? []).map((r) => ({ id: r.id, type: r.type, newDueDate: r.new_due_date, note: r.note, requestedByName: r.requested_by ? nameById.get(r.requested_by) ?? null : null, createdAt: r.created_at })),

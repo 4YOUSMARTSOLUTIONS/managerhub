@@ -40,6 +40,14 @@ export const MIMES_ANEXO = [
   "text/plain", "text/csv",
 ];
 
+/** O seletor de arquivo dos anexos de ação: os tipos de `MIMES_ANEXO`, com as extensões
+ *  para o navegador que não reconhece o tipo (HEIC do iPhone, Office). */
+export const ACCEPT_ANEXO = [
+  ...MIMES_ANEXO, ".heic", ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".csv",
+].join(",");
+/** Quantos arquivos um comentário de ação leva (o banco confere o mesmo número). */
+export const MAX_ANEXOS_COMENTARIO = 10;
+
 export const MIMES_FOTO = ["image/jpeg", "image/png", "image/webp", "image/heic"];
 
 /** O que a regra precisa saber do arquivo: serve o próprio `File` ou só os dados dele. */

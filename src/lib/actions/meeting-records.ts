@@ -323,7 +323,8 @@ export async function getMeetingFollow(seriesId: string, currentOccurrenceId: st
   const [{ data: asg }, { data: ccs }, { data: atts }, { data: reqs }, catalog] = await Promise.all([
     demandaIds.length ? supabase.from("action_demanda_assignees").select("demanda_id, user_id, done_requested_at, completed_at").in("demanda_id", demandaIds) : Promise.resolve({ data: [] as { demanda_id: string; user_id: string; done_requested_at: string | null; completed_at: string | null }[] }),
     supabase.from("action_cc").select("action_id, user_id").in("action_id", actionIds),
-    supabase.from("action_attachments").select("id, action_id, demanda_id, filename, path").in("action_id", actionIds),
+    // os anexos do cadastro; os de comentário moram no histórico da demanda
+    supabase.from("action_attachments").select("id, action_id, demanda_id, filename, path").in("action_id", actionIds).is("event_id", null),
     demandaIds.length ? supabase.from("demanda_requests").select("demanda_id").eq("status", "pending").in("demanda_id", demandaIds) : Promise.resolve({ data: [] as { demanda_id: string }[] }),
     loadFollowCatalog(supabase, seriesId, actions),
   ]);

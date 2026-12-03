@@ -57,6 +57,8 @@ export type LinhaDoAviso = {
   para?: string | null;
   /** comentário ou motivo, já pronto para ser lido */
   texto?: string | null;
+  /** os nomes dos arquivos que vieram com o comentário (o arquivo fica no sistema) */
+  anexos?: string[] | null;
   campos?: CampoMudado[];
 };
 
@@ -515,6 +517,12 @@ function camposEmHtml(campos: CampoMudado[]): string {
   }).join("");
 }
 
+/** "2 anexos: foto.png e laudo.pdf. Abra a ação para ver." O arquivo não vai no e-mail. */
+function rotuloDosAnexos(nomes: string[]): string {
+  const n = nomes.length;
+  return `${n === 1 ? "1 anexo" : `${n} anexos`}: ${listar(nomes.map((x) => cortar(x, 80)))}. Abra a ação para ver.`;
+}
+
 function linhaEmHtml(l: LinhaDoAviso, d: Dizeres, icone: string): string {
   const quemFez = l.ator ? `<strong>${esc(nomeProprio(l.ator))}</strong> ` : "";
   const parte = l.parte ? `<span style="color:${COR.suave}">${esc(l.parte)}</span> &nbsp;` : "";
@@ -525,10 +533,13 @@ function linhaEmHtml(l: LinhaDoAviso, d: Dizeres, icone: string): string {
         d.rotuloDoTexto ? `<strong>${esc(d.rotuloDoTexto)}:</strong> ` : ""
       }${esc(cortar(l.texto.trim(), MAX_COMENTARIO)).replace(/\r?\n/g, "<br>")}</td></tr></table>`
     : "";
+  const anexos = l.anexos?.length
+    ? `<div style="margin-top:6px;font-size:13px;color:${COR.texto}">&#128206;&nbsp; ${esc(rotuloDosAnexos(l.anexos))}</div>`
+    : "";
   const quando = `<div style="margin-top:4px;font-size:12px;color:${COR.suave}">${esc(dataBr(l.quando))}</div>`;
   return `<tr><td style="padding:10px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.5;color:${COR.texto}">${icone}&nbsp; ${parte}${quemFez}${esc(d.frase)}${dois}${ponto}${
     l.campos?.length ? camposEmHtml(l.campos) : ""
-  }${texto}${quando}</td></tr>`;
+  }${texto}${anexos}${quando}</td></tr>`;
 }
 
 function situacaoDoItem(a: AvisoDeItem): string {
@@ -612,6 +623,7 @@ ${botao(url, rotuloDoBotao)}`;
           : `${valorDoCampo(c.campo, c.de)} -> ${valorDoCampo(c.campo, c.para)}`}`),
         ...(l.texto && l.evento !== "prazo_hoje"
           ? [`  ${d.rotuloDoTexto ? `${d.rotuloDoTexto}: ` : ""}${cortar(l.texto.trim(), MAX_COMENTARIO)}`] : []),
+        ...(l.anexos?.length ? [`  ${rotuloDosAnexos(l.anexos)}`] : []),
       ];
     }),
     "", "Como está agora:", ...campos.map(([r, v]) => `${r}: ${v}`),
