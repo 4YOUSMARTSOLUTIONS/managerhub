@@ -419,6 +419,10 @@ export async function lancarNaoComparecimento(input: {
 
     if (!input.userId) return { error: "Escolha o colaborador." };
     if (!input.occurredOn) return { error: "Informe o dia da ausência." };
+    // absenteísmo é o que já aconteceu (LUIZ, 03/12/2026); o banco confere de novo
+    if (input.occurredOn > new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date())) {
+      return { error: "O dia da ausência não pode ser depois de hoje." };
+    }
     if (!(await podeLancarPara(ctx, input.userId))) {
       return { error: "Você só lança absenteísmo para quem está na sua equipe." };
     }

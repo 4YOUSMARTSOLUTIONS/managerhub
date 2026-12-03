@@ -566,6 +566,8 @@ export function AbsenteismosManager({
     if (!novo) return;
     setErro("");
     const n = novo;
+    // absenteísmo é o que já aconteceu (LUIZ, 03/12/2026); o banco confere de novo
+    if (n.occurredOn > hoje()) { setErro("O dia da ausência não pode ser depois de hoje."); return; }
     iniciar(async () => {
       // o que vai ao servidor é só o que ele grava, e as horas só quando a
       // ausência é de horas: a marcação é estado de tela, não dado do lançamento
@@ -1364,7 +1366,7 @@ export function AbsenteismosManager({
             <div>
               <label className="label">Dia <span style={{ color: "var(--mh-danger)" }}>*</span></label>
               <input
-                type="date" className="input" value={novo.occurredOn}
+                type="date" className="input" value={novo.occurredOn} max={hoje()}
                 onChange={(e) => setNovo((n) => (n ? { ...n, occurredOn: e.target.value } : n))}
               />
             </div>
@@ -1837,6 +1839,10 @@ function PainelConfirmacao({
   const pedeTipoDocumento = tipo?.kind === "afastamento" && !tipo.requiresMedical;
   // falta sem término (LUIZ, 17/11/2026): só com motivo de falta; o fim vai 9999
   const semTermino = c.semTermino && tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao;
+  // Datas futuras (LUIZ, 03/12/2026): o início nunca passa de hoje, e o término
+  // só passa na ausência com documento (o atestado cobre os dias seguintes) e no
+  // abono ou compensação. A falta descontada é o que já aconteceu.
+  const faltaDescontada = tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao && !c.tratamento;
   const fimEfetivo = semTermino ? SEM_RETORNO : c.endDate;
   const primeiroDia = semTermino ? "integral" : primeiroDiaQueVale(c);
   const diasNoDocumento = semTermino ? null : diasDoPeriodo(c.startDate, c.endDate);
@@ -2035,6 +2041,8 @@ function PainelConfirmacao({
     if (!c.absenceTypeId) { onErro("Escolha o motivo."); return; }
     if (!c.startDate || (!semTermino && !c.endDate)) { onErro("Informe o início e o término."); return; }
     if (!semTermino && c.endDate < c.startDate) { onErro("O término não pode ser antes do início."); return; }
+    if (c.startDate > hoje()) { onErro("O início não pode ser depois de hoje: absenteísmo só se lança para o que já aconteceu."); return; }
+    if (faltaDescontada && !semTermino && c.endDate > hoje()) { onErro("O término da falta não pode ser depois de hoje."); return; }
     if (pedeTipoDocumento && !c.tipoDocumento) {
       onErro("Informe o tipo de documento do afastamento: Médico ou Perícia INSS.");
       return;
@@ -2249,7 +2257,7 @@ function PainelConfirmacao({
         <div>
           <label className="label">Início <span style={{ color: "var(--mh-danger)" }}>*</span></label>
           <input
-            type="date" className="input" value={c.startDate}
+            type="date" className="input" value={c.startDate} max={hoje()}
             onChange={(e) => setC((x) => ({ ...x, startDate: e.target.value, endDate: x.emHoras ? e.target.value : x.endDate }))}
           />
         </div>
@@ -2262,7 +2270,7 @@ function PainelConfirmacao({
           ) : (
             <input
               type="date" className="input" value={c.endDate}
-              min={c.startDate || undefined}
+              min={c.startDate || undefined} max={faltaDescontada ? hoje() : undefined}
               disabled={c.emHoras}
               title={c.emHoras ? "Ausência de horas vale para um único dia." : undefined}
               onChange={(e) => setC((x) => ({ ...x, endDate: e.target.value }))}
