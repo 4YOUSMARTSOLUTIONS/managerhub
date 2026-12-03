@@ -10,7 +10,7 @@ import { PRIORITY } from "@/lib/constants";
 import { numeroChamado } from "@/lib/format";
 import type { ActionState } from "./types";
 import type { Database, Enums, Json } from "@/types/database";
-import { BUCKET_CHAMADOS, recusaDeAnexoDeChamado, type DadosDoArquivo } from "@/lib/uploads";
+import { BUCKET_CHAMADOS, MAX_ANEXOS_COMENTARIO, recusaDeAnexoDeChamado, type DadosDoArquivo } from "@/lib/uploads";
 
 type TicketUpdate = Database["public"]["Tables"]["tickets"]["Update"];
 type Ctx = Awaited<ReturnType<typeof actionContext>>;
@@ -107,6 +107,23 @@ async function dueFromSla(
 export type EnvioDeAnexo = { path: string; token: string } | null;
 
 /**
+ * Onde o navegador sobe cada anexo do chamado, na pasta dele. Com o cliente da
+ * pessoa: quem confere se ela pode gravar ali é a policy do bucket.
+ */
+async function enderecosDeEnvio(
+  supabase: Ctx["supabase"], tenantId: string, ticketId: string, anexos: DadosDoArquivo[],
+): Promise<EnvioDeAnexo[]> {
+  return Promise.all(anexos.map(async (a): Promise<EnvioDeAnexo> => {
+    if (recusaDeAnexoDeChamado(a)) return null;
+    const safe = a.name.replace(/[^\w.\-]+/g, "_");
+    const path = `${tenantId}/${ticketId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
+    const { data, error } = await supabase.storage.from(BUCKET).createSignedUploadUrl(path);
+    if (error) { console.error("[chamados] anexo: endereço de envio", error.message); return null; }
+    return { path: data.path, token: data.token };
+  }));
+}
+
+/**
  * Abre o chamado e devolve onde subir cada anexo. Aqui chegam só os dados dos
  * arquivos: o conteúdo vai do navegador direto para o Storage, porque a Vercel
  * recusa (413) todo envio acima de 4,5 MB antes de chegar a esta função.
@@ -160,15 +177,7 @@ export async function createTicket(
     const message = numero ? `Chamado ${numero} criado.` : "Chamado criado.";
 
     // o chamado já existe: anexo que não puder subir vira aviso, nunca erro
-    const envios = await Promise.all(anexos.map(async (a): Promise<EnvioDeAnexo> => {
-      if (recusaDeAnexoDeChamado(a)) return null;
-      const safe = a.name.replace(/[^\w.\-]+/g, "_");
-      const path = `${tenantId}/${ticketId}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safe}`;
-      // com o cliente da pessoa: quem confere se ela pode gravar aqui é a policy do bucket
-      const { data, error: erroEnvio } = await supabase.storage.from(BUCKET).createSignedUploadUrl(path);
-      if (erroEnvio) { console.error("[chamados] anexo: endereço de envio", erroEnvio.message); return null; }
-      return { path: data.path, token: data.token };
-    }));
+    const envios = await enderecosDeEnvio(supabase, tenantId, ticketId, anexos);
 
     revalidatePath("/chamados");
     revalidatePath("/dashboard");
@@ -181,10 +190,11 @@ export async function createTicket(
 /**
  * Liga ao chamado os anexos que o navegador acabou de subir e devolve quantos
  * entraram. Tamanho e tipo vêm do Storage, não do navegador, e o que não subiu
- * de fato fica de fora.
+ * de fato fica de fora. Com `commentId`, o anexo é do comentário (a policy só
+ * aceita comentário da própria pessoa, no mesmo chamado).
  */
 export async function registrarAnexosDoChamado(
-  ticketId: string, anexos: { path: string; nome: string }[],
+  ticketId: string, anexos: { path: string; nome: string }[], commentId: string | null = null,
 ): Promise<number> {
   const { supabase, tenantId, userId } = await actionContext();
   const prefixo = `${tenantId}/${ticketId}/`;
@@ -200,6 +210,7 @@ export async function registrarAnexosDoChamado(
     const { error } = await supabase.from("ticket_attachments").insert({
       tenant_id: tenantId,
       ticket_id: ticketId,
+      comment_id: commentId,
       path: a.path,
       filename: a.nome,
       size: arquivo.size ?? null,
@@ -417,15 +428,37 @@ export async function rateTicket(input: { ticket_id: string; score: number; comm
 }
 
 // ---------- Comentários do chamado ----------
-export type TicketComment = { id: string; body: string; authorId: string | null; authorName: string | null; createdAt: string };
+/** anexo de um comentário, com o endereço assinado de 10 minutos (null = não deu) */
+export type AnexoDoComentarioDeChamado = { id: string; filename: string; contentType: string | null; url: string | null };
+export type TicketComment = {
+  id: string; body: string; authorId: string | null; authorName: string | null; createdAt: string;
+  anexos: AnexoDoComentarioDeChamado[];
+};
 
 export async function getTicketComments(ticketId: string): Promise<TicketComment[]> {
   const { supabase } = await actionContext();
-  const { data } = await supabase
-    .from("ticket_comments")
-    .select("id, body, created_at, author_id, author_label, author:profiles!author_id(full_name)")
-    .eq("ticket_id", ticketId)
-    .order("created_at", { ascending: true });
+  const [{ data }, { data: anexos }] = await Promise.all([
+    supabase
+      .from("ticket_comments")
+      .select("id, body, created_at, author_id, author_label, author:profiles!author_id(full_name)")
+      .eq("ticket_id", ticketId)
+      .order("created_at", { ascending: true }),
+    // os arquivos que vieram com os comentários (a RLS segue a visibilidade do chamado)
+    supabase.from("ticket_attachments").select("id, comment_id, path, filename, content_type")
+      .eq("ticket_id", ticketId).not("comment_id", "is", null).order("created_at", { ascending: true }),
+  ]);
+  // um endereço assinado para cada, de uma vez: imagem vira miniatura, PDF abre
+  const assinadas = anexos?.length
+    ? (await supabase.storage.from(BUCKET).createSignedUrls(anexos.map((a) => a.path), 60 * 10)).data ?? []
+    : [];
+  const urlDe = new Map(assinadas.filter((s) => s.signedUrl && s.path).map((s) => [s.path!, s.signedUrl]));
+  const anexosDe = new Map<string, AnexoDoComentarioDeChamado[]>();
+  for (const a of anexos ?? []) {
+    if (!a.comment_id) continue;
+    const lista = anexosDe.get(a.comment_id) ?? [];
+    lista.push({ id: a.id, filename: a.filename, contentType: a.content_type, url: urlDe.get(a.path) ?? null });
+    anexosDe.set(a.comment_id, lista);
+  }
   return (data ?? []).map((c) => ({
     id: c.id,
     body: c.body,
@@ -433,6 +466,7 @@ export async function getTicketComments(ticketId: string): Promise<TicketComment
     // mensagem importada de quem não tem cadastro guarda o nome como veio
     authorName: (c.author as unknown as { full_name: string | null } | null)?.full_name ?? c.author_label ?? null,
     createdAt: c.created_at,
+    anexos: anexosDe.get(c.id) ?? [],
   }));
 }
 
@@ -498,12 +532,26 @@ export async function importarChamados(linhas: LinhaChamado[], simular: boolean)
   }
 }
 
-export async function addTicketComment(ticketId: string, body: string): Promise<ActionState> {
+/**
+ * Comenta o chamado. Com `anexos` (imagens e PDF, LUIZ 03/12/2026) chegam só os
+ * dados dos arquivos, como na abertura: o comentário é gravado e volta um
+ * endereço assinado para cada, e o navegador sobe direto e chama
+ * `registrarAnexosDoChamado` com o `commentId`.
+ */
+export async function addTicketComment(
+  ticketId: string, body: string, anexos: DadosDoArquivo[] = [],
+): Promise<ActionState & { commentId?: string; envios?: EnvioDeAnexo[] }> {
   try {
     const ctx = await actionContext();
-    const { supabase, userId } = ctx;
+    const { supabase, userId, tenantId } = ctx;
     const text = body.trim();
     if (!text) return { error: "Escreva um comentário." };
+    // recusa antes de gravar: o arquivo recusado não some depois do comentário salvo
+    if (anexos.length > MAX_ANEXOS_COMENTARIO) return { error: `No máximo ${MAX_ANEXOS_COMENTARIO} arquivos por comentário.` };
+    for (const a of anexos) {
+      const recusa = recusaDeAnexoDeChamado(a);
+      if (recusa) return { error: recusa };
+    }
 
     const { data: t, error: e0 } = await supabase.from("tickets").select("requester_id").eq("id", ticketId).maybeSingle();
     if (e0) return { error: e0.message };
@@ -512,11 +560,13 @@ export async function addTicketComment(ticketId: string, body: string): Promise<
     const allowed = userId === t.requester_id || (await canTreatTickets(ctx));
     if (!allowed) return { error: "Apenas o gestor de chamados e o solicitante podem comentar." };
 
-    const { error } = await supabase.from("ticket_comments").insert({ ticket_id: ticketId, author_id: userId, body: text });
+    const { data: comentario, error } = await supabase
+      .from("ticket_comments").insert({ ticket_id: ticketId, author_id: userId, body: text }).select("id").single();
     if (error) return { error: error.message };
+    const envios = anexos.length ? await enderecosDeEnvio(supabase, tenantId, ticketId, anexos) : [];
 
     revalidatePath("/chamados");
-    return { ok: true };
+    return { ok: true, commentId: comentario.id, envios };
   } catch (e) {
     return { error: (e as Error).message };
   }

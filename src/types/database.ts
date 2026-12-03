@@ -750,9 +750,9 @@ export type Database = {
         Relationships: []
       }
       ticket_attachments: {
-        Row: { id: string; tenant_id: string; ticket_id: string; path: string; filename: string; size: number | null; content_type: string | null; uploaded_by: string | null; created_at: string }
-        Insert: { id?: string; tenant_id: string; ticket_id: string; path: string; filename: string; size?: number | null; content_type?: string | null; uploaded_by?: string | null; created_at?: string }
-        Update: { id?: string; tenant_id?: string; ticket_id?: string; path?: string; filename?: string; size?: number | null; content_type?: string | null; uploaded_by?: string | null; created_at?: string }
+        Row: { id: string; tenant_id: string; ticket_id: string; comment_id: string | null; path: string; filename: string; size: number | null; content_type: string | null; uploaded_by: string | null; created_at: string }
+        Insert: { id?: string; tenant_id: string; ticket_id: string; comment_id?: string | null; path: string; filename: string; size?: number | null; content_type?: string | null; uploaded_by?: string | null; created_at?: string }
+        Update: { id?: string; tenant_id?: string; ticket_id?: string; comment_id?: string | null; path?: string; filename?: string; size?: number | null; content_type?: string | null; uploaded_by?: string | null; created_at?: string }
         Relationships: []
       }
       individual_goals: {

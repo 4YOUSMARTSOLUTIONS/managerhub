@@ -75,7 +75,8 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
       supabase.from("ticket_slas").select("category_id, priority, sla_value, sla_unit").eq("tenant_id", tenant.id),
       // sem `.in(ids)`: com milhares de chamados a URL estoura. O mapa abaixo só é
       // lido pelos chamados que a pessoa pode ver.
-      fetchAll(() => supabase.from("ticket_attachments").select("id, ticket_id, path, filename, content_type").order("id")),
+      // os da abertura; os de comentário aparecem embaixo do comentário
+      fetchAll(() => supabase.from("ticket_attachments").select("id, ticket_id, path, filename, content_type").is("comment_id", null).order("id")),
       montarPedido(),
     ]);
 

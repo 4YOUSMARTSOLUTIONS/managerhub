@@ -3,7 +3,10 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText } from "lucide-react";
-import { ehPdf } from "@/lib/uploads";
+import { toast } from "sonner";
+import { ACCEPT_CHAMADO, ehPdf } from "@/lib/uploads";
+import { enviarAnexosDoChamado, prepararAnexosDeChamado } from "@/lib/anexos-de-chamado";
+import { ArquivosEscolhidos, BotaoAnexar, useAnexosDoComentario } from "@/components/AnexosDoComentario";
 import { updateTicketTriage, requestTicketConclusion, decideTicketConclusion, getTicketAttachmentUrl, getTicketComments, getTicketDetalhe, addTicketComment, type TicketComment } from "@/lib/actions/tickets";
 import { Avatar } from "@/components/ui/Avatar";
 import { SearchSelect } from "@/components/SearchSelect";
@@ -13,6 +16,29 @@ import { formatDateTime, numeroChamado, shortName } from "@/lib/format";
 import { npsColor, npsFace } from "@/lib/nps";
 import type { Enums } from "@/types/database";
 import type { TicketRow, Opt, CatOpt, Member } from "./TicketsManager";
+
+/**
+ * Um anexo em quadradinho: a imagem em miniatura, o PDF com o ícone e o nome.
+ * Abre o arquivo inteiro em outra aba. Sem endereço ainda, fica o lugar vazio.
+ */
+function QuadroDeAnexo({ url, filename, contentType, lado = 80 }: {
+  url: string | null | undefined; filename: string; contentType: string | null; lado?: number;
+}) {
+  if (!url) return <div style={{ width: lado, height: lado, borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-2)" }} />;
+  return (
+    <a href={url} target="_blank" rel="noreferrer" title={filename}>
+      {ehPdf(filename, contentType) ? (
+        <span style={{ width: lado, height: lado, boxSizing: "border-box", padding: "0 6px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-muted)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4 }}>
+          <FileText size={lado > 70 ? 22 : 18} />
+          <span style={{ fontSize: "0.66rem", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{filename}</span>
+        </span>
+      ) : (
+        /* eslint-disable-next-line @next/next/no-img-element */
+        <img src={url} alt={filename} style={{ width: lado, height: lado, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)", display: "block" }} />
+      )}
+    </a>
+  );
+}
 
 export function TicketPanel({
   open, onClose, ticket, sectors, categories, members, slaMode, canEdit, canComment, canRate, canApprove,
@@ -38,6 +64,9 @@ export function TicketPanel({
   const [comments, setComments] = useState<TicketComment[]>([]);
   const [detalhe, setDetalhe] = useState<{ id: string; description: string | null; emCopia: string | null } | null>(null);
   const [commentText, setCommentText] = useState("");
+  // imagens e PDF que vão junto do comentário (LUIZ, 03/12/2026)
+  const anexos = useAnexosDoComentario(prepararAnexosDeChamado);
+  const limparAnexos = anexos.limpar;
   const [error, setError] = useState("");
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -53,6 +82,7 @@ export function TicketPanel({
       setUrls({});
       setComments([]);
       setCommentText("");
+      limparAnexos();
       // gera URLs assinadas dos anexos
       (async () => {
         const entries = await Promise.all(
@@ -63,7 +93,7 @@ export function TicketPanel({
       getTicketComments(ticket.id).then(setComments);
       getTicketDetalhe(ticket.id).then((d) => setDetalhe({ id: ticket.id, ...d }));
     }
-  }, [open, ticket]);
+  }, [open, ticket, limparAnexos]);
 
   const cats = useMemo(() => categories.filter((c) => c.sectorId === sectorId), [categories, sectorId]);
 
@@ -74,20 +104,39 @@ export function TicketPanel({
   const descricao = detalhe?.id === ticket.id ? detalhe.description : null;
   const emCopia = detalhe?.id === ticket.id ? detalhe.emCopia : null;
 
+  /**
+   * Grava o comentário e sobe os arquivos dele, como na abertura do chamado. O
+   * comentário salvo com algum arquivo de fora vira aviso, não erro: o texto já
+   * está no chamado. Devolve a mensagem de erro, ou null.
+   */
+  const comentar = async (ticketId: string, texto: string): Promise<string | null> => {
+    const arquivos = anexos.arquivos;
+    const res = await addTicketComment(ticketId, texto, arquivos.map((f) => ({ name: f.name, size: f.size, type: f.type })));
+    if (res.error) return res.error;
+    const falhas = res.commentId ? await enviarAnexosDoChamado(ticketId, arquivos, res.envios ?? [], res.commentId) : arquivos.length;
+    if (falhas) toast.warning(`O comentário foi salvo, mas ${falhas === 1 ? "1 anexo não foi enviado" : `${falhas} anexos não foram enviados`}.`);
+    setCommentText("");
+    anexos.limpar();
+    return null;
+  };
+  // arquivo escolhido não pode sumir calado quando a pessoa age por outro botão
+  const SEM_TEXTO = "Escreva um comentário para enviar os arquivos anexados.";
+
   const save = () => {
     if (!ticket) return;
     setError("");
     const pendingComment = commentText.trim();
+    if (anexos.arquivos.length > 0 && !pendingComment) { setError(SEM_TEXTO); return; }
     // concluir (Resolvido) exige ao menos um comentário/tratamento
     if (status === "resolved" && comments.length === 0 && !pendingComment) {
       setError("Registre ao menos um comentário/tratamento antes de concluir o chamado.");
       return;
     }
     start(async () => {
-      if (status === "resolved" && pendingComment) {
-        const c = await addTicketComment(ticket.id, pendingComment);
-        if (c.error) { setError(c.error); return; }
-        setCommentText("");
+      // com arquivos o comentário vai em qualquer status: senão eles se perderiam ao fechar
+      if (pendingComment && (status === "resolved" || anexos.arquivos.length > 0)) {
+        const erro = await comentar(ticket.id, pendingComment);
+        if (erro) { setError(erro); return; }
       }
       const res = await updateTicketTriage({
         ticket_id: ticket.id,
@@ -115,12 +164,12 @@ export function TicketPanel({
       setError("Registre ao menos um comentário/tratamento antes de concluir o chamado.");
       return;
     }
+    if (anexos.arquivos.length > 0 && !pendingComment) { setError(SEM_TEXTO); return; }
     setError("");
     start(async () => {
       if (pendingComment) {
-        const c = await addTicketComment(ticket.id, pendingComment);
-        if (c.error) { setError(c.error); return; }
-        setCommentText("");
+        const erro = await comentar(ticket.id, pendingComment);
+        if (erro) { setError(erro); return; }
       }
       // persiste a triagem (inclui o responsável selecionado) antes de solicitar a conclusão
       const saved = await updateTicketTriage({
@@ -140,6 +189,7 @@ export function TicketPanel({
   // solicitante dá o "de acordo" (encerra) ou recusa (reabre p/ atendimento)
   const approve = () => {
     if (!ticket) return;
+    if (anexos.arquivos.length > 0) { setError("Envie o comentário com os arquivos anexados antes de aprovar, ou tire os arquivos."); return; }
     setError("");
     start(async () => {
       const res = await decideTicketConclusion(ticket.id, true, "");
@@ -151,6 +201,7 @@ export function TicketPanel({
     if (!ticket) return;
     const note = commentText.trim();
     if (!note) { setError("Explique o motivo ao reabrir (recusar a conclusão)."); return; }
+    if (anexos.arquivos.length > 0) { setError("Os arquivos vão com um comentário: clique em Enviar antes de reabrir, ou tire os arquivos."); return; }
     setError("");
     start(async () => {
       const res = await decideTicketConclusion(ticket.id, false, note);
@@ -165,9 +216,8 @@ export function TicketPanel({
     if (!text || !ticket) return;
     setError("");
     start(async () => {
-      const res = await addTicketComment(ticket.id, text);
-      if (res.error) { setError(res.error); return; }
-      setCommentText("");
+      const erro = await comentar(ticket.id, text);
+      if (erro) { setError(erro); return; }
       setComments(await getTicketComments(ticket.id));
       router.refresh();
     });
@@ -206,21 +256,7 @@ export function TicketPanel({
               <label className="label">Anexos</label>
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
                 {ticket.attachments.map((a) => (
-                  urls[a.id] ? (
-                    <a key={a.id} href={urls[a.id]} target="_blank" rel="noreferrer" title={a.filename}>
-                      {ehPdf(a.filename, a.contentType) ? (
-                        <span style={{ width: 80, height: 80, boxSizing: "border-box", padding: "0 6px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-muted)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4 }}>
-                          <FileText size={22} />
-                          <span style={{ fontSize: "0.66rem", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{a.filename}</span>
-                        </span>
-                      ) : (
-                        /* eslint-disable-next-line @next/next/no-img-element */
-                        <img src={urls[a.id]} alt={a.filename} style={{ width: 80, height: 80, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)" }} />
-                      )}
-                    </a>
-                  ) : (
-                    <div key={a.id} style={{ width: 80, height: 80, borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-2)" }} />
-                  )
+                  <QuadroDeAnexo key={a.id} url={urls[a.id]} filename={a.filename} contentType={a.contentType} />
                 ))}
               </div>
             </div>
@@ -302,14 +338,30 @@ export function TicketPanel({
                       <span className="soft" style={{ fontSize: "0.74rem" }}> · {formatDateTime(c.createdAt)}</span>
                     </div>
                     <div className="muted" style={{ fontSize: "0.83rem", marginTop: 2, whiteSpace: "pre-wrap" }}>{c.body}</div>
+                    {c.anexos.length > 0 && (
+                      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem", marginTop: "0.4rem" }}>
+                        {c.anexos.map((a) => (
+                          <QuadroDeAnexo key={a.id} url={a.url} filename={a.filename} contentType={a.contentType} lado={64} />
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ))}
             </div>
             {canComment && (
-              <div style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start", marginTop: "0.6rem" }}>
-                <textarea className="textarea" value={commentText} onChange={(e) => setCommentText(e.target.value)} placeholder="Escreva um comentário…" style={{ minHeight: 46 }} />
-                <button type="button" className="btn btn-primary btn-sm" disabled={pending || !commentText.trim()} onClick={sendComment}>Enviar</button>
+              <div style={{ marginTop: "0.6rem" }}>
+                <textarea className="textarea" value={commentText} onChange={(e) => setCommentText(e.target.value)} onPaste={anexos.colar}
+                  placeholder="Escreva um comentário…" style={{ minHeight: 46 }} />
+                <ArquivosEscolhidos arquivos={anexos.arquivos} onTirar={anexos.tirar} desabilitado={pending} />
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", marginTop: "0.45rem", flexWrap: "wrap" }}>
+                  <BotaoAnexar accept={ACCEPT_CHAMADO} onEscolher={(l) => void anexos.adicionar(l)}
+                    desabilitado={pending || anexos.cheio} preparando={anexos.preparando}
+                    dica="Imagens e PDF até 10 MB. Um print pode ser colado no texto." />
+                  <button type="button" className="btn btn-primary btn-sm" disabled={pending || anexos.preparando || !commentText.trim()} onClick={sendComment}>
+                    {pending && anexos.arquivos.length > 0 ? "Enviando…" : "Enviar"}
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -335,11 +387,11 @@ export function TicketPanel({
           <div style={{ display: "flex", gap: "0.6rem" }}>
             <button type="button" className="btn btn-ghost" onClick={onClose}>{canEdit ? "Cancelar" : "Fechar"}</button>
             {canEdit && !awaitingApproval && status !== "resolved" && status !== "cancelled" && (
-              <button type="button" className="btn" style={{ background: "var(--mh-success)", color: "#fff" }} disabled={pending} onClick={conclude} title="Conclui o atendimento e envia para o de acordo do solicitante">
+              <button type="button" className="btn" style={{ background: "var(--mh-success)", color: "#fff" }} disabled={pending || anexos.preparando} onClick={conclude} title="Conclui o atendimento e envia para o de acordo do solicitante">
                 {pending ? "…" : "✓ Concluir"}
               </button>
             )}
-            {canEdit && <button type="button" className="btn btn-primary" disabled={pending} onClick={save}>{pending ? "Salvando…" : "Salvar"}</button>}
+            {canEdit && <button type="button" className="btn btn-primary" disabled={pending || anexos.preparando} onClick={save}>{pending ? "Salvando…" : "Salvar"}</button>}
           </div>
         </div>
       </div>

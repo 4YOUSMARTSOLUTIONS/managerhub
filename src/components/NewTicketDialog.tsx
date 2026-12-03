@@ -4,41 +4,16 @@ import { useMemo, useRef, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
-import { createTicket, registrarAnexosDoChamado, type EnvioDeAnexo } from "@/lib/actions/tickets";
+import { createTicket } from "@/lib/actions/tickets";
+import { enviarAnexosDoChamado } from "@/lib/anexos-de-chamado";
 import { initialActionState } from "@/lib/actions/types";
 import { PRIORITY, TICKET_SLA_UNIT, options } from "@/lib/constants";
-import { createClient } from "@/lib/supabase/client";
-import { ACCEPT_CHAMADO, BUCKET_CHAMADOS, ehPdf, recusaDeAnexoDeChamado } from "@/lib/uploads";
+import { ACCEPT_CHAMADO, ehPdf, recusaDeAnexoDeChamado } from "@/lib/uploads";
 import type { Enums } from "@/types/database";
 
 export type Opt = { id: string; name: string; active?: boolean };
 export type CatOpt = { id: string; name: string; sectorId: string; active?: boolean };
 export type SlaOpt = { categoryId: string; priority: Enums<"priority_level"> | null; value: number; unit: Enums<"ticket_sla_unit"> };
-
-/**
- * Sobe os anexos do navegador direto para o Storage e os liga ao chamado, que já
- * está aberto. Devolve quantos ficaram de fora; nada aqui pode virar erro de tela.
- */
-async function enviarAnexos(ticketId: string, files: File[], envios: EnvioDeAnexo[]): Promise<number> {
-  if (files.length === 0) return 0;
-  try {
-    const bucket = createClient().storage.from(BUCKET_CHAMADOS);
-    const subidos = await Promise.all(files.map(async (f, i) => {
-      const envio = envios[i];
-      if (!envio) return null;
-      // o Storage lê o tipo do próprio arquivo, e há navegador que não informa o
-      // do PDF: sem ele, o bucket recusaria
-      const corpo = !f.type && ehPdf(f.name) ? new Blob([f], { type: "application/pdf" }) : f;
-      const { error } = await bucket.uploadToSignedUrl(envio.path, envio.token, corpo);
-      return error ? null : { path: envio.path, nome: f.name };
-    }));
-    const prontos = subidos.filter((s) => s !== null);
-    return files.length - (prontos.length ? await registrarAnexosDoChamado(ticketId, prontos) : 0);
-  } catch (e) {
-    unstable_rethrow(e);
-    return files.length;
-  }
-}
 
 export function NewTicketDialog({
   open, onClose, sectors, categories, units, slas, slaMode,
@@ -106,7 +81,7 @@ export function NewTicketDialog({
         return;
       }
       if (res.error) { setError(res.error); return; }
-      const falhas = res.ticketId ? await enviarAnexos(res.ticketId, files, res.envios ?? []) : files.length;
+      const falhas = res.ticketId ? await enviarAnexosDoChamado(res.ticketId, files, res.envios ?? []) : files.length;
       // confirmação com o número e o título: sem isso o formulário só fechava
       toast.success(res.message ?? "Chamado criado.", { description: title.trim() });
       if (falhas) toast.warning(`O chamado foi aberto, mas ${falhas === 1 ? "1 anexo não foi enviado" : `${falhas} anexos não foram enviados`}.`);
