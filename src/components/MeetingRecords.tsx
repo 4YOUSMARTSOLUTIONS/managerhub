@@ -702,10 +702,12 @@ export function MeetingRecords({
                 <div style={{ minWidth: 0 }}>
                   <div style={{ fontWeight: 700 }}>Falta concluir o registro: {o.seriesName}</div>
                   <div style={{ fontSize: "0.8rem", color: "var(--mh-text-2)" }}>
-                    O sistema encerrou a reunião{o.endedAt ? ` em ${formatDateTime(o.endedAt)}` : ""}.
-                    {acoes === 0 ? " Confira o que foi preenchido e conclua." : acoes === 1
-                      ? " A ação anotada só será criada quando você concluir."
-                      : ` As ${acoes} ações anotadas só serão criadas quando você concluir.`}
+                    {/* desde 03/12/2026 o sistema grava o registro ao encerrar (LUIZ); fica
+                        por concluir só a ação anotada que não pôde ser criada */}
+                    O sistema encerrou a reunião{o.endedAt ? ` em ${formatDateTime(o.endedAt)}` : ""} e gravou o registro
+                    {acoes === 0 ? ". Confira o que foi preenchido e conclua." : acoes === 1
+                      ? ", mas uma ação anotada não pôde ser criada (falta responsável, prazo ou solicitante). Corrija e conclua."
+                      : `, mas ${acoes} ações anotadas não puderam ser criadas (falta responsável, prazo ou solicitante). Corrija e conclua.`}
                   </div>
                 </div>
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => openFinish(o)}>Concluir registro</button>

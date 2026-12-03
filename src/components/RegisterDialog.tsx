@@ -401,12 +401,12 @@ export function RegisterDialog({
           {encerrada ? (
             <div role="status" style={{ fontSize: "0.85rem", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", borderRadius: 8, padding: "0.6rem 0.8rem" }}>
               <strong>O sistema encerrou esta reunião{pendente && endedAt ? ` às ${formatTime(endedAt)}` : ""}.</strong>{" "}
-              O que você preencher continua sendo guardado. Confira e clique em Concluir registro: as ações só são criadas nesse momento.
+              O registro foi gravado com o que estava preenchido, mas as ações da lista não puderam ser criadas (falta responsável, prazo ou solicitante). Corrija-as e clique em Concluir registro.
             </div>
           ) : quaseEncerrando && startedAt && (
             <div role="status" style={{ fontSize: "0.85rem", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", borderRadius: 8, padding: "0.6rem 0.8rem" }}>
               <strong>O sistema encerra esta reunião por volta das {formatTime(horarioDoEncerramento(startedAt, previsto).toISOString())}.</strong>{" "}
-              Se não der para finalizar antes, o que você preencheu fica guardado, e dá para concluir o registro depois.
+              Se não der para finalizar antes, o sistema grava o registro com o que estiver preenchido.
             </div>
           )}
           {startedAt && !encerrada && (
