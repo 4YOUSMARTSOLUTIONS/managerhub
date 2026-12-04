@@ -9,7 +9,12 @@ import { moduleGate } from "@/lib/module-gate";
 import { fetchAll, emLotes } from "@/lib/supabase/fetch-all";
 import type { Tables } from "@/types/database";
 
-export default async function GoalsPage() {
+export default async function GoalsPage({
+  searchParams,
+}: {
+  /** `colaborador`: abre já nas metas desta pessoa (link de Resultados da equipe) */
+  searchParams: Promise<{ colaborador?: string; ano?: string }>;
+}) {
   const gate = await moduleGate("metas");
   if (gate) return gate;
 
@@ -388,6 +393,8 @@ export default async function GoalsPage() {
         podeMetaPropria={role === "manager"}
         reportIds={reportIds}
         currentUserId={user.id}
+        donoInicial={(await searchParams).colaborador}
+        anoInicial={(await searchParams).ano}
         members={members}
         departments={departments}
         subdepartments={subdepartments}

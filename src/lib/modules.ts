@@ -18,7 +18,7 @@ export type ModuleKey =
   | "reunioes" | "acoes" | "salas"
   | "agenda_diario" | "agendas" | "agenda_equipe" | "agenda_historico" | "tempos_movimentos" | "planner"
   | "chamados" | "venda_interna" | "chat"
-  | "metas" | "metas_area" | "feedbacks" | "punicoes" | "absenteismos" | "ferias" | "treinamentos"
+  | "metas" | "metas_area" | "resultados_equipe" | "feedbacks" | "punicoes" | "absenteismos" | "ferias" | "treinamentos"
   | "gapa" | "gop" | "dto" | "relatos_anomalia" | "checklists" | "formularios" | "swot" | "pdca"
   | "pnr" | "sustentabilidade" | "central_sdpo" | "sonho"
   | "cinco_s" | "padroes"
@@ -89,6 +89,11 @@ export const MODULES: ModuleDef[] = [
   // (`unit_modules.module_key`) do que já foi vendido.
   { key: "metas", label: "Metas individuais", href: "/metas", group: "g_pessoas" },
   { key: "metas_area", label: "Metas da área", href: "/metas-area", group: "g_pessoas" },
+  // Resultados da equipe (LUIZ, 03/12/2026): o atingimento das metas individuais
+  // e a RV somados por equipe. Gestor, Gerencial, DP, proprietário e
+  // administrador; a venda e o acesso por nível começaram iguais aos de Metas
+  // individuais (migração 20261203220000).
+  { key: "resultados_equipe", label: "Resultados da equipe", href: "/resultados-equipe", group: "g_pessoas", minRole: "team_lead_hr" },
   // SEM minRole de propósito: o colaborador comum solicita as próprias férias,
   // então precisa do item de menu. A autorização fina (quem aprova, quem
   // efetiva, quem nem solicita) é decidida dentro da page e das RPCs.
@@ -212,7 +217,9 @@ export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolea
     // Configurações; Punições não é da alçada dela
     // A marca "Ajusta equipes do setor" (LUIZ, 26/11/2026) entra só em
     // Configurações, onde a página mostra a ela apenas Equipes do setor
-    case "team_lead_hr": return canLeadTeam || p.isHr || (p.isGente === true && m.key !== "punicoes")
+    // Resultados da equipe não entra na Área de Gente: o público aprovado foi
+    // gestor, Gerencial, DP, proprietário e administrador (LUIZ, 03/12/2026)
+    case "team_lead_hr": return canLeadTeam || p.isHr || (p.isGente === true && m.key !== "punicoes" && m.key !== "resultados_equipe")
       || (p.isAjustaEquipe === true && m.key === "configuracoes");
     case "manager": return canManage;
     case "admin": return canAdmin;

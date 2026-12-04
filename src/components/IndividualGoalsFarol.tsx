@@ -143,7 +143,7 @@ function dicaDoAno(m: NonNullable<Row["meses"]>): string {
 export function IndividualGoalsFarol({
   goals, canManageOthers, canCreateGoals, isAdmin, podeMetaPropria = false, reportIds,
   currentUserId, members, departments, subdepartments, rvTimelines = [], rvDias = [], regrasRedutor = [],
-  periodosFechados = [], rvCongelados = [], canLockPeriod = false,
+  periodosFechados = [], rvCongelados = [], canLockPeriod = false, donoInicial, anoInicial,
 }: {
   goals: GoalRow[];
   canManageOthers: boolean;
@@ -167,6 +167,9 @@ export function IndividualGoalsFarol({
   rvCongelados?: RvCongeladoRow[];
   /** owner/admin: fecha e reabre a competência. O RH fica de fora de propósito */
   canLockPeriod?: boolean;
+  /** vindo de Resultados da equipe: abre nas metas desta pessoa, no ano escolhido lá */
+  donoInicial?: string;
+  anoInicial?: string;
 }) {
   const reportSet = useMemo(() => new Set(reportIds), [reportIds]);
   // pode editar a DEFINIÇÃO da meta (alvo, peso, conceito) do dono
@@ -176,14 +179,14 @@ export function IndividualGoalsFarol({
   const canClose = (ownerId: string) => isAdmin || reportSet.has(ownerId);
   // pode lançar a apuração (realizado) — o próprio dono, o gestor ou admin
   const canApurar = (ownerId: string) => ownerId === currentUserId || isAdmin || reportSet.has(ownerId);
-  const [mode, setMode] = useState<"mes" | "ano">("mes");
+  const [mode, setMode] = useState<"mes" | "ano">(anoInicial ? "ano" : "mes");
   const [month, setMonth] = useState(mesAnterior());
-  const [year, setYear] = useState(nowYear());
+  const [year, setYear] = useState(anoInicial && /^\d{4}$/.test(anoInicial) ? anoInicial : nowYear());
   const [deptId, setDeptId] = useState("");
   const [subId, setSubId] = useState("");
   // Padrão: cada um vê as PRÓPRIAS metas. Quem alcança mais gente amplia por este
   // filtro, um a um ou limpando para ver todos.
-  const [ownerIds, setOwnerIds] = useState<string[]>([currentUserId]);
+  const [ownerIds, setOwnerIds] = useState<string[]>([donoInicial || currentUserId]);
   const [editGoal, setEditGoal] = useState<GoalRow | null>(null);
   const [entryGoal, setEntryGoal] = useState<GoalRow | null>(null);
   // o que o colaborador deixou no lançamento: anexos e observação. Separado do
