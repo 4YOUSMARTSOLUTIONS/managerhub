@@ -4,13 +4,13 @@ import { shortName } from "@/lib/format";
 import { diaDe, foraDaLista, type PecaDeTamanho, type TamanhoAtual } from "@/lib/tamanhos";
 
 /**
- * A escolha dos tamanhos, peça a peça: um botão por opção, em grade (o LUIZ
- * prefere botões a lista suspensa no celular: um toque e tudo à vista). Tocar
- * de novo no escolhido limpa.
+ * A escolha dos tamanhos: uma caixa de seleção por peça (LUIZ, 04/12/2026:
+ * a grade de botões punha informação demais na tela; a lista suspensa mostra
+ * só o escolhido). "Selecione…" limpa.
  *
- * Usada em "Meus tamanhos" (a própria pessoa) e na edição pelo DP. Debaixo do
- * nome de cada peça, quando foi a última atualização e, se não foi a própria
- * pessoa, por quem.
+ * Usada em "Meus tamanhos" (a própria pessoa) e na edição pelo DP. Debaixo de
+ * cada caixa, quando foi a última atualização e, se não foi a própria pessoa,
+ * por quem.
  */
 export function EscolhaDeTamanhos({
   pecas, valores, atuais, onChange, desabilitado = false,
@@ -22,58 +22,36 @@ export function EscolhaDeTamanhos({
   desabilitado?: boolean;
 }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 170px), 1fr))", gap: "1rem" }}>
       {pecas.map((peca) => {
         const valor = valores[peca.id] ?? null;
         const atual = atuais[peca.id];
         const fora = foraDaLista(peca, valor);
-        // o valor que saiu da lista continua à vista, marcado, até a pessoa trocar
-        const opcoes = fora && valor ? [...peca.opcoes, valor] : peca.opcoes;
-        const rotuloId = `tamanho-${peca.id}`;
+        const campoId = `tamanho-${peca.id}`;
         return (
-          <div key={peca.id}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: "0.6rem", flexWrap: "wrap", marginBottom: "0.4rem" }}>
-              <span id={rotuloId} style={{ fontSize: "0.86rem", fontWeight: 600 }}>{peca.nome}</span>
-              <span className="soft" style={{ fontSize: "0.72rem" }}>
-                {atual
-                  ? `Atualizado em ${diaDe(atual.em)}${atual.porOutro ? ` por ${shortName(atual.porOutro)}` : ""}`
-                  : "Não informado"}
-              </span>
-            </div>
-            <div
-              role="radiogroup"
-              aria-labelledby={rotuloId}
-              style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(54px, 1fr))", gap: "0.4rem" }}
+          <div key={peca.id} style={{ minWidth: 0 }}>
+            <label className="label" htmlFor={campoId}>{peca.nome}</label>
+            <select
+              id={campoId}
+              className="select"
+              value={valor ?? ""}
+              disabled={desabilitado}
+              onChange={(e) => onChange(peca.id, e.target.value || null)}
+              style={{ width: "100%" }}
             >
-              {opcoes.map((o) => {
-                const on = valor === o;
-                const saiu = fora && o === valor;
-                return (
-                  <button
-                    key={o}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    disabled={desabilitado}
-                    title={saiu ? "Este tamanho saiu da lista. Escolha um dos atuais." : on ? "Toque de novo para limpar" : undefined}
-                    onClick={() => onChange(peca.id, on ? null : o)}
-                    style={{
-                      minHeight: 42, padding: "0.35rem 0.4rem", cursor: desabilitado ? "default" : "pointer",
-                      borderRadius: 8, fontSize: "0.88rem", fontWeight: on ? 700 : 500,
-                      fontVariantNumeric: "tabular-nums",
-                      background: on ? "var(--mh-primary-soft)" : "var(--surface-2)",
-                      border: `1px ${saiu ? "dashed" : "solid"} ${on ? "var(--mh-primary-500)" : "var(--border)"}`,
-                      color: "var(--mh-text-1)",
-                    }}
-                  >
-                    {o}
-                  </button>
-                );
-              })}
+              <option value="">Selecione…</option>
+              {peca.opcoes.map((o) => <option key={o} value={o}>{o}</option>)}
+              {/* o valor que saiu da lista continua à vista, marcado, até a pessoa trocar */}
+              {fora && valor && <option value={valor}>{valor} (fora da lista)</option>}
+            </select>
+            <div className="soft" style={{ fontSize: "0.72rem", marginTop: "0.3rem" }}>
+              {atual
+                ? `Atualizado em ${diaDe(atual.em)}${atual.porOutro ? ` por ${shortName(atual.porOutro)}` : ""}`
+                : "Não informado"}
             </div>
             {fora && (
-              <p className="soft" style={{ margin: "0.35rem 0 0", fontSize: "0.74rem" }}>
-                O tamanho {valor} saiu da lista de opções. Escolha um dos atuais.
+              <p style={{ margin: "0.25rem 0 0", fontSize: "0.74rem", color: "var(--mh-warning)" }}>
+                Este tamanho saiu da lista. Escolha um dos atuais.
               </p>
             )}
           </div>
