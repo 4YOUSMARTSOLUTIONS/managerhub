@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  Ban, CalendarPlus, CalendarRange, Check, ChevronRight, FileSpreadsheet, Pencil, Plane, Send, Settings, Trash2, Undo2, Upload,
+  Ban, CalendarPlus, CalendarRange, Check, ChevronRight, FileSpreadsheet, FileText, Pencil, Plane, Send, Settings, Trash2, Undo2, Upload,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Badge } from "@/components/ui/Badge";
@@ -39,6 +39,7 @@ import {
 } from "@/lib/ferias";
 import {
   cancelarFerias, decidirFerias, efetivarFerias, escolherDecimo, excluirFerias, getContextoEfetivacao, reabrirDecimo,
+  urlDoDocumentoDaExcecao,
   type ContextoEfetivacao,
 } from "@/lib/actions/ferias";
 import type { Enums } from "@/types/database";
@@ -112,6 +113,15 @@ export type FeriasRow = {
   /** gozo depois do prazo de concessão, lançado pelo DP (art. 137) */
   emDobro: boolean;
   justificativaDobro: string | null;
+  /**
+   * Exceção à regra lançada pelo DP (LUIZ, 04/12/2026): férias antes de o
+   * período aquisitivo completar, por acordo formalizado. Fica para sempre.
+   */
+  excecao: boolean;
+  excecaoMotivo: string | null;
+  excecaoPorName: string | null;
+  excecaoEm: string | null;
+  excecaoDocNome: string | null;
   /** abono pedido depois de 15 dias antes do fim do aquisitivo (art. 143 §1º) */
   abonoForaPrazo: boolean;
   /** adiantamento do 13º pedido depois do prazo da empresa (a lei garante até 31/01) */
@@ -138,6 +148,39 @@ function NotaForaPrazo({ row }: { row: FeriasRow }) {
     <p style={{ fontSize: "0.84rem", margin: "0.6rem 0 0", paddingLeft: "0.6rem", borderLeft: "2px solid var(--mh-warning)" }}>
       <strong>Fora do prazo legal:</strong> {partes}. A empresa podia recusar; seguir com a previsão é aceitar.
     </p>
+  );
+}
+
+/**
+ * O alerta da exceção à regra, na ficha e na efetivação: o que foi liberado, o
+ * motivo, quem autorizou e quando. O documento (a carta) só o DP, o
+ * proprietário e o administrador abrem.
+ */
+function NotaExcecao({ row, podeVerDoc }: { row: FeriasRow; podeVerDoc: boolean }) {
+  const [abrindo, setAbrindo] = useState(false);
+  if (!row.excecao) return null;
+  const abrir = async () => {
+    setAbrindo(true);
+    const r = await urlDoDocumentoDaExcecao(row.id);
+    setAbrindo(false);
+    if (r.url) window.open(r.url, "_blank", "noopener");
+    else toast.error(r.error ?? "Não foi possível abrir o documento.");
+  };
+  return (
+    <div style={{ fontSize: "0.84rem", margin: "0.6rem 0 0", padding: "0.55rem 0.75rem", borderRadius: 8, background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)" }}>
+      <strong>Exceção à regra:</strong> férias antecipadas, antes de o período aquisitivo completar
+      ({formatDate(row.aquisitivoFim)}). Lançadas pelo departamento pessoal com acordo formalizado.
+      {row.excecaoMotivo && <div style={{ marginTop: 4 }}>Motivo: {row.excecaoMotivo}</div>}
+      <div className="soft" style={{ marginTop: 4, fontSize: "0.78rem" }}>
+        Autorizada por {row.excecaoPorName ? shortName(row.excecaoPorName) : "departamento pessoal"}
+        {row.excecaoEm ? ` em ${formatDateTime(row.excecaoEm)}` : ""}.
+      </div>
+      {podeVerDoc && (
+        <button type="button" className="btn btn-ghost btn-xs" style={{ marginTop: 6 }} disabled={abrindo} onClick={abrir}>
+          <FileText size={13} aria-hidden /> {abrindo ? "Abrindo…" : `Abrir o documento${row.excecaoDocNome ? ` (${row.excecaoDocNome})` : ""}`}
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -1575,7 +1618,9 @@ function FilaDp({
               </td>
               <td className="tabular" style={{ textAlign: "right" }}>{r.dias}</td>
               <td>
-                {r.emDobro
+                {r.excecao
+                  ? <span title={r.excecaoMotivo ?? undefined}><Badge variant="quiet" tone="amber">Exceção à regra</Badge></span>
+                  : r.emDobro
                   ? <Badge variant="quiet" tone="red">Em dobro</Badge>
                   : r.reagendadaDe
                     ? <Badge variant="quiet" tone="amber">Reagendamento</Badge>
@@ -1622,6 +1667,7 @@ function FilaDp({
 
 /** A origem da previsão por extenso (a mesma ordem do selo da fila do DP). */
 function origemDaPrevisao(r: FeriasRow): string {
+  if (r.excecao) return "Exceção à regra (antecipadas)";
   if (r.emDobro) return "Em dobro";
   if (r.reagendadaDe) return "Reagendamento";
   if (r.lancadaPeloGestor) return "Pelo gestor";
@@ -1793,6 +1839,7 @@ function DetalheFerias({
           {row.userId === meuId
             ? <SituacaoDoMeuPedido status={row.status} />
             : <Badge tone={FERIAS_STATUS_TONE[row.status]}>{FERIAS_STATUS[row.status]}</Badge>}
+          {row.excecao && <Badge variant="quiet" tone="amber">Exceção à regra</Badge>}
           {row.emDobro && <Badge variant="quiet" tone="red">Em dobro</Badge>}
           {row.reagendadaDe && <Badge variant="quiet" tone="amber">Reagendamento</Badge>}
           {row.lancadaPeloGestor && <Badge variant="quiet" tone="blue">Lançada pelo gestor</Badge>}
@@ -1865,6 +1912,7 @@ function DetalheFerias({
             {row.justificativaDobro ? ` Justificativa do DP: ${row.justificativaDobro}` : ""}
           </p>
         )}
+        <NotaExcecao row={row} podeVerDoc={ehDp} />
         <NotaForaPrazo row={row} />
       </DetailSection>
 
@@ -1945,6 +1993,7 @@ function EfetivarDialog({
       badges={
         <>
           <Badge tone="amber">{FERIAS_STATUS.aprovada}</Badge>
+          {row.excecao && <Badge variant="quiet" tone="amber">Exceção à regra</Badge>}
           {row.emDobro && <Badge variant="quiet" tone="red">Em dobro</Badge>}
           {row.reagendadaDe && <Badge variant="quiet" tone="amber">Reagendamento</Badge>}
           {row.decimo && <Badge variant="quiet" tone="gray">Adianta o 13º</Badge>}
@@ -1980,6 +2029,7 @@ function EfetivarDialog({
           {row.justificativaDobro ? ` Justificativa: ${row.justificativaDobro}` : ""}
         </p>
       )}
+      <NotaExcecao row={row} podeVerDoc />
       <NotaForaPrazo row={row} />
       {prazoDecimo && (
         <p style={{ fontSize: "0.84rem", margin: "0.6rem 0 0", paddingLeft: "0.6rem", borderLeft: "2px solid var(--mh-warning)" }}>

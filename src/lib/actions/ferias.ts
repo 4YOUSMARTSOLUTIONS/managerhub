@@ -12,6 +12,9 @@ import type { AgendaItem } from "@/lib/ferias-agenda";
 import type { ModeloLotePessoa } from "@/lib/ferias-lote";
 import { indiceDeAlvos, resolverAlvo, MOTIVO_LABEL, type IndiceDeAlvos } from "@/lib/import-pessoa";
 import { fetchAll } from "@/lib/supabase/fetch-all";
+import { createServiceClient } from "@/lib/supabase/admin";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
+import { recusaDeUpload } from "@/lib/uploads";
 
 /**
  * Férias: o PROCESSO da previsão (solicitação -> aprovação do gestor ->
@@ -66,8 +69,66 @@ export async function solicitarFerias(
   }
 }
 
+/**
+ * Exceção à regra (LUIZ, 04/12/2026): o DP lança férias antes de o período
+ * aquisitivo completar, por acordo formalizado. O documento (a carta) vai para
+ * um bucket sem policy: só o servidor grava e só ele assina o endereço, depois
+ * de conferir que quem pede é DP, proprietário ou administrador.
+ */
+const BUCKET_DOC_FERIAS = "ferias-documentos";
+const MIMES_DOC_FERIAS = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"];
+const TAMANHO_DOC_FERIAS = 10 * 1024 * 1024;
+
+export type ExcecaoFerias = { motivo: string; docPath: string; docNome: string };
+
+/**
+ * Sobe o documento da exceção ANTES do lançamento, que confere no banco que ele
+ * chegou. `formData`: `alvo` (de quem são as férias) e `documento` (pela tela,
+ * com `juntarArquivos`).
+ */
+export async function enviarDocumentoDaExcecao(
+  formData: FormData,
+): Promise<ActionState & { docPath?: string; docNome?: string }> {
+  try {
+    const { tenantId, userId, isDp } = await actionContext();
+    if (!isDp) return { error: "Só o departamento pessoal lança férias com exceção à regra." };
+    const alvo = String(formData.get("alvo") ?? "");
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(alvo)) {
+      return { error: "Escolha o colaborador." };
+    }
+    const arquivo = await arquivoDoFormulario(formData, "documento", userId);
+    if (!arquivo || arquivo.size === 0) return { error: "Anexe o documento que formaliza a exceção." };
+    const recusa = recusaDeUpload(arquivo, TAMANHO_DOC_FERIAS, MIMES_DOC_FERIAS);
+    if (recusa) return { error: recusa };
+    const safe = arquivo.name.replace(/[^\w.\-]+/g, "_");
+    const path = `${tenantId}/${alvo}/${crypto.randomUUID()}_${safe}`;
+    const { error } = await createServiceClient().storage.from(BUCKET_DOC_FERIAS)
+      .upload(path, arquivo, { contentType: arquivo.type || undefined, upsert: false });
+    if (error) return { error: "Não foi possível enviar o documento. Confira o arquivo e tente de novo." };
+    return { ok: true, docPath: path, docNome: arquivo.name };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** O endereço (10 min) do documento da exceção, só para DP, proprietário e administrador. */
+export async function urlDoDocumentoDaExcecao(id: string): Promise<{ url?: string; error?: string }> {
+  try {
+    const { supabase, tenantId, isDp } = await actionContext();
+    if (!isDp) return { error: "Só o departamento pessoal abre o documento da exceção." };
+    const { data } = await supabase.from("ferias_solicitacoes")
+      .select("excecao_doc_path").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+    if (!data?.excecao_doc_path) return { error: "Documento não encontrado." };
+    const { data: assinado } = await createServiceClient().storage.from(BUCKET_DOC_FERIAS)
+      .createSignedUrl(data.excecao_doc_path, 60 * 10);
+    return assinado?.signedUrl ? { url: assinado.signedUrl } : { error: "Não foi possível abrir o documento." };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
 export async function lancarFerias(
-  input: { userId: string; periodos: PeriodoFerias[]; hoje: string; justificativaDobro?: string },
+  input: { userId: string; periodos: PeriodoFerias[]; hoje: string; justificativaDobro?: string; excecao?: ExcecaoFerias },
 ): Promise<ActionState> {
   try {
     const { supabase, tenantId } = await actionContext();
@@ -76,10 +137,23 @@ export async function lancarFerias(
       p_periodos: comoJson(input.periodos), p_hoje: input.hoje,
       // só o DP lança em dobro; o banco recusa a justificativa vinda de outro papel
       p_justificativa_dobro: input.justificativaDobro?.trim() || null,
+      // e só o DP lança com exceção à regra; o banco confere o papel e o documento
+      p_excecao: input.excecao
+        ? { motivo: input.excecao.motivo.trim(), doc_path: input.excecao.docPath, doc_nome: input.excecao.docNome }
+        : null,
     });
-    if (error) return { error: error.message };
+    if (error) {
+      // o documento subiu antes: sem a previsão, ficaria órfão no bucket
+      if (input.excecao) await createServiceClient().storage.from(BUCKET_DOC_FERIAS).remove([input.excecao.docPath]);
+      return { error: error.message };
+    }
     revalidar();
-    return { ok: true, message: "Previsão lançada e enviada ao departamento pessoal." };
+    return {
+      ok: true,
+      message: input.excecao
+        ? "Previsão lançada com exceção à regra, aguardando a efetivação."
+        : "Previsão lançada e enviada ao departamento pessoal.",
+    };
   } catch (e) {
     return { error: (e as Error).message };
   }

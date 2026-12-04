@@ -131,11 +131,11 @@ export function FeriasProgramacao({
       await downloadSheets(`programacao_de_ferias_${de}_a_${ate}.xlsx`, [
         {
           name: "Períodos",
-          headers: ["Colaborador", "Matrícula", "Setor", "Subsetor", "Cargo", "Unidade", "Início", "Término", "Dias", "Dias no período", "Abono", "Situação", "Em dobro", "Origem"],
+          headers: ["Colaborador", "Matrícula", "Setor", "Subsetor", "Cargo", "Unidade", "Início", "Término", "Dias", "Dias no período", "Abono", "Situação", "Em dobro", "Exceção à regra", "Origem"],
           rows: pessoas.flatMap((p) => p.periodos.map((i) => [
             i.nome, i.matricula, i.setor, i.subsetor, i.cargo, i.unidade,
             formatDate(i.inicio), formatDate(i.fim), i.dias, diasNoPeriodo(i, de, ate), i.abono,
-            FERIAS_STATUS[i.status], i.emDobro ? "Sim" : "Não",
+            FERIAS_STATUS[i.status], i.emDobro ? "Sim" : "Não", i.excecao ? "Sim (antecipadas)" : "Não",
             i.origem === "registro" ? "Registro direto" : "Módulo Férias",
           ])),
         },
@@ -237,6 +237,7 @@ export function FeriasProgramacao({
                           {formatDate(i.inicio)} a {formatDate(i.fim)}
                           {i.abono > 0 ? `, mais ${i.abono} de abono` : ""}
                           {i.emDobro ? ", em dobro" : ""}
+                          {i.excecao ? ", antecipadas por exceção à regra" : ""}
                         </td>
                         <td />
                         <td />

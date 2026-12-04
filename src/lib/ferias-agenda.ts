@@ -30,6 +30,8 @@ export type AgendaItem = {
   dias: number;
   abono: number;
   emDobro: boolean;
+  /** antecipada por exceção à regra, lançada pelo DP (LUIZ, 04/12/2026) */
+  excecao?: boolean;
   reagendamento: boolean;
 };
 

@@ -4,7 +4,7 @@ import { feriadosDasUnidades } from "@/lib/holidays";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Plus, Trash2 } from "lucide-react";
+import { Paperclip, Plus, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { InfoHint } from "@/components/ui/InfoHint";
 import { PeoplePicker, type Person } from "@/components/PeoplePicker";
@@ -17,8 +17,15 @@ import {
 import { FERIAS_AQUISITIVO_SITUACAO, FERIAS_AQUISITIVO_TONE, aquisitivoSemSaldo } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
 import {
-  escolhasDecimoDe, getAquisitivosDe, lancarFerias, reagendarFerias, reenviarFerias, solicitarFerias,
+  enviarDocumentoDaExcecao, escolhasDecimoDe, getAquisitivosDe, lancarFerias, reagendarFerias, reenviarFerias,
+  solicitarFerias, type ExcecaoFerias,
 } from "@/lib/actions/ferias";
+import { juntarArquivos } from "@/lib/enviar-arquivos";
+import { recusaDeUpload } from "@/lib/uploads";
+
+/** o documento da exceção: a carta em PDF ou foto (o bucket aceita o mesmo) */
+const MIMES_DOC_EXCECAO = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic"];
+const ACCEPT_DOC_EXCECAO = "application/pdf,.pdf,image/jpeg,image/png,image/webp,image/heic,.heic";
 
 /**
  * O formulário da previsão de férias: até 3 períodos, abono pecuniário e
@@ -88,6 +95,11 @@ export function FeriasSolicitarDialog({
   const pedido = useRef(0);
   const [dobro, setDobro] = useState(false);
   const [justificativa, setJustificativa] = useState("");
+  // exceção à regra (LUIZ, 04/12/2026): só o DP, com motivo e documento
+  const [excecao, setExcecao] = useState(false);
+  const [excecaoMotivo, setExcecaoMotivo] = useState("");
+  const [excecaoDoc, setExcecaoDoc] = useState<File | null>(null);
+  const seletorDoc = useRef<HTMLInputElement>(null);
   const [periodos, setPeriodos] = useState<PeriodoInput[]>([
     inicial
       ? { inicio: inicial.inicio, fim: inicial.fim, abono: inicial.abono, decimo: inicial.decimo }
@@ -195,10 +207,20 @@ export function FeriasSolicitarDialog({
       setErro("Escreva a justificativa das férias em dobro.");
       return;
     }
+    const comExcecao = modo === "lancar" && ehDp && excecao;
+    if (comExcecao && !excecaoMotivo.trim()) {
+      setErro("Escreva o motivo da exceção à regra.");
+      return;
+    }
+    if (comExcecao && !excecaoDoc) {
+      setErro("Anexe o documento que formaliza a exceção (a carta).");
+      return;
+    }
     // validação client: completa quando temos os aquisitivos, leve quando não
     if (aqs) {
       const r = validarConjunto(periodosEnvio, aqs, hoje, feriadosDoAlvo, {
         permiteDobro: modo === "lancar" && dobro,
+        permiteAntecipar: comExcecao,
         usaFolha,
         antecedencia,
         antecedenciaQuem,
@@ -206,6 +228,11 @@ export function FeriasSolicitarDialog({
         prazos: ctxPrazos,
       });
       if (r.erro) { setErro(r.erro); return; }
+      // a exceção só se registra quando as datas de fato precisam dela
+      if (comExcecao && "atribuicoes" in r && !r.atribuicoes.some((a) => a.antecipada)) {
+        setErro("Estas datas não precisam de exceção: o período aquisitivo já estará completo no início das férias. Desmarque a exceção.");
+        return;
+      }
     } else {
       for (let i = 0; i < periodosEnvio.length; i++) {
         const p = periodosEnvio[i];
@@ -217,12 +244,24 @@ export function FeriasSolicitarDialog({
     }
 
     iniciar(async () => {
+      // o documento sobe antes; o lançamento confere no banco que ele chegou
+      let exc: ExcecaoFerias | undefined;
+      if (comExcecao && excecaoDoc) {
+        const fd = new FormData();
+        fd.set("alvo", userId[0]);
+        const naoFoi = await juntarArquivos(fd, [{ campo: "documento", arquivos: [excecaoDoc] }]);
+        if (naoFoi) { setErro(naoFoi); return; }
+        const up = await enviarDocumentoDaExcecao(fd);
+        if (up.error || !up.docPath || !up.docNome) { setErro(up.error ?? "Não foi possível enviar o documento."); return; }
+        exc = { motivo: excecaoMotivo, docPath: up.docPath, docNome: up.docNome };
+      }
       const r = modo === "solicitar"
         ? await solicitarFerias({ periodos, hoje })
         : modo === "lancar"
           ? await lancarFerias({
               userId: userId[0], periodos: periodosEnvio, hoje,
               justificativaDobro: dobro ? justificativa : undefined,
+              excecao: exc,
             })
           : modo === "reagendar"
             ? await reagendarFerias({
@@ -348,6 +387,61 @@ export function FeriasSolicitarDialog({
                     placeholder="Ex.: período vencido durante o afastamento pelo INSS."
                     onChange={(e) => setJustificativa(e.target.value)}
                   />
+                </>
+              )}
+            </div>
+          )}
+
+          {modo === "lancar" && ehDp && (
+            <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "0.7rem 0.8rem" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem", cursor: "pointer" }}>
+                <input type="checkbox" checked={excecao} onChange={(e) => setExcecao(e.target.checked)} />
+                Exceção à regra: férias antes de completar o período aquisitivo
+              </label>
+              {excecao && (
+                <>
+                  <p className="soft" style={{ fontSize: "0.76rem", margin: "0.4rem 0 0.5rem" }}>
+                    Só para acordo formalizado com a empresa, como a carta do colaborador aprovada pelo
+                    jurídico. Libera apenas o início antes de o aquisitivo completar; as outras regras
+                    continuam valendo. A previsão fica marcada como exceção, com o motivo e o documento.
+                  </p>
+                  <label className="label">Motivo <span style={{ color: "var(--mh-danger)" }}>*</span></label>
+                  <textarea
+                    className="input" rows={2} value={excecaoMotivo}
+                    placeholder="Ex.: acordo com a colaboradora, carta aprovada pelo jurídico."
+                    onChange={(e) => setExcecaoMotivo(e.target.value)}
+                  />
+                  <label className="label" style={{ marginTop: "0.6rem" }}>
+                    Documento (a carta) <span style={{ color: "var(--mh-danger)" }}>*</span>
+                  </label>
+                  <input
+                    ref={seletorDoc} type="file" hidden accept={ACCEPT_DOC_EXCECAO}
+                    onChange={(e) => {
+                      const f = e.target.files?.[0] ?? null;
+                      e.target.value = "";
+                      if (!f) return;
+                      const recusa = recusaDeUpload(f, 10 * 1024 * 1024, MIMES_DOC_EXCECAO);
+                      if (recusa) { toast.error(recusa); return; }
+                      setExcecaoDoc(f);
+                    }}
+                  />
+                  {excecaoDoc ? (
+                    <span className="reg-chip" style={{ border: "1px solid var(--border)", fontSize: "0.8rem", gap: "0.35rem" }}>
+                      <Paperclip size={12} aria-hidden />
+                      <span style={{ maxWidth: 360, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={excecaoDoc.name}>{excecaoDoc.name}</span>
+                      <button type="button" aria-label="Tirar o documento" title="Tirar o documento" onClick={() => setExcecaoDoc(null)}
+                        style={{ background: "none", border: "none", padding: 0, cursor: "pointer", color: "var(--text-muted)", lineHeight: 0 }}>
+                        <X size={13} />
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="btn btn-ghost btn-sm" onClick={() => seletorDoc.current?.click()}>
+                      <Paperclip size={14} aria-hidden /> Anexar documento
+                    </button>
+                  )}
+                  <p className="soft" style={{ fontSize: "0.74rem", margin: "0.35rem 0 0" }}>
+                    PDF ou foto, até 10 MB. Só o departamento pessoal, o proprietário e o administrador abrem.
+                  </p>
                 </>
               )}
             </div>

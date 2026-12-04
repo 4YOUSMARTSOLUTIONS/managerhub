@@ -104,7 +104,7 @@ export function motivoInicioInvalido(inicio: string, todos: FeriadoCustom[]): st
 
 export type ResultadoValidacao =
   | { erro: string }
-  | { erro?: undefined; atribuicoes: { aqInicio: string; aqFim: string; emDobro: boolean }[] };
+  | { erro?: undefined; atribuicoes: { aqInicio: string; aqFim: string; emDobro: boolean; antecipada: boolean }[] };
 
 /** Um período que já pediu o adiantamento do 13º (o próprio pedido em edição fica de fora). */
 export type DecimoPedido = { inicio: string; fim: string };
@@ -112,6 +112,11 @@ export type DecimoPedido = { inicio: string; fim: string };
 export type OpcoesValidacao = {
   /** o DP lançando férias em dobro (gozo depois do prazo de concessão) */
   permiteDobro?: boolean;
+  /**
+   * O DP lançando com exceção à regra (LUIZ, 04/12/2026): libera SÓ começar
+   * antes de o período aquisitivo completar. O resto continua valendo.
+   */
+  permiteAntecipar?: boolean;
   /** a empresa importa os aquisitivos da folha */
   usaFolha?: boolean;
   /** antecedência mínima de quem lança, em dias (0 = sem) */
@@ -362,7 +367,7 @@ export function validarConjunto(
 
   // cópia mutável para simular os débitos na ordem
   const aq = aquisitivos.map((a) => ({ ...a, rotulo: rotuloAquisitivo(a), usadoAgora: false }));
-  const atribuicoes: { aqInicio: string; aqFim: string; emDobro: boolean }[] = [];
+  const atribuicoes: { aqInicio: string; aqFim: string; emDobro: boolean; antecipada: boolean }[] = [];
 
   for (const p of ordenados) {
     const alvo = aq.find((a) => a.saldo > 0);
@@ -370,7 +375,8 @@ export function validarConjunto(
       return { erro: "Não há saldo de férias disponível: todos os períodos aquisitivos já estão pedidos, programados ou gozados." };
     }
     const dias = diasDoPeriodo(p.inicio, p.fim);
-    if (alvo.aqFim >= p.inicio) {
+    const antecipada = alvo.aqFim >= p.inicio;
+    if (antecipada && !opcoes.permiteAntecipar) {
       return { erro: `O período aquisitivo ${alvo.rotulo} só se completa em ${dataBr(alvo.aqFim)}. Férias deste saldo podem começar depois disso.` };
     }
     if (dias + p.abono > alvo.saldo) {
@@ -406,7 +412,7 @@ export function validarConjunto(
     alvo.usadoAgora = true;
     alvo.abonoUsado += p.abono;
     if (dias >= Math.min(14, alvo.diasDireito)) alvo.tem14 = true;
-    atribuicoes.push({ aqInicio: alvo.aqInicio, aqFim: alvo.aqFim, emDobro });
+    atribuicoes.push({ aqInicio: alvo.aqInicio, aqFim: alvo.aqFim, emDobro, antecipada });
   }
 
   // invariante do art. 134 §1º: ou já existe um período com o mínimo, ou o
