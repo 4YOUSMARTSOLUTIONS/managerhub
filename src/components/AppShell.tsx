@@ -20,6 +20,7 @@ export function AppShell({
   isHr = false,
   isGente = false,
   isAjustaEquipe = false,
+  isSeguranca = false,
   isSuperAdmin,
   tenantName,
   userName,
@@ -45,6 +46,8 @@ export function AppShell({
   isGente?: boolean;
   /** marca "Ajusta equipes do setor": entra em Configurações só para Equipes do setor */
   isAjustaEquipe?: boolean;
+  /** Equipe de Segurança: entra na tela Tamanhos */
+  isSeguranca?: boolean;
   isSuperAdmin: boolean;
   tenantName: string;
   userName: string | null | undefined;
@@ -88,6 +91,7 @@ export function AppShell({
         isHr={isHr}
         isGente={isGente}
         isAjustaEquipe={isAjustaEquipe}
+        isSeguranca={isSeguranca}
         isSuperAdmin={isSuperAdmin}
         moduleState={moduleState}
         construction={construction}

@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, BookOpen, ChevronDown, Download, Lightbulb, LogOut, Moon, Smartphone, Sun, UserRound, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, BookOpen, ChevronDown, Download, Lightbulb, LogOut, Moon, Shirt, Smartphone, Sun, UserRound, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAvatars } from "@/components/AvatarProvider";
 import { ProfileDialog } from "@/components/ProfileDialog";
+import { TamanhosDialog } from "@/components/TamanhosDialog";
 import { STATUS_COR, STATUS_ROTULO, useChatStatus } from "@/components/chat/ChatPresenceProvider";
 import { useChatVivo } from "@/components/chat/ChatLiveProvider";
 import { StatusDropdown } from "@/components/chat/StatusDropdown";
@@ -44,6 +45,7 @@ export function UserMenu({
   const isSidebar = variant === "sidebar";
   const [open, setOpen] = useState(false);
   const [perfil, setPerfil] = useState(false);
+  const [tamanhos, setTamanhos] = useState(false);
   const [pending, start] = useTransition();
   const router = useRouter();
   const ref = useRef<HTMLDivElement>(null);
@@ -256,6 +258,20 @@ export function UserMenu({
             Meu perfil
           </button>
 
+          {/* tamanhos de uniforme e EPI (LUIZ, 04/12/2026): todo colaborador
+              informa e atualiza os próprios, inclusive quem só vê Férias */}
+          <button
+            type="button"
+            role="menuitem"
+            style={itemStyle}
+            onClick={() => { setTamanhos(true); setOpen(false); }}
+            onMouseEnter={(e) => (e.currentTarget.style.background = "var(--mh-surface-2)")}
+            onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
+          >
+            <Shirt size={14} />
+            Meus tamanhos
+          </button>
+
           {/* os dois saíram do menu lateral (LUIZ, 23/11/2026). O Banco segue o
               acesso por nível; Sugestões é de todos */}
           {mostrarConhecimento && (
@@ -347,6 +363,7 @@ export function UserMenu({
       )}
 
       {perfil && <ProfileDialog onClose={() => setPerfil(false)} />}
+      {tamanhos && <TamanhosDialog onClose={() => setTamanhos(false)} />}
     </div>
   );
 }

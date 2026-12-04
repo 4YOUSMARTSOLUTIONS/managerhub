@@ -43,6 +43,7 @@ const ENTITY_LABEL: Record<string, string> = {
   acesso_telas_pessoa: "Acesso às telas: exceção da pessoa",
   formularios: "Formulário", formulario_respostas: "Resposta de formulário",
   absenteismo_ponto: "Abono ou compensação lançado no ponto",
+  tamanho_pecas: "Peça de uniforme e EPI",
 };
 
 const ACTION_LABEL: Record<string, { label: string; tone: Tone }> = {
@@ -52,6 +53,7 @@ const ACTION_LABEL: Record<string, { label: string; tone: Tone }> = {
 };
 
 const FIELD_LABEL: Record<string, string> = {
+  nome: "Nome", opcoes: "Tamanhos", ordem: "Ordem", ativo: "Em uso",
   name: "Nome", title: "Título", full_name: "Nome", code: "Código", label: "Rótulo",
   description: "Descrição", is_active: "Status", active: "Status", capacity: "Capacidade",
   location: "Localização", color: "Cor", resources: "Recursos", priority: "Prioridade",

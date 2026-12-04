@@ -18,7 +18,7 @@ export type ModuleKey =
   | "reunioes" | "acoes" | "salas"
   | "agenda_diario" | "agendas" | "agenda_equipe" | "agenda_historico" | "tempos_movimentos" | "planner"
   | "chamados" | "venda_interna" | "chat"
-  | "metas" | "metas_area" | "resultados_equipe" | "feedbacks" | "punicoes" | "absenteismos" | "ferias" | "treinamentos"
+  | "metas" | "metas_area" | "resultados_equipe" | "tamanhos" | "feedbacks" | "punicoes" | "absenteismos" | "ferias" | "treinamentos"
   | "gapa" | "gop" | "dto" | "relatos_anomalia" | "checklists" | "formularios" | "swot" | "pdca"
   | "pnr" | "sustentabilidade" | "central_sdpo" | "sonho"
   | "cinco_s" | "padroes"
@@ -41,7 +41,8 @@ export type ModuleDef = {
   // equipe, MAIS o RH": nasceu com Punições, onde o gestor lança e o RH aprova.
   // Nenhum dos tokens antigos servia: `team_lead` esconderia o módulo de quem
   // aprova, e `manager` esconderia de quem lança.
-  minRole?: "team_lead" | "team_lead_hr" | "manager" | "admin" | "owner" | "super";
+  // `tamanhos` (LUIZ, 04/12/2026): gestor ou acima, DP e Equipe de Segurança.
+  minRole?: "team_lead" | "team_lead_hr" | "tamanhos" | "manager" | "admin" | "owner" | "super";
 };
 
 export const MODULE_GROUPS: { key: GroupKey; label: string }[] = [
@@ -94,6 +95,10 @@ export const MODULES: ModuleDef[] = [
   // administrador; a venda e o acesso por nível começaram iguais aos de Metas
   // individuais (migração 20261203220000).
   { key: "resultados_equipe", label: "Resultados da equipe", href: "/resultados-equipe", group: "g_pessoas", minRole: "team_lead_hr" },
+  // Tamanhos de uniforme e EPI (LUIZ, 04/12/2026): a relação de todos, para a
+  // compra e a entrega. Tela base (sem venda). Cada colaborador informa os
+  // próprios em "Meus tamanhos", no menu do usuário, que não depende desta tela.
+  { key: "tamanhos", label: "Tamanhos", href: "/tamanhos", group: "g_pessoas", core: true, minRole: "tamanhos" },
   // SEM minRole de propósito: o colaborador comum solicita as próprias férias,
   // então precisa do item de menu. A autorização fina (quem aprova, quem
   // efetiva, quem nem solicita) é decidida dentro da page e das RPCs.
@@ -200,7 +205,7 @@ export const NAV_ORDER: ({ type: "module"; key: ModuleKey } | { type: "group"; k
  * e o acesso por nível (getModuleAccess) vêm depois e só tiram mais telas.
  * O menu (Sidebar) e a escolha da tela inicial usam a mesma regra.
  */
-export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolean; isGente?: boolean; isAjustaEquipe?: boolean; isSuperAdmin: boolean }): boolean {
+export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolean; isGente?: boolean; isAjustaEquipe?: boolean; isSeguranca?: boolean; isSuperAdmin: boolean }): boolean {
   // `team_lead` (Gestor) fica FORA de "canManage" de propósito. Gestor tem alçada
   // da própria equipe, não da empresa: nada de Logs do sistema nem de triagem de
   // chamados. O RH (marca `isHr`, não perfil) entra porque Configurações é a única
@@ -221,6 +226,9 @@ export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolea
     // gestor, Gerencial, DP, proprietário e administrador (LUIZ, 03/12/2026)
     case "team_lead_hr": return canLeadTeam || p.isHr || (p.isGente === true && m.key !== "punicoes" && m.key !== "resultados_equipe")
       || (p.isAjustaEquipe === true && m.key === "configuracoes");
+    // Tamanhos: a empresa para DP, Equipe de Segurança e Gerencial; a cadeia para
+    // o gestor (o recorte é da página). A Área de Gente não entrou no público
+    case "tamanhos": return canLeadTeam || p.isHr || p.isSeguranca === true;
     case "manager": return canManage;
     case "admin": return canAdmin;
     // super admin de plataforma entra na empresa já como "owner" (requireContext)

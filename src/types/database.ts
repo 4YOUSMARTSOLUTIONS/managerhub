@@ -2156,6 +2156,28 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      // Tamanhos de uniforme e EPI (04/12/2026). Só leitura para a chave pública:
+      // grava-se por tamanhos_salvar / tamanho_peca_salvar / tamanho_pecas_ordenar.
+      // A RLS abre o catálogo da empresa e só os tamanhos e o histórico da própria
+      // pessoa; a relação de todos é lida pelo servidor depois de decidir o alcance.
+      tamanho_pecas: {
+        Row: { id: string; tenant_id: string; nome: string; opcoes: string[]; ordem: number; ativo: boolean; created_at: string; updated_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      colaborador_tamanhos: {
+        Row: { tenant_id: string; user_id: string; peca_id: string; tamanho: string; atualizado_em: string; atualizado_por: string | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      colaborador_tamanhos_historico: {
+        Row: { id: string; tenant_id: string; user_id: string; peca_id: string | null; peca_nome: string; de: string | null; para: string | null; alterado_em: string; alterado_por: string | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never
@@ -2521,6 +2543,10 @@ export type Database = {
       create_action: { Args: { p_data: Json }; Returns: Json }
       update_action: { Args: { p_id: string; p_data: Json }; Returns: Json }
       acoes_da_pagina: { Args: { p_ids: string[] }; Returns: Json }
+      // Tamanhos de uniforme e EPI (04/12/2026): a escrita é só por estas RPCs.
+      tamanhos_salvar: { Args: { p_tenant: string; p_user: string; p_tamanhos: Json }; Returns: number }
+      tamanho_peca_salvar: { Args: { p_tenant: string; p_id: string | null; p_nome: string; p_opcoes: string[]; p_ativo?: boolean }; Returns: string }
+      tamanho_pecas_ordenar: { Args: { p_tenant: string; p_ids: string[] }; Returns: undefined }
       pode_criar_reuniao: { Args: { p_tenant: string }; Returns: boolean }
       reuniao_niveis_pessoas: { Args: Record<PropertyKey, never>; Returns: Json }
       reuniao_convites_pegar: {

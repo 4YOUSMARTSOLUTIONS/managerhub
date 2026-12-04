@@ -78,6 +78,8 @@ import {
   createTicketCategory, deleteTicketCategory, setTicketCategoryActive,
 } from "@/lib/actions/tickets";
 import { fetchAll } from "@/lib/supabase/fetch-all";
+import { TamanhoPecasManager } from "@/components/TamanhoPecasManager";
+import { ordenarPecas } from "@/lib/tamanhos";
 import { minhaEquipe } from "@/lib/team";
 
 export default async function SettingsPage({
@@ -193,6 +195,13 @@ export default async function SettingsPage({
         return r.data ?? [];
       })
     : Promise.resolve([]);
+  // peças de uniforme e EPI (Colaboradores > Tamanhos de uniforme): só o DP edita e vê
+  const tamanhosP = canEditDP && em("usuarios")
+    ? supabase.from("tamanho_pecas").select("id, nome, opcoes, ordem, ativo").eq("tenant_id", tenant.id).then((r) => {
+        if (r.error) console.error("[tamanhos] peças", r.error.message);
+        return r.data ? ordenarPecas(r.data) : null;
+      })
+    : Promise.resolve(null);
   const sessaoP = !em("usuarios") || !veAcesso ? Promise.resolve(null) : lerRegrasDeSessao(supabase, tenant.id).catch((e: unknown) => {
     console.error("[sessao] regras", e instanceof Error ? e.message : e);
     return null;
@@ -686,7 +695,7 @@ export default async function SettingsPage({
 
   // Acesso às telas: nível a nível, mais as exceções por pessoa. Os nomes saem da
   // empresa inteira (não do recorte da unidade): a regra vale para todo o nível.
-  const [regrasDeAcesso, regrasDeSessao] = await Promise.all([acessoP, sessaoP]);
+  const [regrasDeAcesso, regrasDeSessao, pecasDeTamanho] = await Promise.all([acessoP, sessaoP, tamanhosP]);
   const ativosPorNivel = new Map<string, number>();
   for (const m of mems) {
     if (m.is_active && m.hierarchy_level_id) ativosPorNivel.set(m.hierarchy_level_id, (ativosPorNivel.get(m.hierarchy_level_id) ?? 0) + 1);
@@ -835,6 +844,8 @@ export default async function SettingsPage({
   const usuariosTab = (
     <Tabs
       variant="sub"
+      // atalho direto para uma subaba (ex.: ?aba=usuarios&sub=tamanhos, da tela Tamanhos)
+      initialId={aba === "usuarios" ? sub : undefined}
       tabs={[
         {
           id: "cadastro",
@@ -881,6 +892,8 @@ export default async function SettingsPage({
         // sem uso encerra a sessão; só owner/admin grava
         ...(equipesTab ? [{ id: "equipes", label: "Equipes do setor", content: equipesTab }] : []),
         ...(regrasImportacaoTab ? [{ id: "regras-importacao", label: "Regras da importação", content: regrasImportacaoTab }] : []),
+        // tamanhos de uniforme e EPI (LUIZ, 04/12/2026): o DP define as peças e as opções
+        ...(pecasDeTamanho ? [{ id: "tamanhos", label: "Tamanhos de uniforme", content: <TamanhoPecasManager pecas={pecasDeTamanho} podeEditar={canEditDP} /> }] : []),
         ...(veAcesso ? [{ id: "acesso", label: "Acesso e sessão", content: acessoTab }] : []),
       ]}
     />
