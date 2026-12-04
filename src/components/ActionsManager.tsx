@@ -9,7 +9,7 @@ import { Section } from "@/components/ui/Section";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { TopProgress } from "@/components/ui/TopProgress";
-import { PRIORITY, PRIORITY_TONE, EFF_STATUS_LABEL, effStatus, type EffStatus } from "@/lib/constants";
+import { PRIORITY, PRIORITY_TONE, EFF_STATUS_LABEL, effStatus, assigneeEffStatus, type EffStatus } from "@/lib/constants";
 import { EffStatusBadge } from "@/components/ui/EffStatusBadge";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { AdicionarFiltro, PeriodoPilula, Pilula } from "@/components/ui/FiltrosPilula";
@@ -303,6 +303,17 @@ export type ActionRow = {
 
 /** O que o painel da demanda precisa: a demanda e quem manda nela. */
 type Painel = { demanda: DemandaInfo; requesterId: string | null; createdById: string | null };
+
+/**
+ * O status da PARTE de quem vê numa demanda (LUIZ, 04/12/2026): é o que conta em
+ * "Minhas como Responsável". Parte aprovada é Concluída mesmo com a demanda ainda
+ * aberta à espera dos outros; parte enviada é Aguardando aprovação; parte em
+ * aberto segue o prazo. Mesma regra de `minhas_partes` em `search_action_ids`.
+ */
+function statusDaParte(p: AssigneeState, d: DemandaCard): EffStatus {
+  if (d.status === "done") return "concluida";
+  return assigneeEffStatus(p, d.dueDate, d.status === "cancelled");
+}
 
 function painelDe(d: DemandaCard, a: ActionRow, di: number): Painel {
   return {
@@ -699,21 +710,37 @@ export function ActionsManager({
 
   // O banco já devolveu só as ações que casam. Aqui resta recortar as DEMANDAS
   // exibidas dentro de cada ação, para refletir os filtros de status/responsável/busca.
+  //
+  // A regra é a de `search_action_ids` (LUIZ, 04/12/2026): em "Todas" e na ação
+  // que é de quem vê como Solicitante ou Criador, vale a demanda inteira; como
+  // Responsável, vale a PARTE de quem vê, e só as demandas em que ela tem parte.
+  // Com mais de um papel, a demanda aparece se passar por qualquer um.
   const term = norm(filters.q.trim());
   const filtered = useMemo(() => {
+    const mine = filters.mine;
+    const passa = (st: EffStatus) => filters.status.length === 0 || filters.status.includes(st);
     return actions
       .map((a) => {
-        const items = a.demandas.map((d, di) => {
+        const inteira = mine.length === 0
+          || (mine.includes("sol") && a.requesterId === currentUserId)
+          || (mine.includes("cri") && a.createdById === currentUserId);
+        const items = a.demandas.flatMap((d, di) => {
           const finalizada = d.status === "done" || d.status === "cancelled";
           const overdue = !!d.dueDate && !finalizada && isOverdue(d.dueDate);
-          const eff = effStatus(d.status as Enums<"action_status">, overdue, d.pendingCount > 0);
-          return { d, di, eff };
+          const daDemanda = effStatus(d.status as Enums<"action_status">, overdue, d.pendingCount > 0);
+          // a demanda inteira tem a preferência: é o que a linha mostra para quem acompanha a ação toda
+          if (inteira && passa(daDemanda)) return [{ d, di, eff: daDemanda, daDemanda }];
+          const parte = mine.includes("resp") ? d.assigneeStates.find((s) => s.id === currentUserId) : undefined;
+          if (parte) {
+            const daParte = statusDaParte(parte, d);
+            if (passa(daParte)) return [{ d, di, eff: daParte, daDemanda }];
+          }
+          return [];
         });
         return { a, items };
       })
       .map(({ a, items }) => {
         let its = items;
-        if (filters.status.length) its = its.filter((x) => filters.status.includes(x.eff));
         if (filters.assignee.length) {
           its = its.filter((x) => x.d.assigneeNames.some((n) => filters.assignee.includes(n)));
         }
@@ -731,7 +758,7 @@ export function ActionsManager({
         return { a, items: items.filter((x) => norm(x.d.description).includes(term)) };
       })
       .filter(({ items }) => items.length > 0);
-  }, [actions, term, filters.status, filters.assignee]);
+  }, [actions, term, filters.status, filters.assignee, filters.mine, currentUserId]);
 
   return (
     <div>
@@ -872,10 +899,12 @@ export function ActionsManager({
               </thead>
               <tbody>
                 {filtered.flatMap(({ a, items }, ri) =>
-                  items.map(({ d, di, eff }, idx) => {
+                  items.map(({ d, di, eff, daDemanda }, idx) => {
                     const first = idx === 0;
                     const finalizada = d.status === "done" || d.status === "cancelled";
-                    const overdue = !!d.dueDate && !finalizada && isOverdue(d.dueDate);
+                    // pelo status mostrado: a parte já concluída não pinta o prazo de vermelho
+                    const overdue = !!d.dueDate && !finalizada && isOverdue(d.dueDate)
+                      && (eff === "atrasada" || eff === "aguardando");
                     return (
                       <tr
                         key={d.id}
@@ -912,7 +941,12 @@ export function ActionsManager({
                           {first ? (a.requesterName ? shortName(a.requesterName) : "—") : ""}
                         </td>
                         <td className="muted" style={{ whiteSpace: "nowrap" }}>{first ? formatDate(a.createdAt) : ""}</td>
-                        <td style={{ whiteSpace: "nowrap" }}>
+                        {/* em "Minhas como Responsável" o status é o da parte de quem vê;
+                            quando ele difere do da demanda, a dica diz os dois */}
+                        <td
+                          style={{ whiteSpace: "nowrap" }}
+                          title={eff !== daDemanda ? `Status da sua parte. A demanda está ${EFF_STATUS_LABEL[daDemanda].toLowerCase()}.` : undefined}
+                        >
                           <EffStatusBadge eff={eff} overdue={overdue} compacto />
                         </td>
                         {/* sem comentário fica apagado: destaca de longe quem não recebeu follow */}

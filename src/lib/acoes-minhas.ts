@@ -26,7 +26,7 @@ export const PAPEL_LABEL: Record<MinhaPapel, string> = {
 };
 
 export const PAPEL_HINT: Record<MinhaPapel, string> = {
-  resp: "Ações em que você é responsável por alguma demanda",
+  resp: "Ações em que você é responsável, pelo status da sua parte",
   sol: "Ações abertas a seu pedido",
   cri: "Ações que você registrou no sistema",
 };
