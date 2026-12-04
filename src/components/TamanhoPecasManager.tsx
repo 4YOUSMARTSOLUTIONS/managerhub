@@ -14,7 +14,7 @@ import type { PecaDeTamanho } from "@/lib/tamanhos";
  * Configurações > Colaboradores > Tamanhos de uniforme (LUIZ, 04/12/2026).
  *
  * O DP define as peças e as opções de tamanho que o colaborador escolhe em
- * "Meus tamanhos". Peça não se apaga: sai de uso, e quem já tinha escolhido
+ * Meu perfil > Meus tamanhos. Peça não se apaga: sai de uso, e quem já tinha escolhido
  * mantém o histórico. Tirar uma opção da lista não apaga a escolha de ninguém;
  * a pessoa continua com ela, marcada como fora da lista, até trocar.
  */
@@ -59,7 +59,7 @@ export function TamanhoPecasManager({ pecas, podeEditar }: { pecas: PecaDeTamanh
       {p && (
         <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.86rem" }}>
           <input type="checkbox" name="ativo" defaultChecked={p.ativo} />
-          Em uso (aparece em Meus tamanhos e na relação)
+          Em uso (aparece em Meu perfil e na relação)
         </label>
       )}
     </div>
@@ -71,7 +71,7 @@ export function TamanhoPecasManager({ pecas, podeEditar }: { pecas: PecaDeTamanh
         <div style={{ minWidth: 0 }}>
           <h3 style={{ fontSize: "0.95rem", fontWeight: 700, margin: 0 }}>Tamanhos de uniforme e EPI</h3>
           <p className="soft" style={{ margin: "0.25rem 0 0", fontSize: "0.8rem", maxWidth: 640 }}>
-            As peças e os tamanhos que cada colaborador escolhe em Meus tamanhos, no menu do usuário. A relação de todos fica em Gestão de pessoas &gt; Tamanhos.
+            As peças e os tamanhos que cada colaborador informa em Meu perfil. A relação de todos fica em Gestão de pessoas &gt; Tamanhos.
           </p>
         </div>
         {podeEditar && (

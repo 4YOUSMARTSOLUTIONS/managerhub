@@ -2,13 +2,14 @@
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Camera, Trash2 } from "lucide-react";
+import { Camera, Shirt, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { AvatarCropper } from "@/components/AvatarCropper";
 import { Badge } from "@/components/ui/Badge";
 import { PasswordInput } from "@/components/ui/PasswordInput";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { confirmDialog } from "@/components/ui/confirm";
+import { TamanhosDialog } from "@/components/TamanhosDialog";
 import { changeOwnPassword, getOwnProfile, removeOwnAvatar, updateOwnAvatar, type OwnProfile } from "@/lib/actions/profile";
 import { initialActionState } from "@/lib/actions/types";
 import { AVATAR_MIMES } from "@/lib/avatar";
@@ -50,6 +51,8 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
   const router = useRouter();
   const [p, setP] = useState<OwnProfile | null>(null);
   const [carregando, setCarregando] = useState(true);
+  // tamanhos de uniforme e EPI (LUIZ, 04/12/2026): botão no cabeçalho, não no menu
+  const [tamanhos, setTamanhos] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -58,11 +61,23 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
+    <>
     <div style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex: 70, overflowY: "auto" }}>
       <div className="card" style={{ width: "100%", maxWidth: 640, boxShadow: "var(--mh-shadow-e3)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "1rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
           <h2 style={{ fontSize: "1.02rem", fontWeight: 700, margin: 0 }}>Meu perfil</h2>
-          <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)" }}>×</button>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.75rem" }}>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setTamanhos(true)}
+              title="Tamanhos de uniforme e EPI"
+              style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}
+            >
+              <Shirt size={14} /> Meus tamanhos
+            </button>
+            <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)" }}>×</button>
+          </div>
         </div>
 
         <div style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1.5rem" }}>
@@ -112,6 +127,10 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
         </div>
       </div>
     </div>
+    {/* fora do fundo do perfil (o backdrop-filter prenderia o position: fixed) e
+        acima dele (70): Esc fecha primeiro a de tamanhos */}
+    {tamanhos && <TamanhosDialog zIndex={80} onClose={() => setTamanhos(false)} />}
+    </>
   );
 }
 

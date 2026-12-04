@@ -8,7 +8,7 @@ import { formatDateTime, shortName } from "@/lib/format";
 import { diferencas, textoDaMudanca, type TamanhosDaPessoa } from "@/lib/tamanhos";
 
 /**
- * "Meus tamanhos" (menu do usuário) e a edição pelo DP na tela Tamanhos.
+ * "Meus tamanhos" (aberta de Meu perfil) e a edição pelo DP na tela Tamanhos.
  *
  * Sem `alvo`, é a própria pessoa: lê e grava os próprios tamanhos. Com `alvo`,
  * é o DP preenchendo ou corrigindo no lugar de alguém; o histórico guarda o
@@ -18,11 +18,13 @@ import { diferencas, textoDaMudanca, type TamanhosDaPessoa } from "@/lib/tamanho
  * folha de tela cheia, com o Salvar sempre à vista.
  */
 export function TamanhosDialog({
-  alvo, onClose, onSalvo,
+  alvo, onClose, onSalvo, zIndex = 70,
 }: {
   alvo?: { id: string; nome: string };
   onClose: () => void;
   onSalvo?: () => void;
+  /** aberta de dentro de outro modal (Meu perfil é 70), vai acima */
+  zIndex?: number;
 }) {
   const [dados, setDados] = useState<TamanhosDaPessoa | null>(null);
   const [erro, setErro] = useState<string | null>(null);
@@ -62,7 +64,7 @@ export function TamanhosDialog({
       className="mh-folha-fundo"
       style={{
         position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)",
-        display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex: 70, overflowY: "auto",
+        display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex, overflowY: "auto",
       }}
     >
       <div className="card mh-folha" style={{ width: "100%", maxWidth: 620, boxShadow: "var(--mh-shadow-e3)" }}>

@@ -97,7 +97,7 @@ export const MODULES: ModuleDef[] = [
   { key: "resultados_equipe", label: "Resultados da equipe", href: "/resultados-equipe", group: "g_pessoas", minRole: "team_lead_hr" },
   // Tamanhos de uniforme e EPI (LUIZ, 04/12/2026): a relação de todos, para a
   // compra e a entrega. Tela base (sem venda). Cada colaborador informa os
-  // próprios em "Meus tamanhos", no menu do usuário, que não depende desta tela.
+  // próprios em Meu perfil > Meus tamanhos, que não depende desta tela.
   { key: "tamanhos", label: "Tamanhos", href: "/tamanhos", group: "g_pessoas", core: true, minRole: "tamanhos" },
   // SEM minRole de propósito: o colaborador comum solicita as próprias férias,
   // então precisa do item de menu. A autorização fina (quem aprova, quem

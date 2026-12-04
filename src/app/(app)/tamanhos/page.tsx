@@ -35,7 +35,7 @@ export default async function TamanhosPage() {
         <PageHeader title="Tamanhos" subtitle="Tamanhos de uniforme e EPI dos colaboradores." />
         <EmptyState
           title="Nada para mostrar aqui"
-          description="Esta relação é do departamento pessoal, da Equipe de Segurança, do Gerencial e dos gestores. Para informar os seus tamanhos, use Meus tamanhos, no menu do seu usuário."
+          description="Esta relação é do departamento pessoal, da Equipe de Segurança, do Gerencial e dos gestores. Para informar os seus tamanhos, abra Meu perfil, no menu do seu usuário."
         />
       </div>
     );
