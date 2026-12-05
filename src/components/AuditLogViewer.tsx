@@ -44,6 +44,7 @@ const ENTITY_LABEL: Record<string, string> = {
   formularios: "Formulário", formulario_respostas: "Resposta de formulário",
   absenteismo_ponto: "Abono ou compensação lançado no ponto",
   tamanho_pecas: "Peça de uniforme e EPI",
+  comunicados: "Comunicado",
 };
 
 const ACTION_LABEL: Record<string, { label: string; tone: Tone }> = {
@@ -54,6 +55,7 @@ const ACTION_LABEL: Record<string, { label: string; tone: Tone }> = {
 
 const FIELD_LABEL: Record<string, string> = {
   nome: "Nome", opcoes: "Tamanhos", ordem: "Ordem", ativo: "Em uso",
+  titulo: "Título", texto: "Texto", destaque: "Destaque", por_email: "Por e-mail", botao_rotulo: "Botão", botao_destino: "Destino do botão",
   name: "Nome", title: "Título", full_name: "Nome", code: "Código", label: "Rótulo",
   description: "Descrição", is_active: "Status", active: "Status", capacity: "Capacidade",
   location: "Localização", color: "Cor", resources: "Recursos", priority: "Prioridade",

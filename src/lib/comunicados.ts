@@ -1,0 +1,95 @@
+/**
+ * Comunicados (LUIZ, 04/12/2026): tipos e regras puras, usados pela página
+ * (servidor), pelas actions e pelas telas (cliente).
+ */
+
+/** O parâmetro que abre um comunicado na tela (`/comunicados?abrir=<id>`), como o aviso do celular. */
+export const ABRIR_COMUNICADO = "abrir";
+
+/**
+ * Para onde o botão do comunicado leva. Lista fechada de propósito: o botão
+ * nunca aponta para fora do portal (o banco também recusa link de fora).
+ * `acao:` abre algo na própria tela, sem trocar de página.
+ */
+export const DESTINOS_DO_BOTAO: { value: string; label: string }[] = [
+  { value: "acao:meus_tamanhos", label: "Meus tamanhos (abre a janela de tamanhos)" },
+  { value: "/ferias", label: "Férias" },
+  { value: "/formularios", label: "Formulários" },
+  { value: "/treinamentos", label: "Treinamentos" },
+  { value: "/chamados", label: "Chamados" },
+  { value: "/acoes", label: "Ações" },
+  { value: "/reunioes", label: "Reuniões" },
+  { value: "/sugestoes", label: "Sugestões" },
+  { value: "/conhecimento", label: "Banco de conhecimento" },
+  { value: "/instalar", label: "Instalar o aplicativo" },
+];
+
+export type StatusComunicado = "rascunho" | "enviado" | "retirado";
+
+/** O que o editor manda salvar (a forma de `p_dados` em `comunicado_salvar`). */
+export type DadosDoComunicado = {
+  titulo: string;
+  texto: string;
+  banner_path: string | null;
+  botao_rotulo: string | null;
+  botao_destino: string | null;
+  destaque: boolean;
+  por_email: boolean;
+  publico_todos: boolean;
+  publico_niveis: string[];
+  publico_cargos: string[];
+  publico_pessoas: string[];
+  unidades: string[];
+};
+
+/** Um comunicado como quem gere o vê (lista de enviados e rascunhos). */
+export type ComunicadoDaGestao = DadosDoComunicado & {
+  id: string;
+  status: StatusComunicado;
+  enviadoEm: string | null;
+  enviadoPor: string | null;
+  editadoEm: string | null;
+  retiradoEm: string | null;
+  criadoEm: string;
+  destinatarios: number;
+  vistos: number;
+  emails: number;
+};
+
+/** Um comunicado como quem recebeu o vê na lista. */
+export type ComunicadoRecebido = {
+  id: string;
+  titulo: string;
+  enviadoEm: string | null;
+  vistoEm: string | null;
+};
+
+/** O que a janela do comunicado desenha. */
+export type ComunicadoAberto = {
+  id: string;
+  titulo: string;
+  texto: string;
+  /** link assinado do banner (1 h), ou null */
+  bannerUrl: string | null;
+  botaoRotulo: string | null;
+  botaoDestino: string | null;
+  enviadoEm: string | null;
+  editadoEm: string | null;
+  status: StatusComunicado;
+};
+
+export function rotuloDoDestino(destino: string | null): string | null {
+  if (!destino) return null;
+  return DESTINOS_DO_BOTAO.find((d) => d.value === destino)?.label ?? destino;
+}
+
+/** O começo do texto sem as marcações, para listas e para o e-mail. */
+export function resumoDoTexto(texto: string, max = 140): string {
+  const limpo = texto
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/[*_#>`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return limpo.length > max ? `${limpo.slice(0, max - 3)}...` : limpo;
+}

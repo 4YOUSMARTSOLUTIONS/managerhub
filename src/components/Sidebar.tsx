@@ -203,6 +203,7 @@ export function Sidebar({
             variant="sidebar"
             mostrarConhecimento={visible(MODULE_BY_KEY.conhecimento)}
             mostrarSugestoes={visible(MODULE_BY_KEY.sugestoes)}
+            mostrarComunicados={visible(MODULE_BY_KEY.comunicados)}
             onNavigate={onNavigate}
           />
         </div>

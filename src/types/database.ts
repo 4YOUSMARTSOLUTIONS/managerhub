@@ -706,9 +706,9 @@ export type Database = {
         Relationships: []
       }
       notifications: {
-        Row: { id: string; tenant_id: string; user_id: string; type: string; title: string; body: string | null; demanda_id: string | null; planner_board_id: string | null; ticket_id: string | null; is_read: boolean; created_at: string }
-        Insert: { id?: string; tenant_id: string; user_id: string; type: string; title: string; body?: string | null; demanda_id?: string | null; planner_board_id?: string | null; ticket_id?: string | null; is_read?: boolean; created_at?: string }
-        Update: { id?: string; tenant_id?: string; user_id?: string; type?: string; title?: string; body?: string | null; demanda_id?: string | null; planner_board_id?: string | null; ticket_id?: string | null; is_read?: boolean; created_at?: string }
+        Row: { id: string; tenant_id: string; user_id: string; type: string; title: string; body: string | null; demanda_id: string | null; planner_board_id: string | null; ticket_id: string | null; comunicado_id: string | null; is_read: boolean; created_at: string }
+        Insert: { id?: string; tenant_id: string; user_id: string; type: string; title: string; body?: string | null; demanda_id?: string | null; planner_board_id?: string | null; ticket_id?: string | null; comunicado_id?: string | null; is_read?: boolean; created_at?: string }
+        Update: { id?: string; tenant_id?: string; user_id?: string; type?: string; title?: string; body?: string | null; demanda_id?: string | null; planner_board_id?: string | null; ticket_id?: string | null; comunicado_id?: string | null; is_read?: boolean; created_at?: string }
         Relationships: []
       }
       action_demanda_assignees: {
@@ -2156,6 +2156,22 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      // Comunicados (04/12/2026). Só leitura: escreve-se por comunicado_salvar /
+      // comunicado_enviar / comunicado_retirar / comunicado_apagar / comunicado_marcar_visto.
+      // A RLS mostra a quem gere (proprietário e adm) todos da empresa e, a quem
+      // recebeu, os enviados e não retirados.
+      comunicados: {
+        Row: { id: string; tenant_id: string; titulo: string; texto: string; banner_path: string | null; botao_rotulo: string | null; botao_destino: string | null; destaque: boolean; por_email: boolean; publico_todos: boolean; publico_niveis: string[]; publico_cargos: string[]; publico_pessoas: string[]; unidades: string[]; status: string; enviado_em: string | null; enviado_por: string | null; editado_em: string | null; retirado_em: string | null; retirado_por: string | null; created_by: string | null; created_at: string; updated_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      comunicado_destinatarios: {
+        Row: { comunicado_id: string; user_id: string; tenant_id: string; visto_em: string | null; email_em: string | null }
+        Insert: never
+        Update: never
+        Relationships: [{ foreignKeyName: "comunicado_destinatarios_user_id_fkey"; columns: ["user_id"]; isOneToOne: false; referencedRelation: "profiles"; referencedColumns: ["id"] }, { foreignKeyName: "comunicado_destinatarios_comunicado_id_fkey"; columns: ["comunicado_id"]; isOneToOne: false; referencedRelation: "comunicados"; referencedColumns: ["id"] }]
+      }
       // Tamanhos de uniforme e EPI (04/12/2026). Só leitura para a chave pública:
       // grava-se por tamanhos_salvar / tamanho_peca_salvar / tamanho_pecas_ordenar.
       // A RLS abre o catálogo da empresa e só os tamanhos e o histórico da própria
@@ -2288,6 +2304,8 @@ export type Database = {
           endpoint: string; p256dh: string; chave_auth: string
           /** false: o aparelho ficou parado além do tempo da pessoa (aviso sai sem conteúdo) */
           sessao_viva: boolean
+          /** comunicado (04/12/2026): tocar abre o comunicado */
+          comunicado_id: string | null
         }[]
       }
       push_resultado: { Args: { p_segredo: string; p_ok: string[]; p_expiradas: string[] }; Returns: undefined }
@@ -2543,6 +2561,14 @@ export type Database = {
       create_action: { Args: { p_data: Json }; Returns: Json }
       update_action: { Args: { p_id: string; p_data: Json }; Returns: Json }
       acoes_da_pagina: { Args: { p_ids: string[] }; Returns: Json }
+      // Comunicados (04/12/2026).
+      comunicado_salvar: { Args: { p_tenant: string; p_id: string | null; p_dados: Json }; Returns: string }
+      comunicado_enviar: { Args: { p_id: string }; Returns: Json }
+      comunicado_registrar_emails: { Args: { p_id: string; p_users: string[] }; Returns: undefined }
+      comunicado_retirar: { Args: { p_id: string }; Returns: undefined }
+      comunicado_apagar: { Args: { p_id: string }; Returns: string | null }
+      comunicado_marcar_visto: { Args: { p_id: string }; Returns: undefined }
+      comunicados_painel: { Args: { p_tenant: string }; Returns: { comunicado_id: string; destinatarios: number; vistos: number; emails: number }[] }
       // Tamanhos de uniforme e EPI (04/12/2026): a escrita é só por estas RPCs.
       tamanhos_salvar: { Args: { p_tenant: string; p_user: string; p_tamanhos: Json }; Returns: number }
       tamanho_peca_salvar: { Args: { p_tenant: string; p_id: string | null; p_nome: string; p_opcoes: string[]; p_ativo?: boolean }; Returns: string }

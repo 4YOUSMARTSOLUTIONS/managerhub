@@ -8,6 +8,8 @@ import { destinoDaNotificacao } from "@/lib/notificacao-destino";
 import { usePush } from "@/components/pwa/usePush";
 import { useInstalacao } from "@/components/pwa/useInstalacao";
 import { toast } from "sonner";
+import { Megaphone } from "lucide-react";
+import { ComunicadoModal } from "@/components/comunicados/ComunicadoModal";
 
 /** "Agora não" no convite do sino vale para este aparelho. */
 const DISPENSA = "mh_push_convite_dispensado";
@@ -16,6 +18,8 @@ export function NotificationsBell() {
   const [items, setItems] = useState<NotificationRow[]>([]);
   const [unread, setUnread] = useState(0);
   const [open, setOpen] = useState(false);
+  // comunicado (LUIZ, 04/12/2026): abre no meio da tela, sem trocar de página
+  const [comunicado, setComunicado] = useState<string | null>(null);
   const router = useRouter();
   // convite para ligar as notificações no celular: só no app instalado, que é
   // onde a pessoa espera recebê-las, e some com o "Agora não"
@@ -55,6 +59,7 @@ export function NotificationsBell() {
   const onItem = async (n: NotificationRow) => {
     if (!n.isRead) { await markNotificationsRead([n.id]); setUnread((u) => Math.max(0, u - 1)); setItems((xs) => xs.map((x) => (x.id === n.id ? { ...x, isRead: true } : x))); }
     setOpen(false);
+    if (n.comunicadoId) { setComunicado(n.comunicadoId); return; }
     const destino = destinoDaNotificacao(n);
     if (destino) router.push(destino);
   };
@@ -96,7 +101,10 @@ export function NotificationsBell() {
                 onClick={() => onItem(n)}
                 style={{ display: "block", width: "100%", textAlign: "left", padding: "0.6rem 0.9rem", background: n.isRead ? "none" : "var(--primary-soft)", border: "none", borderBottom: "1px solid var(--border)", cursor: "pointer" }}
               >
-                <div style={{ fontSize: "0.84rem", fontWeight: 600 }}>{n.title}</div>
+                <div style={{ fontSize: "0.84rem", fontWeight: 600, display: "flex", alignItems: "center", gap: "0.35rem" }}>
+                  {n.comunicadoId && <Megaphone size={13} style={{ flexShrink: 0, color: "var(--mh-primary-500)" }} aria-label="Comunicado" />}
+                  <span style={{ minWidth: 0 }}>{n.title}</span>
+                </div>
                 {n.body && <div className="muted" style={{ fontSize: "0.8rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{n.body}</div>}
                 <div className="soft" style={{ fontSize: "0.72rem", marginTop: 2 }}>{formatDateTime(n.createdAt)}</div>
               </button>
@@ -104,6 +112,7 @@ export function NotificationsBell() {
           )}
         </div>
       )}
+      {comunicado && <ComunicadoModal key={comunicado} id={comunicado} onClose={() => setComunicado(null)} />}
     </div>
   );
 }

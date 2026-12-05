@@ -1,0 +1,237 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { actionContext } from "./context";
+import { createServiceClient } from "@/lib/supabase/admin";
+import { fetchAll } from "@/lib/supabase/fetch-all";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
+import { recusaDeUpload } from "@/lib/uploads";
+import { getPlatformResend } from "@/lib/platform-integrations";
+import { sendMailBatch } from "@/lib/mailer";
+import { appUrl } from "@/lib/app-url";
+import { ABRIR_COMUNICADO, type ComunicadoAberto, type DadosDoComunicado, type StatusComunicado } from "@/lib/comunicados";
+import type { Json } from "@/types/database";
+
+/**
+ * Comunicados (LUIZ, 04/12/2026). A escrita é sempre pelas RPCs, com a guarda
+ * no banco (só proprietário e administrador); aqui fica o que o banco não faz:
+ * o arquivo do banner, o link assinado e o e-mail.
+ */
+
+const BUCKET = "comunicados";
+const MIMES_BANNER = ["image/jpeg", "image/png", "image/webp"];
+const TAMANHO_BANNER = 5 * 1024 * 1024;
+
+const mensagem = (e: unknown) => (e instanceof Error ? e.message : "Algo deu errado. Tente de novo.");
+const gere = (role: string) => role === "owner" || role === "admin";
+
+/** O banner sobe antes de salvar; o salvar confere que o arquivo chegou. */
+export async function enviarBannerDoComunicado(formData: FormData): Promise<{ path?: string; url?: string; error?: string }> {
+  try {
+    const { tenantId, userId, role } = await actionContext();
+    if (!gere(role)) return { error: "Só o proprietário e o administrador escrevem comunicados." };
+    const arquivo = await arquivoDoFormulario(formData, "banner", userId);
+    if (!arquivo || arquivo.size === 0) return { error: "Escolha a imagem do banner." };
+    const recusa = recusaDeUpload(arquivo, TAMANHO_BANNER, MIMES_BANNER);
+    if (recusa) return { error: recusa };
+    const safe = arquivo.name.replace(/[^\w.\-]+/g, "_").slice(-80);
+    const path = `${tenantId}/${crypto.randomUUID()}_${safe}`;
+    const db = createServiceClient();
+    const { error } = await db.storage.from(BUCKET).upload(path, arquivo, { contentType: arquivo.type || undefined, upsert: false });
+    if (error) return { error: "Não foi possível enviar a imagem. Confira o arquivo e tente de novo." };
+    const { data: assinado } = await db.storage.from(BUCKET).createSignedUrl(path, 60 * 60);
+    return { path, url: assinado?.signedUrl };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+/** Salva o rascunho (ou corrige o conteúdo de um já enviado). Troca de banner apaga o antigo. */
+export async function salvarComunicado(
+  id: string | null,
+  dados: DadosDoComunicado,
+  bannerAnterior: string | null,
+): Promise<{ id?: string; error?: string }> {
+  try {
+    const { supabase, tenantId, role } = await actionContext();
+    if (!gere(role)) return { error: "Só o proprietário e o administrador escrevem comunicados." };
+    const { data, error } = await supabase.rpc("comunicado_salvar", {
+      p_tenant: tenantId, p_id: id, p_dados: dados as unknown as Json,
+    });
+    if (error) return { error: error.message };
+    if (bannerAnterior && bannerAnterior !== dados.banner_path && bannerAnterior.startsWith(`${tenantId}/`)) {
+      await createServiceClient().storage.from(BUCKET).remove([bannerAnterior]);
+    }
+    revalidatePath("/comunicados");
+    return { id: data as string };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+const escaparHtml = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+/** O texto do comunicado em HTML simples para o e-mail: parágrafos, quebras e negrito. */
+function textoEmHtml(texto: string): string {
+  return texto
+    .split(/\n{2,}/)
+    .map((par) => escaparHtml(par.trim())
+      .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+      .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+      .replace(/\n/g, "<br>"))
+    .filter(Boolean)
+    .map((p) => `<p style="margin:0 0 14px;line-height:1.55">${p}</p>`)
+    .join("");
+}
+
+/**
+ * Envia: o banco fotografa o público e cria os avisos; se o comunicado vai por
+ * e-mail, o e-mail sai daqui, um por pessoa, e o banco registra quem recebeu.
+ */
+export async function enviarComunicado(id: string): Promise<{ destinatarios?: number; emails?: number; avisoEmail?: string; error?: string }> {
+  try {
+    const { supabase, tenantId, role } = await actionContext();
+    if (!gere(role)) return { error: "Só o proprietário e o administrador enviam comunicados." };
+    const { data, error } = await supabase.rpc("comunicado_enviar", { p_id: id });
+    if (error) return { error: error.message };
+    const r = data as { destinatarios: number; emails: { user_id: string; email: string }[] };
+    revalidatePath("/comunicados");
+
+    if (!r.emails?.length) return { destinatarios: r.destinatarios, emails: 0 };
+
+    const { data: c } = await supabase.from("comunicados").select("titulo, texto").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+    const { apiKey } = await getPlatformResend();
+    const link = `${appUrl()}/comunicados?${ABRIR_COMUNICADO}=${id}`;
+    const titulo = c?.titulo ?? "Comunicado";
+    const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2430;max-width:600px;margin:0 auto;padding:24px">
+<p style="margin:0 0 6px;color:#6b7280;font-size:13px">Comunicado · Manager HUB</p>
+<h1 style="margin:0 0 18px;font-size:21px">${escaparHtml(titulo)}</h1>
+${textoEmHtml(c?.texto ?? "")}
+<p style="margin:22px 0 0"><a href="${link}" style="background:#7c5cff;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;display:inline-block;font-weight:bold">Abrir no Manager HUB</a></p>
+</div>`;
+    const texto = `${titulo}\n\n${c?.texto ?? ""}\n\nAbrir no Manager HUB: ${link}`;
+    const envio = await sendMailBatch({
+      apiKey, to: r.emails.map((e) => e.email), subject: titulo, html, text: texto,
+      idempotencyKey: `comunicado-${id}`,
+    });
+    const saiu = new Set(envio.enviados);
+    const quem = r.emails.filter((e) => saiu.has(e.email.trim().toLowerCase())).map((e) => e.user_id);
+    if (quem.length > 0) await supabase.rpc("comunicado_registrar_emails", { p_id: id, p_users: quem });
+    return {
+      destinatarios: r.destinatarios,
+      emails: quem.length,
+      avisoEmail: envio.error ? `O comunicado foi enviado, mas ${r.emails.length - quem.length} e-mail(s) não saíram: ${envio.error}` : undefined,
+    };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+export async function retirarComunicado(id: string): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase, role } = await actionContext();
+    if (!gere(role)) return { error: "Só o proprietário e o administrador retiram comunicados." };
+    const { error } = await supabase.rpc("comunicado_retirar", { p_id: id });
+    if (error) return { error: error.message };
+    revalidatePath("/comunicados");
+    return { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+export async function apagarComunicado(id: string): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase, tenantId, role } = await actionContext();
+    if (!gere(role)) return { error: "Só o proprietário e o administrador apagam comunicados." };
+    const { data, error } = await supabase.rpc("comunicado_apagar", { p_id: id });
+    if (error) return { error: error.message };
+    const banner = data as string | null;
+    if (banner && banner.startsWith(`${tenantId}/`)) await createServiceClient().storage.from(BUCKET).remove([banner]);
+    revalidatePath("/comunicados");
+    return { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+/**
+ * Abre o comunicado: lê pela RLS (quem gere vê todos; quem recebeu, os enviados
+ * e não retirados), assina o banner e marca como visto.
+ */
+export async function abrirComunicado(id: string): Promise<ComunicadoAberto | { error: string }> {
+  try {
+    const { supabase } = await actionContext();
+    if (!/^[0-9a-f-]{36}$/i.test(id)) return { error: "Comunicado não encontrado." };
+    const { data: c } = await supabase.from("comunicados")
+      .select("id, titulo, texto, banner_path, botao_rotulo, botao_destino, enviado_em, editado_em, status")
+      .eq("id", id).maybeSingle();
+    if (!c) return { error: "Este comunicado não está mais disponível." };
+    let bannerUrl: string | null = null;
+    if (c.banner_path) {
+      const { data: assinado } = await createServiceClient().storage.from(BUCKET).createSignedUrl(c.banner_path, 60 * 60);
+      bannerUrl = assinado?.signedUrl ?? null;
+    }
+    if (c.status === "enviado") await supabase.rpc("comunicado_marcar_visto", { p_id: id });
+    return {
+      id: c.id, titulo: c.titulo, texto: c.texto, bannerUrl,
+      botaoRotulo: c.botao_rotulo, botaoDestino: c.botao_destino,
+      enviadoEm: c.enviado_em, editadoEm: c.editado_em, status: c.status as StatusComunicado,
+    };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+/** O link (1 h) de um banner ainda no editor, antes de salvar. */
+export async function urlDoBannerDoComunicado(path: string): Promise<string | null> {
+  try {
+    const { tenantId, role } = await actionContext();
+    if (!gere(role) || !path.startsWith(`${tenantId}/`)) return null;
+    const { data } = await createServiceClient().storage.from(BUCKET).createSignedUrl(path, 60 * 60);
+    return data?.signedUrl ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * O comunicado em destaque que a pessoa ainda não abriu (o mais antigo), para
+ * abrir sozinho quando ela entra. Null quando não há nenhum.
+ */
+export async function comunicadoEmDestaque(): Promise<string | null> {
+  try {
+    const { supabase, tenantId, userId } = await actionContext();
+    const { data } = await supabase.from("comunicado_destinatarios")
+      .select("comunicado_id, comunicados!inner(destaque, status, enviado_em)")
+      .eq("user_id", userId).eq("tenant_id", tenantId).is("visto_em", null)
+      .eq("comunicados.destaque", true).eq("comunicados.status", "enviado");
+    const pendentes = ((data ?? []) as unknown as { comunicado_id: string; comunicados: { enviado_em: string | null } }[])
+      .sort((a, b) => (a.comunicados.enviado_em ?? "").localeCompare(b.comunicados.enviado_em ?? ""));
+    return pendentes[0]?.comunicado_id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export type DestinatarioDoComunicado = { userId: string; nome: string; vistoEm: string | null; emailEm: string | null };
+
+/** Quem recebeu um comunicado e quem já viu (só quem gere). */
+export async function destinatariosDoComunicado(id: string): Promise<{ pessoas: DestinatarioDoComunicado[] } | { error: string }> {
+  try {
+    const { supabase, role } = await actionContext();
+    if (!gere(role)) return { error: "Só o proprietário e o administrador acompanham os comunicados." };
+    const { data, error } = await fetchAll(() => supabase.from("comunicado_destinatarios")
+      .select("user_id, visto_em, email_em, profiles!comunicado_destinatarios_user_id_fkey(full_name)")
+      .eq("comunicado_id", id).order("user_id"));
+    if (error) return { error: "Não foi possível carregar quem recebeu." };
+    const pessoas = ((data ?? []) as unknown as { user_id: string; visto_em: string | null; email_em: string | null; profiles: { full_name: string | null } | null }[])
+      .map((d) => ({ userId: d.user_id, nome: d.profiles?.full_name ?? "Sem nome", vistoEm: d.visto_em, emailEm: d.email_em }))
+      .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+    return { pessoas };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}

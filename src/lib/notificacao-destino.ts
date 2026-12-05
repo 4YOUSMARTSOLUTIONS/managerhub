@@ -17,7 +17,10 @@ export function destinoDaNotificacao(n: {
   demandaId?: string | null;
   plannerBoardId?: string | null;
   ticketId?: string | null;
+  comunicadoId?: string | null;
 }): string | null {
+  // comunicado: a lista abre a janela dele (no sino, ele abre no lugar)
+  if (n.comunicadoId) return `/comunicados?abrir=${n.comunicadoId}`;
   // a notificação sabe para onde aponta: quadro do Planner, chamado ou ação
   if (n.plannerBoardId) return `/planner?quadro=${n.plannerBoardId}`;
   if (n.ticketId) return `/chamados?${ABRIR_CHAMADO}=${n.ticketId}`;

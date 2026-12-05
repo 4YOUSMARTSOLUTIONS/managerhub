@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Bell, BellOff, BookOpen, ChevronDown, Download, Lightbulb, LogOut, Moon, Smartphone, Sun, UserRound, Volume2, VolumeX } from "lucide-react";
+import { Bell, BellOff, BookOpen, ChevronDown, Download, Lightbulb, LogOut, Megaphone, Moon, Smartphone, Sun, UserRound, Volume2, VolumeX } from "lucide-react";
 import { toast } from "sonner";
 import { Avatar } from "@/components/ui/Avatar";
 import { useAvatars } from "@/components/AvatarProvider";
@@ -27,6 +27,7 @@ export function UserMenu({
   variant = "topbar",
   mostrarConhecimento = false,
   mostrarSugestoes = false,
+  mostrarComunicados = false,
   onNavigate,
 }: {
   userName: string | null | undefined;
@@ -38,6 +39,8 @@ export function UserMenu({
   mostrarConhecimento?: boolean;
   /** falso para quem não está numa empresa (owner de plataforma) */
   mostrarSugestoes?: boolean;
+  /** a lista de comunicados recebidos (e, para quem gere, os enviados) */
+  mostrarComunicados?: boolean;
   /** fecha o menu lateral no celular ao trocar de tela */
   onNavigate?: () => void;
 }) {
@@ -283,6 +286,20 @@ export function UserMenu({
             >
               <Lightbulb size={14} />
               Sugestões
+            </Link>
+          )}
+
+          {mostrarComunicados && (
+            <Link
+              href="/comunicados"
+              role="menuitem"
+              style={{ ...itemStyle, textDecoration: "none" }}
+              onClick={() => { setOpen(false); onNavigate?.(); }}
+              onMouseEnter={(e) => (e.currentTarget.style.background = "var(--mh-surface-2)")}
+              onMouseLeave={(e) => (e.currentTarget.style.background = "none")}
+            >
+              <Megaphone size={14} />
+              Comunicados
             </Link>
           )}
 

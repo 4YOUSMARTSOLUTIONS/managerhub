@@ -126,3 +126,61 @@ export async function sendMail(input: SendMailInput): Promise<{ ok: boolean; err
     ...(input.replyTo ? { reply_to: input.replyTo } : {}),
   }, input.idempotencyKey);
 }
+
+/**
+ * O mesmo e-mail para muita gente, UM POR PESSOA (ninguém vê o endereço do
+ * outro), em lotes de até 100 pelo endpoint de lote do Resend. Nasceu com os
+ * Comunicados (LUIZ, 04/12/2026): mandar 300 um a um estourava o limite de
+ * envios por segundo e o tempo da função.
+ *
+ * Cada lote leva a sua chave de idempotência (`<chave>-<n>`): repetir a
+ * chamada não manda de novo. Devolve os endereços que saíram e o erro do
+ * primeiro lote que falhou.
+ */
+export async function sendMailBatch(input: {
+  apiKey: string;
+  to: string[];
+  subject: string;
+  html: string;
+  text?: string;
+  idempotencyKey: string;
+}): Promise<{ enviados: string[]; error?: string }> {
+  const apiKey = input.apiKey?.trim();
+  if (!apiKey) return { enviados: [], error: "integração de e-mail não configurada" };
+  const todos = [...new Set(input.to.map((e) => e.trim().toLowerCase()))].filter((e) => e && e.includes("@"));
+  const enviados: string[] = [];
+  let erro: string | undefined;
+  for (let i = 0; i < todos.length; i += 100) {
+    const lote = todos.slice(i, i + 100);
+    try {
+      const resp = await fetch("https://api.resend.com/emails/batch", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+          "Idempotency-Key": `${input.idempotencyKey}-${i / 100}`,
+        },
+        body: JSON.stringify(lote.map((to) => ({
+          from: INVITE_FROM,
+          to: [to],
+          subject: input.subject,
+          html: input.html,
+          ...(input.text ? { text: input.text } : {}),
+        }))),
+      });
+      if (!resp.ok) {
+        const corpo = await resp.text().catch(() => "");
+        if (resp.status === 409 && corpo.includes("invalid_idempotent_request")) { enviados.push(...lote); continue; }
+        console.error("[mailer] lote do Resend falhou:", resp.status, corpo);
+        erro ??= `${resp.status} ${corpo}`.trim().slice(0, 300);
+        continue;
+      }
+      enviados.push(...lote);
+    } catch (e) {
+      const msg = (e as Error).message;
+      console.error("[mailer] erro no lote:", msg);
+      erro ??= msg.slice(0, 300);
+    }
+  }
+  return { enviados, error: erro };
+}

@@ -5,6 +5,7 @@ import { SkeletonPage } from "@/components/ui/Skeleton";
 import { Sidebar } from "@/components/Sidebar";
 import { Topbar } from "@/components/Topbar";
 import { EscToClose } from "@/components/EscToClose";
+import { ComunicadoDestaque } from "@/components/comunicados/ComunicadoDestaque";
 import { AvatarProvider } from "@/components/AvatarProvider";
 import { ChatPresenceProvider } from "@/components/chat/ChatPresenceProvider";
 import { ChatLiveProvider } from "@/components/chat/ChatLiveProvider";
@@ -86,6 +87,8 @@ export function AppShell({
     <ChatLiveProvider meuId={chatId} conversasIniciais={chatConversas} notificacoesIniciais={chatNotificacoes} somInicial={chatSom}>
     <div className="app-root">
       <EscToClose />
+      {/* comunicado em destaque que a pessoa ainda não abriu: abre sozinho ao entrar */}
+      {!platformOnly && <ComunicadoDestaque />}
       <Sidebar
         role={role}
         isHr={isHr}

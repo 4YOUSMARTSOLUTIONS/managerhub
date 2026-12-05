@@ -17,7 +17,8 @@ import {
  * são restringidos; Sugestões é de todos, inclusive o Operacional (LUIZ,
  * 18/11/2026), e por isso nenhum nível a esconde.
  */
-export const FORA_DA_REGRA = new Set<ModuleKey>(["admin", "auditoria", "sugestoes"]);
+// Comunicados (LUIZ, 04/12/2026) também: quem recebe um comunicado precisa poder relê-lo
+export const FORA_DA_REGRA = new Set<ModuleKey>(["admin", "auditoria", "sugestoes", "comunicados"]);
 
 /** As telas na ordem do menu, e por fim as que moram fora dele. */
 export const ORDEM_DAS_TELAS: ModuleKey[] = [

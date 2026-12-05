@@ -13,7 +13,7 @@
 
 export type ModuleKey =
   // base: sempre liberados, fora da venda
-  | "dashboard" | "auditoria" | "configuracoes" | "admin" | "minha_equipe" | "conhecimento" | "sugestoes"
+  | "dashboard" | "auditoria" | "configuracoes" | "admin" | "minha_equipe" | "conhecimento" | "sugestoes" | "comunicados"
   // vendáveis
   | "reunioes" | "acoes" | "salas"
   | "agenda_diario" | "agendas" | "agenda_equipe" | "agenda_historico" | "tempos_movimentos" | "planner"
@@ -144,6 +144,10 @@ export const MODULES: ModuleDef[] = [
   // e comentam; o Proprietário faz a triagem. Tela base e fora do acesso por
   // nível (FORA_DA_REGRA): o Operacional também participa.
   { key: "sugestoes", label: "Sugestões", href: "/sugestoes", group: null, core: true },
+  // Comunicados (LUIZ, 04/12/2026): todos recebem e releem; proprietário e
+  // administrador escrevem e acompanham (a página decide). Tela base, no menu
+  // do usuário e fora do acesso por nível (FORA_DA_REGRA), como Sugestões.
+  { key: "comunicados", label: "Comunicados", href: "/comunicados", group: null, core: true },
 
   { key: "seg_piramide", label: "Pirâmide", href: "/seguranca/piramide", group: "g_seguranca" },
   { key: "seg_acidentes", label: "Acidentes", href: "/seguranca/acidentes", group: "g_seguranca" },
@@ -180,7 +184,7 @@ export const porNome = (a: string, b: string) =>
   || a.localeCompare(b, "pt-BR", { sensitivity: "base" });
 
 /** Telas que existem mas não ficam no menu lateral: moram no menu do usuário (LUIZ, 23/11/2026). */
-export const FORA_DO_MENU: ModuleKey[] = ["conhecimento", "sugestoes"];
+export const FORA_DO_MENU: ModuleKey[] = ["conhecimento", "sugestoes", "comunicados"];
 
 /** Fora da classificação (LUIZ, 23/11/2026): Dashboard sempre abre o menu e Configurações sempre fecha. */
 const posicaoFixa = (key: string) => (key === "dashboard" ? -1 : key === "configuracoes" ? 1 : 0);
