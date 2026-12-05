@@ -9,7 +9,7 @@ import { recusaDeUpload } from "@/lib/uploads";
 import { getPlatformResend } from "@/lib/platform-integrations";
 import { sendMailBatch } from "@/lib/mailer";
 import { appUrl } from "@/lib/app-url";
-import { ABRIR_COMUNICADO, type ComunicadoAberto, type DadosDoComunicado, type StatusComunicado } from "@/lib/comunicados";
+import { ABRIR_COMUNICADO, emailValido, type ComunicadoAberto, type DadosDoComunicado, type StatusComunicado } from "@/lib/comunicados";
 import type { Json } from "@/types/database";
 
 /**
@@ -86,6 +86,46 @@ function textoEmHtml(texto: string): string {
     .join("");
 }
 
+type ClienteDaAction = Awaited<ReturnType<typeof actionContext>>["supabase"];
+
+/**
+ * Manda o comunicado por e-mail a quem está na lista (um por pessoa) e registra
+ * no banco quem recebeu. Endereço fora do formato não vai (derrubaria o lote
+ * inteiro) e volta contado em `invalidos`.
+ */
+async function mandarEmails(
+  supabase: ClienteDaAction, tenantId: string, id: string,
+  destinos: { user_id: string; email: string }[], chave: string,
+): Promise<{ enviados: number; invalidos: number; error?: string }> {
+  const { data: c } = await supabase.from("comunicados").select("titulo, texto").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+  const { apiKey } = await getPlatformResend();
+  const link = `${appUrl()}/comunicados?${ABRIR_COMUNICADO}=${id}`;
+  const titulo = c?.titulo ?? "Comunicado";
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2430;max-width:600px;margin:0 auto;padding:24px">
+<p style="margin:0 0 6px;color:#6b7280;font-size:13px">Comunicado · Manager HUB</p>
+<h1 style="margin:0 0 18px;font-size:21px">${escaparHtml(titulo)}</h1>
+${textoEmHtml(c?.texto ?? "")}
+<p style="margin:22px 0 0"><a href="${link}" style="background:#7c5cff;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;display:inline-block;font-weight:bold">Abrir no Manager HUB</a></p>
+</div>`;
+  const texto = `${titulo}\n\n${c?.texto ?? ""}\n\nAbrir no Manager HUB: ${link}`;
+  const envio = await sendMailBatch({
+    apiKey, to: destinos.map((e) => e.email), subject: titulo, html, text: texto, idempotencyKey: chave,
+  });
+  const saiu = new Set(envio.enviados);
+  const quem = destinos.filter((e) => saiu.has(e.email.trim().toLowerCase())).map((e) => e.user_id);
+  if (quem.length > 0) await supabase.rpc("comunicado_registrar_emails", { p_id: id, p_users: quem });
+  return { enviados: quem.length, invalidos: envio.invalidos.length, error: envio.error };
+}
+
+/** O aviso de e-mail que não saiu, para quem enviou. */
+function avisoDosEmails(r: { enviados: number; invalidos: number; error?: string }, total: number): string | undefined {
+  const partes: string[] = [];
+  if (r.invalidos > 0) partes.push(`${r.invalidos} endereço(s) fora do formato no cadastro (veja em Acompanhar)`);
+  const falhou = total - r.enviados - r.invalidos;
+  if (falhou > 0) partes.push(`${falhou} não saíram${r.error ? `: ${r.error}` : ""}`);
+  return partes.length ? `Alguns e-mails não foram: ${partes.join("; ")}.` : undefined;
+}
+
 /**
  * Envia: o banco fotografa o público e cria os avisos; se o comunicado vai por
  * e-mail, o e-mail sai daqui, um por pessoa, e o banco registra quem recebeu.
@@ -98,32 +138,36 @@ export async function enviarComunicado(id: string): Promise<{ destinatarios?: nu
     if (error) return { error: error.message };
     const r = data as { destinatarios: number; emails: { user_id: string; email: string }[] };
     revalidatePath("/comunicados");
-
     if (!r.emails?.length) return { destinatarios: r.destinatarios, emails: 0 };
+    const envio = await mandarEmails(supabase, tenantId, id, r.emails, `comunicado-${id}`);
+    return { destinatarios: r.destinatarios, emails: envio.enviados, avisoEmail: avisoDosEmails(envio, r.emails.length) };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
 
-    const { data: c } = await supabase.from("comunicados").select("titulo, texto").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
-    const { apiKey } = await getPlatformResend();
-    const link = `${appUrl()}/comunicados?${ABRIR_COMUNICADO}=${id}`;
-    const titulo = c?.titulo ?? "Comunicado";
-    const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2430;max-width:600px;margin:0 auto;padding:24px">
-<p style="margin:0 0 6px;color:#6b7280;font-size:13px">Comunicado · Manager HUB</p>
-<h1 style="margin:0 0 18px;font-size:21px">${escaparHtml(titulo)}</h1>
-${textoEmHtml(c?.texto ?? "")}
-<p style="margin:22px 0 0"><a href="${link}" style="background:#7c5cff;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;display:inline-block;font-weight:bold">Abrir no Manager HUB</a></p>
-</div>`;
-    const texto = `${titulo}\n\n${c?.texto ?? ""}\n\nAbrir no Manager HUB: ${link}`;
-    const envio = await sendMailBatch({
-      apiKey, to: r.emails.map((e) => e.email), subject: titulo, html, text: texto,
-      idempotencyKey: `comunicado-${id}`,
-    });
-    const saiu = new Set(envio.enviados);
-    const quem = r.emails.filter((e) => saiu.has(e.email.trim().toLowerCase())).map((e) => e.user_id);
-    if (quem.length > 0) await supabase.rpc("comunicado_registrar_emails", { p_id: id, p_users: quem });
-    return {
-      destinatarios: r.destinatarios,
-      emails: quem.length,
-      avisoEmail: envio.error ? `O comunicado foi enviado, mas ${r.emails.length - quem.length} e-mail(s) não saíram: ${envio.error}` : undefined,
-    };
+/**
+ * Reenvia o e-mail a quem tem endereço válido e ainda não recebeu (um lote que
+ * falhou, um endereço corrigido no cadastro depois do envio). Quem já recebeu
+ * não recebe de novo.
+ */
+export async function reenviarEmailsDoComunicado(id: string): Promise<{ enviados?: number; avisoEmail?: string; error?: string }> {
+  try {
+    const { supabase, tenantId, role } = await actionContext();
+    if (!gere(role)) return { error: "Só o proprietário e o administrador enviam comunicados." };
+    const { data: c } = await supabase.from("comunicados").select("status, por_email").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+    if (!c || c.status !== "enviado") return { error: "Só um comunicado enviado tem e-mail para reenviar." };
+    if (!c.por_email) return { error: "Este comunicado não foi enviado por e-mail." };
+    const { data } = await fetchAll(() => supabase.from("comunicado_destinatarios")
+      .select("user_id, profiles!comunicado_destinatarios_user_id_fkey(email)")
+      .eq("comunicado_id", id).is("email_em", null).order("user_id"));
+    const destinos = ((data ?? []) as unknown as { user_id: string; profiles: { email: string | null } | null }[])
+      .map((d) => ({ user_id: d.user_id, email: (d.profiles?.email ?? "").trim() }))
+      .filter((d) => emailValido(d.email));
+    if (destinos.length === 0) return { enviados: 0 };
+    const envio = await mandarEmails(supabase, tenantId, id, destinos, `comunicado-${id}-reenvio-${Date.now()}`);
+    revalidatePath("/comunicados");
+    return { enviados: envio.enviados, avisoEmail: avisoDosEmails(envio, destinos.length) };
   } catch (e) {
     return { error: mensagem(e) };
   }
@@ -216,7 +260,9 @@ export async function comunicadoEmDestaque(): Promise<string | null> {
   }
 }
 
-export type DestinatarioDoComunicado = { userId: string; nome: string; vistoEm: string | null; emailEm: string | null };
+/** enviado; valido = tem endereço bom e ainda não recebeu; invalido = endereço fora do formato; sem = sem e-mail */
+export type SituacaoDoEmail = "enviado" | "valido" | "invalido" | "sem";
+export type DestinatarioDoComunicado = { userId: string; nome: string; vistoEm: string | null; emailEm: string | null; email: SituacaoDoEmail };
 
 /** Quem recebeu um comunicado e quem já viu (só quem gere). */
 export async function destinatariosDoComunicado(id: string): Promise<{ pessoas: DestinatarioDoComunicado[] } | { error: string }> {
@@ -224,11 +270,15 @@ export async function destinatariosDoComunicado(id: string): Promise<{ pessoas: 
     const { supabase, role } = await actionContext();
     if (!gere(role)) return { error: "Só o proprietário e o administrador acompanham os comunicados." };
     const { data, error } = await fetchAll(() => supabase.from("comunicado_destinatarios")
-      .select("user_id, visto_em, email_em, profiles!comunicado_destinatarios_user_id_fkey(full_name)")
+      .select("user_id, visto_em, email_em, profiles!comunicado_destinatarios_user_id_fkey(full_name, email)")
       .eq("comunicado_id", id).order("user_id"));
     if (error) return { error: "Não foi possível carregar quem recebeu." };
-    const pessoas = ((data ?? []) as unknown as { user_id: string; visto_em: string | null; email_em: string | null; profiles: { full_name: string | null } | null }[])
-      .map((d) => ({ userId: d.user_id, nome: d.profiles?.full_name ?? "Sem nome", vistoEm: d.visto_em, emailEm: d.email_em }))
+    const pessoas = ((data ?? []) as unknown as { user_id: string; visto_em: string | null; email_em: string | null; profiles: { full_name: string | null; email: string | null } | null }[])
+      .map((d) => {
+        const e = (d.profiles?.email ?? "").trim();
+        const email: SituacaoDoEmail = d.email_em ? "enviado" : !e ? "sem" : emailValido(e) ? "valido" : "invalido";
+        return { userId: d.user_id, nome: d.profiles?.full_name ?? "Sem nome", vistoEm: d.visto_em, emailEm: d.email_em, email };
+      })
       .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
     return { pessoas };
   } catch (e) {

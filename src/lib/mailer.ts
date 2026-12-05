@@ -144,10 +144,14 @@ export async function sendMailBatch(input: {
   html: string;
   text?: string;
   idempotencyKey: string;
-}): Promise<{ enviados: string[]; error?: string }> {
+}): Promise<{ enviados: string[]; invalidos: string[]; error?: string }> {
   const apiKey = input.apiKey?.trim();
-  if (!apiKey) return { enviados: [], error: "integração de e-mail não configurada" };
-  const todos = [...new Set(input.to.map((e) => e.trim().toLowerCase()))].filter((e) => e && e.includes("@"));
+  if (!apiKey) return { enviados: [], invalidos: [], error: "integração de e-mail não configurada" };
+  // um endereço fora do formato faz o Resend recusar o lote INTEIRO (422): fica de fora
+  const unicos = [...new Set(input.to.map((e) => e.trim().toLowerCase()))].filter(Boolean);
+  const valido = (e: string) => /^[^\s@,;<>()"]+@[^\s@,;<>()"]+\.[^\s@,;<>()"]+$/.test(e);
+  const invalidos = unicos.filter((e) => !valido(e));
+  const todos = unicos.filter(valido);
   const enviados: string[] = [];
   let erro: string | undefined;
   for (let i = 0; i < todos.length; i += 100) {
@@ -182,5 +186,5 @@ export async function sendMailBatch(input: {
       erro ??= msg.slice(0, 300);
     }
   }
-  return { enviados, error: erro };
+  return { enviados, invalidos, error: erro };
 }

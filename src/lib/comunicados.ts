@@ -83,6 +83,15 @@ export function rotuloDoDestino(destino: string | null): string | null {
   return DESTINOS_DO_BOTAO.find((d) => d.value === destino)?.label ?? destino;
 }
 
+/**
+ * Endereço que o Resend aceita. Um só fora do formato derruba o LOTE inteiro
+ * (422): no primeiro comunicado, 1 endereço mal cadastrado levou 99 e-mails
+ * válidos junto (05/12/2026). Por isso ele é separado antes de mandar.
+ */
+export function emailValido(email: string | null | undefined): boolean {
+  return !!email && /^[^\s@,;<>()"]+@[^\s@,;<>()"]+\.[^\s@,;<>()"]+$/.test(email.trim());
+}
+
 /** O começo do texto sem as marcações, para listas e para o e-mail. */
 export function resumoDoTexto(texto: string, max = 140): string {
   const limpo = texto

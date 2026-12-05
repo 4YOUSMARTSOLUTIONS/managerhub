@@ -14,14 +14,18 @@ import { confirmDialog } from "@/components/ui/confirm";
 import { ComunicadoModal } from "@/components/comunicados/ComunicadoModal";
 import { ComunicadoEditor } from "@/components/comunicados/ComunicadoEditor";
 import {
-  apagarComunicado, destinatariosDoComunicado, retirarComunicado, urlDoBannerDoComunicado,
-  type DestinatarioDoComunicado,
+  apagarComunicado, destinatariosDoComunicado, reenviarEmailsDoComunicado, retirarComunicado, urlDoBannerDoComunicado,
+  type DestinatarioDoComunicado, type SituacaoDoEmail,
 } from "@/lib/actions/comunicados";
 import { tirarDaUrl } from "@/lib/abrir-pela-url";
 import { aoClicarNaLinha } from "@/lib/linha-clicavel";
 import { formatDate, formatDateTime, shortName } from "@/lib/format";
 import { ABRIR_COMUNICADO, type ComunicadoDaGestao, type ComunicadoRecebido } from "@/lib/comunicados";
 import type { OpcoesPublico } from "@/lib/formularios";
+
+const EMAIL: Record<SituacaoDoEmail, string> = {
+  enviado: "Enviado", valido: "Não saiu", invalido: "E-mail inválido", sem: "Sem e-mail",
+};
 
 const SITUACAO: Record<ComunicadoDaGestao["status"], { label: string; tone: "gray" | "green" }> = {
   rascunho: { label: "Rascunho", tone: "gray" },
@@ -205,6 +209,7 @@ export function ComunicadosManager({
           onVer={() => setAberto(acompanhando.id)}
           onCorrigir={() => void editar(acompanhando)}
           onRetirar={() => void retirar(acompanhando)}
+          onAtualizar={() => router.refresh()}
         />
       )}
     </>
@@ -213,7 +218,7 @@ export function ComunicadosManager({
 
 /** Quem recebeu e quem já abriu um comunicado. */
 function Acompanhamento({
-  c, enviadoPor, onClose, onVer, onCorrigir, onRetirar,
+  c, enviadoPor, onClose, onVer, onCorrigir, onRetirar, onAtualizar,
 }: {
   c: ComunicadoDaGestao;
   enviadoPor: string | null;
@@ -221,10 +226,13 @@ function Acompanhamento({
   onVer: () => void;
   onCorrigir: () => void;
   onRetirar: () => void;
+  onAtualizar: () => void;
 }) {
   const [pessoas, setPessoas] = useState<DestinatarioDoComunicado[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [filtro, setFiltro] = useState<"todos" | "viram" | "faltam">("faltam");
+  const [versao, setVersao] = useState(0);
+  const [reenviando, setReenviando] = useState(false);
 
   useEffect(() => {
     let vivo = true;
@@ -234,7 +242,28 @@ function Acompanhamento({
       else setPessoas(r.pessoas);
     });
     return () => { vivo = false; };
-  }, [c.id]);
+  }, [c.id, versao]);
+
+  // e-mail com endereço bom que ainda não saiu (um lote que falhou, um cadastro corrigido)
+  const semEmailAinda = (pessoas ?? []).filter((p) => p.email === "valido").length;
+  const invalidos = (pessoas ?? []).filter((p) => p.email === "invalido").length;
+
+  async function reenviar() {
+    const ok = await confirmDialog({
+      title: "Reenviar e-mails",
+      message: `O comunicado vai por e-mail para ${semEmailAinda} ${semEmailAinda === 1 ? "pessoa que ainda não recebeu" : "pessoas que ainda não receberam"}. Quem já recebeu não recebe de novo.`,
+      confirmLabel: "Reenviar",
+    });
+    if (!ok) return;
+    setReenviando(true);
+    const r = await reenviarEmailsDoComunicado(c.id);
+    setReenviando(false);
+    if (r.error) { toast.error(r.error); return; }
+    toast.success(`${r.enviados ?? 0} e-mail(s) enviados.`);
+    if (r.avisoEmail) toast.warning(r.avisoEmail);
+    setVersao((v) => v + 1);
+    onAtualizar();
+  }
 
   const lista = (pessoas ?? []).filter((p) => filtro === "todos" || (filtro === "viram" ? !!p.vistoEm : !p.vistoEm));
   const s = SITUACAO[c.status];
@@ -268,6 +297,19 @@ function Acompanhamento({
           {c.por_email && <Field label="Por e-mail">{String(c.emails)}</Field>}
           <Field label="Destaque">{c.destaque ? "Sim, abre ao entrar" : "Não"}</Field>
         </FieldGrid>
+        {c.por_email && c.status === "enviado" && pessoas && (semEmailAinda > 0 || invalidos > 0) && (
+          <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap", background: "var(--surface-2)", borderRadius: 9, padding: "0.7rem 0.9rem", fontSize: "0.84rem" }}>
+            <span style={{ flex: 1, minWidth: 220 }}>
+              {semEmailAinda > 0 && <>{semEmailAinda} {semEmailAinda === 1 ? "pessoa ainda não recebeu" : "pessoas ainda não receberam"} o e-mail. </>}
+              {invalidos > 0 && <>{invalidos} {invalidos === 1 ? "endereço está" : "endereços estão"} fora do formato no cadastro (corrija na ficha do colaborador e reenvie).</>}
+            </span>
+            {semEmailAinda > 0 && (
+              <button type="button" className="btn btn-primary btn-sm" disabled={reenviando} onClick={() => void reenviar()}>
+                {reenviando ? "Reenviando…" : `Reenviar e-mail para ${semEmailAinda}`}
+              </button>
+            )}
+          </div>
+        )}
         <DetailSection title="Quem recebeu">
           <div style={{ display: "flex", gap: "0.3rem", marginBottom: "0.6rem", flexWrap: "wrap" }}>
             {([["faltam", "Ainda não viram"], ["viram", "Viram"], ["todos", "Todos"]] as const).map(([v, l]) => (
@@ -289,7 +331,11 @@ function Acompanhamento({
                     <tr key={p.userId}>
                       <td><span className="cell-trunc" style={{ maxWidth: 260 }} title={p.nome}>{shortName(p.nome)}</span></td>
                       <td className="muted">{p.vistoEm ? formatDateTime(p.vistoEm) : "—"}</td>
-                      {c.por_email && <td className="muted">{p.emailEm ? "Enviado" : "Sem e-mail"}</td>}
+                      {c.por_email && (
+                        <td className="muted">
+                          {p.email === "invalido" ? <Badge tone="amber">{EMAIL.invalido}</Badge> : EMAIL[p.email]}
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
