@@ -64,7 +64,7 @@ const FIELD_LABEL: Record<string, string> = {
   department_id: "Setor", subdepartment_id: "Subsetor", position_id: "Função", position_level_id: "Perfil",
   unit_id: "Unidade", programa_id: "Programa", pilar_id: "Pilar", secao_id: "Seção", bloco_id: "Bloco",
   item_id: "Item", assignee_id: "Responsável", requester_id: "Solicitante", owner_id: "Responsável",
-  role: "Perfil", is_ticket_manager: "Gestor de chamados", is_training_manager: "Gestão de treinamentos", is_hr: "Departamento Pessoal", is_gente: "Área de Gente", is_avaliador_blitz: "Avaliador da blitz", is_ajusta_equipe: "Ajusta equipes do setor", manager_id: "Gestor", ticket_sla_mode: "Modo de SLA",
+  role: "Perfil", is_ticket_manager: "Gestor de chamados", is_training_manager: "Gestão de treinamentos", is_hr: "Departamento Pessoal", is_gente: "Área de Gente", is_avaliador_blitz: "Avaliador da blitz", is_ajusta_equipe: "Ajusta equipes do setor", is_ve_ausentes: "Vê os ausentes do momento", manager_id: "Gestor", ticket_sla_mode: "Modo de SLA",
   room_id: "Sala principal", room_ids: "Salas", salas_faltando: "Salas que faltam", next_date: "Próxima reunião",
   next_time: "Horário da próxima", start_time: "Horário", base_date: "Data-base da agenda",
   last_slot: "Última data cumprida", last_held_on: "Última realizada", series_slot: "Data na agenda",

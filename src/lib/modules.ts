@@ -209,7 +209,7 @@ export const NAV_ORDER: ({ type: "module"; key: ModuleKey } | { type: "group"; k
  * e o acesso por nível (getModuleAccess) vêm depois e só tiram mais telas.
  * O menu (Sidebar) e a escolha da tela inicial usam a mesma regra.
  */
-export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolean; isGente?: boolean; isAjustaEquipe?: boolean; isSeguranca?: boolean; isSuperAdmin: boolean }): boolean {
+export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolean; isGente?: boolean; isAjustaEquipe?: boolean; isSeguranca?: boolean; veAusentes?: boolean; isSuperAdmin: boolean }): boolean {
   // `team_lead` (Gestor) fica FORA de "canManage" de propósito. Gestor tem alçada
   // da própria equipe, não da empresa: nada de Logs do sistema nem de triagem de
   // chamados. O RH (marca `isHr`, não perfil) entra porque Configurações é a única
@@ -229,7 +229,9 @@ export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolea
     // Resultados da equipe não entra na Área de Gente: o público aprovado foi
     // gestor, Gerencial, DP, proprietário e administrador (LUIZ, 03/12/2026)
     case "team_lead_hr": return canLeadTeam || p.isHr || (p.isGente === true && m.key !== "punicoes" && m.key !== "resultados_equipe")
-      || (p.isAjustaEquipe === true && m.key === "configuracoes");
+      || (p.isAjustaEquipe === true && m.key === "configuracoes")
+      // "Vê os ausentes do momento" (LUIZ, 07/12/2026): só a aba Ausentes agora
+      || (p.veAusentes === true && m.key === "absenteismos");
     // Tamanhos: a empresa para DP, Equipe de Segurança e Gerencial; a cadeia para
     // o gestor (o recorte é da página). A Área de Gente não entrou no público
     case "tamanhos": return canLeadTeam || p.isHr || p.isSeguranca === true;

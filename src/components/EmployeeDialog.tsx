@@ -37,6 +37,8 @@ export type EmployeeData = {
   /** marca de avaliador da blitz de trajeto (lança a blitz sem ser gestor) */
   isAvaliadorBlitz?: boolean;
   isAjustaEquipe?: boolean;
+  /** "Vê os ausentes do momento" (07/12/2026) */
+  isVeAusentes?: boolean;
   /** usa o sistema sem ser empregado da folha (sócios diretores, LUIZ 27/11/2026) */
   foraDaFolha?: boolean;
   /** marca do Departamento Pessoal, a antiga "RH" (atribuição, independente do perfil) */
@@ -356,6 +358,20 @@ export function EmployeeDialog({
                       Muda o gestor e o subsetor de quem é do mesmo setor, com data, em Configurações &gt;
                       Colaboradores &gt; Equipes do setor. Não vê o cadastro nem os dados pessoais, e não mexe
                       em função, hierarquia ou desligamento.
+                    </span>
+                  </span>
+                </label>
+                {/* Vê os ausentes do momento (LUIZ, 07/12/2026): quem precisa planejar
+                    sem ser gestor. A trava é no banco (`ausentes_em`), e só owner/admin
+                    concedem (so_administracao_concede_ve_ausentes). */}
+                <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
+                  <input type="checkbox" name="is_ve_ausentes" value="1" defaultChecked={employee?.isVeAusentes ?? false} style={{ marginTop: 3 }} />
+                  <span>
+                    <strong>Vê os ausentes do momento</strong>
+                    <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
+                      Abre Absenteísmos só na aba Ausentes agora: quem está fora numa data, na empresa toda, com o
+                      tipo da ausência e a volta. Não vê lançamentos, atestados nem motivos. A tela entra mesmo
+                      para quem tem acesso restrito.
                     </span>
                   </span>
                 </label>

@@ -426,7 +426,7 @@ const hoje = () => {
  */
 export function AbsenteismosManager({
   rows, pessoas, equipe, tipos, unidades, kindsComRedutor, meuId, podeDecidir, veEmpresa, podeCancelarAprovado, podeImportarHistorico,
-  cruzamentos, abonos, historicoPonto = null, abaInicial,
+  cruzamentos, abonos, historicoPonto = null, abaInicial, abaAusentes,
 }: {
   rows: AbsenteismoRow[];
   /** os da fila do DP que não podem ser aprovados, porque cruzam com outro registro */
@@ -462,6 +462,8 @@ export function AbsenteismosManager({
   historicoPonto?: Record<string, EventoPonto[]> | null;
   /** a aba aberta ao chegar (o aviso do ponto leva a "abonos") */
   abaInicial?: string;
+  /** Ausentes agora (LUIZ, 07/12/2026): quem está fora numa data, a empresa toda */
+  abaAusentes?: React.ReactNode;
 }) {
   const [novo, setNovo] = useState<
     {
@@ -1116,6 +1118,9 @@ export function AbsenteismosManager({
     id: "historico", label: `Histórico (${historico.length})`,
     content: tabela(historico, true, "Nenhum lançamento decidido ainda."),
   });
+  if (abaAusentes) {
+    abas.push({ id: "ausentes", label: "Ausentes agora", content: abaAusentes });
+  }
   if (abonos) {
     abas.push({
       // o número é o que ainda pede alguém agir, não o total da lista

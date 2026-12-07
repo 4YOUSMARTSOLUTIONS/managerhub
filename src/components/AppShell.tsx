@@ -22,6 +22,7 @@ export function AppShell({
   isGente = false,
   isAjustaEquipe = false,
   isSeguranca = false,
+  veAusentes = false,
   isSuperAdmin,
   tenantName,
   userName,
@@ -49,6 +50,8 @@ export function AppShell({
   isAjustaEquipe?: boolean;
   /** Equipe de Segurança: entra na tela Tamanhos */
   isSeguranca?: boolean;
+  /** marca "Vê os ausentes do momento": entra em Absenteísmos só para a aba Ausentes agora */
+  veAusentes?: boolean;
   isSuperAdmin: boolean;
   tenantName: string;
   userName: string | null | undefined;
@@ -95,6 +98,7 @@ export function AppShell({
         isGente={isGente}
         isAjustaEquipe={isAjustaEquipe}
         isSeguranca={isSeguranca}
+        veAusentes={veAusentes}
         isSuperAdmin={isSuperAdmin}
         moduleState={moduleState}
         construction={construction}

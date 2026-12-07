@@ -58,6 +58,11 @@ export type ActiveContext = {
    */
   isAjustaEquipe: boolean;
   /**
+   * marca "Vê os ausentes do momento" (`memberships.is_ve_ausentes`, LUIZ
+   * 07/12/2026): entra em Absenteísmos só para a aba Ausentes agora
+   */
+  veAusentes: boolean;
+  /**
    * equipe de segurança (`seg_equipe`): vê a segurança da empresa inteira e, por
    * isso, não fica travada na própria unidade (LUIZ, 18/11/2026)
    */
@@ -97,7 +102,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
     getIsSuperAdmin(),
     supabase
       .from("memberships")
-      .select("id, role, tenant_id, is_active, is_hr, is_gente, is_avaliador_blitz, is_ajusta_equipe, tenants(*)")
+      .select("id, role, tenant_id, is_active, is_hr, is_gente, is_avaliador_blitz, is_ajusta_equipe, is_ve_ausentes, tenants(*)")
       .eq("user_id", user.id)
       .order("created_at", { ascending: true })
       .limit(1),
@@ -111,6 +116,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
   let isGente = false;
   let isAvaliadorBlitz = false;
   let isAjustaEquipe = false;
+  let veAusentes = false;
   let isAdmin: boolean;
   let membershipId: string | null = null;
 
@@ -134,6 +140,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
     isGente = membership.is_gente === true;
     isAvaliadorBlitz = membership.is_avaliador_blitz === true;
     isAjustaEquipe = membership.is_ajusta_equipe === true;
+    veAusentes = membership.is_ve_ausentes === true;
     isAdmin = role === "owner" || role === "admin";
     membershipId = membership.id;
   }
@@ -211,6 +218,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
     isDp: isAdmin || isHr,
     isAvaliadorBlitz,
     isAjustaEquipe,
+    veAusentes,
     isSeguranca,
     unitScope: { units: allowed, todas: allUnits, allowedUnitIds, unrestricted, activeUnitId, locked: allowed.length === 1 },
     isSuperAdmin,

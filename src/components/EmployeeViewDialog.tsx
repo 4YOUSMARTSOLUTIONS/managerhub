@@ -71,6 +71,7 @@ export function EmployeeViewDialog({
               {employee.isHr && employee.role !== "hr" && <Badge variant="quiet">Departamento Pessoal</Badge>}
               {employee.isGente && <Badge variant="quiet">Área de Gente</Badge>}
               {employee.isAjustaEquipe && <Badge variant="quiet">Ajusta equipes</Badge>}
+              {employee.isVeAusentes && <Badge variant="quiet">Vê ausentes</Badge>}
               {employee.foraDaFolha && <Badge variant="quiet">Fora da folha</Badge>}
             </div>
           </div>

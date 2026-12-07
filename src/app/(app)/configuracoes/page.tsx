@@ -470,6 +470,7 @@ export default async function SettingsPage({
       isTrainingManager: m.is_training_manager,
       isAvaliadorBlitz: m.is_avaliador_blitz,
       isAjustaEquipe: m.is_ajusta_equipe,
+      isVeAusentes: m.is_ve_ausentes,
       foraDaFolha: m.fora_da_folha,
       isHr: m.is_hr,
       isGente: m.is_gente,

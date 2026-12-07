@@ -416,6 +416,8 @@ export type Database = {
           is_training_manager: boolean
           is_avaliador_blitz: boolean
           is_ajusta_equipe: boolean
+          /** "Vê os ausentes do momento" (07/12/2026): a aba Ausentes agora. Só owner/admin concedem. */
+          is_ve_ausentes: boolean
           fora_da_folha: boolean
           manager_id: string | null
           position_id: string | null
@@ -440,6 +442,7 @@ export type Database = {
           is_training_manager?: boolean
           is_avaliador_blitz?: boolean
           is_ajusta_equipe?: boolean
+          is_ve_ausentes?: boolean
           fora_da_folha?: boolean
           manager_id?: string | null
           position_id?: string | null
@@ -464,6 +467,7 @@ export type Database = {
           is_training_manager?: boolean
           is_avaliador_blitz?: boolean
           is_ajusta_equipe?: boolean
+          is_ve_ausentes?: boolean
           fora_da_folha?: boolean
           manager_id?: string | null
           position_id?: string | null
@@ -2569,6 +2573,17 @@ export type Database = {
       comunicado_apagar: { Args: { p_id: string }; Returns: string | null }
       comunicado_marcar_visto: { Args: { p_id: string }; Returns: undefined }
       comunicados_painel: { Args: { p_tenant: string }; Returns: { comunicado_id: string; destinatarios: number; vistos: number; emails: number }[] }
+      // Ausentes agora (07/12/2026): quem não está disponível numa data, a empresa toda.
+      ausentes_em: {
+        Args: { p_tenant: string; p_data: string; p_unidades?: string[] | null }
+        Returns: {
+          user_id: string; nome: string | null; matricula: string | null; setor: string | null; funcao: string | null
+          gestor: string | null; unidades: string | null; tipo: string; desde: string
+          /** null = sem data de retorno */
+          ate: string | null
+          situacao: string; parcial: string | null
+        }[]
+      }
       // Tamanhos de uniforme e EPI (04/12/2026): a escrita é só por estas RPCs.
       tamanhos_salvar: { Args: { p_tenant: string; p_user: string; p_tamanhos: Json }; Returns: number }
       tamanho_peca_salvar: { Args: { p_tenant: string; p_id: string | null; p_nome: string; p_opcoes: string[]; p_ativo?: boolean }; Returns: string }

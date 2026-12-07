@@ -374,6 +374,7 @@ export function UsersManager({
                       {e.isHr && e.role !== "hr" && <Badge variant="quiet">DP</Badge>}
                       {e.isGente && <Badge variant="quiet">Área de Gente</Badge>}
                       {e.isAjustaEquipe && <Badge variant="quiet">Ajusta equipes</Badge>}
+                      {e.isVeAusentes && <Badge variant="quiet">Vê ausentes</Badge>}
                       {e.foraDaFolha && <Badge variant="quiet">Fora da folha</Badge>}
                     </span>
                   </td>

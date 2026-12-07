@@ -59,6 +59,7 @@ export function Sidebar({
   isGente = false,
   isAjustaEquipe = false,
   isSeguranca = false,
+  veAusentes = false,
   isSuperAdmin = false,
   moduleState,
   construction,
@@ -77,6 +78,8 @@ export function Sidebar({
   isAjustaEquipe?: boolean;
   /** Equipe de Segurança (`seg_equipe`): entra na tela Tamanhos */
   isSeguranca?: boolean;
+  /** marca "Vê os ausentes do momento" (`is_ve_ausentes`) */
+  veAusentes?: boolean;
   isSuperAdmin?: boolean;
   /** estado resolvido no servidor (entitlement por unidade) */
   moduleState: Record<ModuleKey, ModuleState>;
@@ -98,7 +101,7 @@ export function Sidebar({
   const visible = (m: ModuleDef) => {
     // owner de plataforma sem empresa: só o Painel ADM
     if (platformOnly) return m.key === "admin";
-    if (!permitidoPeloPapel(m, { role, isHr, isGente, isAjustaEquipe, isSeguranca, isSuperAdmin })) return false;
+    if (!permitidoPeloPapel(m, { role, isHr, isGente, isAjustaEquipe, isSeguranca, veAusentes, isSuperAdmin })) return false;
     return moduleState[m.key] !== "hidden";
   };
 

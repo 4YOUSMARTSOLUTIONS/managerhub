@@ -6,6 +6,7 @@ import { moduleGate } from "@/lib/module-gate";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { AbsenteismosManager, type AbsenteismoRow, type EventoPonto, type LinhaAbono } from "@/components/AbsenteismosManager";
+import { AusentesAgora } from "@/components/AusentesAgora";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 
 /**
@@ -33,7 +34,11 @@ export default async function AbsenteismosPage({
   const gate = await moduleGate("absenteismos");
   if (gate) return gate;
 
-  const { tenant, user, role, unitScope, isDp, isGente } = await requireContext();
+  const { tenant, user, role, unitScope, isDp, isGente, veAusentes } = await requireContext();
+  // Ausentes agora (LUIZ, 07/12/2026): a data de hoje no fuso da empresa, e a
+  // aba que mostra quem está fora (a empresa toda, pelo seletor do topo)
+  const hoje = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(new Date());
+  const abaAusentes = <AusentesAgora hoje={hoje} unidades={effectiveUnitFilter(unitScope)} />;
   const ehDp = isDp;
   // A Área de Gente (LUIZ, 19/11/2026) vê a empresa inteira como o DP, sem
   // agir: a RLS dá a leitura e as RPCs de escrita a recusam
@@ -41,6 +46,16 @@ export default async function AbsenteismosPage({
   // Menu não é autorização: quem digitar a URL na mão para aqui.
   const podeAbrir = veEmpresa || role === "manager" || role === "team_lead";
   const supabase = await createClient();
+
+  // só a marca "Vê os ausentes do momento": a aba Ausentes agora, e nada mais
+  if (!podeAbrir && veAusentes) {
+    return (
+      <div>
+        <PageHeader title="Absenteísmos" subtitle="Ausentes agora: quem está fora numa data" />
+        {abaAusentes}
+      </div>
+    );
+  }
 
   if (!podeAbrir) {
     return (
@@ -64,6 +79,8 @@ export default async function AbsenteismosPage({
           title="Nada para lançar por aqui"
           description="A ausência é lançada pelo gestor da pessoa. Assim que houver alguém sob sua gestão, o formulário aparece nesta tela."
         />
+        {/* o gestor sem equipe ainda acompanha quem está fora */}
+        <div style={{ marginTop: "1.2rem" }}>{abaAusentes}</div>
       </div>
     );
   }
@@ -289,7 +306,8 @@ export default async function AbsenteismosPage({
         abonos={abonos}
         // o histórico do ponto só para quem vê a aba (DP e Área de Gente)
         historicoPonto={abonos ? historicoPonto : null}
-        abaInicial={(await searchParams).aba === "abonos" && abonos ? "abonos" : undefined}
+        abaAusentes={abaAusentes}
+        abaInicial={(await searchParams).aba === "abonos" && abonos ? "abonos" : (await searchParams).aba === "ausentes" ? "ausentes" : undefined}
       />
     </div>
   );
