@@ -705,6 +705,7 @@ export function FeriasManager({
       {detalhe && (
         <DetalheFerias
           row={detalhe} anterior={anteriorDe(detalhe)} meuId={meuId} ehDp={ehDp} ehOwner={ehOwner}
+          decide={decideOPedido(detalhe)}
           onFechar={() => setDetalhe(null)}
           onReenviar={(r) => { setDetalhe(null); setReenvio(r); }}
           onReagendar={(r) => { setDetalhe(null); setReagendando(r); }}
@@ -722,7 +723,9 @@ export function FeriasManager({
         <NotaDialog
           titulo={nota.acao === "devolver" ? "Devolver a previsão" : "Cancelar a previsão"}
           descricao={nota.acao === "devolver"
-            ? `A previsão de ${shortName(nota.row.fullName)} volta para correção de quem abriu.`
+            ? nota.row.status === "aprovada"
+              ? `A previsão de ${shortName(nota.row.fullName)} sai da fila de efetivação do DP e volta para correção de quem abriu. Corrigida, passa de novo pela aprovação do gestor.`
+              : `A previsão de ${shortName(nota.row.fullName)} volta para correção de quem abriu.`
             : `As férias de ${shortName(nota.row.fullName)} de ${formatDate(nota.row.startDate)} a ${formatDate(nota.row.endDate)} serão canceladas.`}
           rotuloConfirmar={nota.acao === "devolver" ? "Devolver" : "Cancelar previsão"}
           onConfirmar={async (texto) => {
@@ -1790,7 +1793,7 @@ function NotaReagendamento({ row, anterior }: { row: FeriasRow; anterior: Ferias
 }
 
 function DetalheFerias({
-  row, anterior, meuId, ehDp, ehOwner, onFechar, onReenviar, onReagendar, onEfetivar, onDevolver, onCancelar,
+  row, anterior, meuId, ehDp, ehOwner, decide, onFechar, onReenviar, onReagendar, onEfetivar, onDevolver, onCancelar,
 }: {
   row: FeriasRow;
   /** a previsão que este reagendamento troca */
@@ -1798,6 +1801,8 @@ function DetalheFerias({
   meuId: string;
   ehDp: boolean;
   ehOwner: boolean;
+  /** quem vê decide esta pessoa: o DP ou o gestor da cadeia (`ferias_decidir`) */
+  decide: boolean;
   onFechar: () => void;
   onReenviar: (r: FeriasRow) => void;
   onReagendar: (r: FeriasRow) => void;
@@ -1872,15 +1877,17 @@ function DetalheFerias({
                 <Ban size={13} aria-hidden /> Cancelar
               </button>
             )}
+            {/* aguardando o DP: o gestor da cadeia também devolve para correção,
+                até o DP efetivar (LUIZ, 07/12/2026); efetivar é só do DP */}
+            {row.status === "aprovada" && (ehDp || decide) && (
+              <button type="button" className="btn btn-warning btn-sm" onClick={() => onDevolver(row)}>
+                <Undo2 size={13} aria-hidden /> Devolver
+              </button>
+            )}
             {row.status === "aprovada" && ehDp && (
-              <>
-                <button type="button" className="btn btn-warning btn-sm" onClick={() => onDevolver(row)}>
-                  <Undo2 size={13} aria-hidden /> Devolver
-                </button>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => onEfetivar(row)}>
-                  <Send size={13} aria-hidden /> Efetivar
-                </button>
-              </>
+              <button type="button" className="btn btn-primary btn-sm" onClick={() => onEfetivar(row)}>
+                <Send size={13} aria-hidden /> Efetivar
+              </button>
             )}
           </div>
         </>
