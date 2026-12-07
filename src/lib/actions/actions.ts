@@ -555,9 +555,13 @@ export type AnexoDoComentario = { id: string; filename: string; path: string; mi
 export type TimelineEvent = { id: string; type: string; actorId: string | null; actorName: string | null; body: string | null; meta: Record<string, unknown>; createdAt: string; anexos: AnexoDoComentario[] };
 export type PendingReq = { id: string; type: string; newDueDate: string | null; note: string | null; requestedByName: string | null; createdAt: string };
 
-export async function getDemandaTimeline(demandaId: string): Promise<{ events: TimelineEvent[]; requests: PendingReq[]; status: Enums<"action_status">; dueDate: string | null }> {
+export async function getDemandaTimeline(demandaId: string): Promise<{
+  events: TimelineEvent[]; requests: PendingReq[]; status: Enums<"action_status">; dueDate: string | null;
+  /** a parte de cada responsável, lida de novo: aprovar ou reprovar uma parte muda isto (LUIZ, 07/12/2026) */
+  assigneeStates: { id: string; name: string; doneRequestedAt: string | null; completedAt: string | null }[];
+}> {
   const { supabase, tenantId } = await actionContext();
-  const [{ data: events }, { data: reqs }, { data: profs }, { data: dem }, { data: anexos }] = await Promise.all([
+  const [{ data: events }, { data: reqs }, { data: profs }, { data: dem }, { data: anexos }, { data: partes }] = await Promise.all([
     supabase.from("demanda_events").select("id, type, actor_id, body, meta, created_at").eq("demanda_id", demandaId).order("created_at", { ascending: true }),
     supabase.from("demanda_requests").select("id, type, new_due_date, note, requested_by, created_at").eq("demanda_id", demandaId).eq("status", "pending"),
     // fetchAll: a empresa passa de 1000 vínculos e o autor que ficasse de fora
@@ -567,6 +571,7 @@ export async function getDemandaTimeline(demandaId: string): Promise<{ events: T
     // os arquivos que vieram com os comentários (a RLS segue a visibilidade da ação)
     supabase.from("action_attachments").select("id, event_id, filename, path, content_type")
       .eq("demanda_id", demandaId).not("event_id", "is", null).order("created_at", { ascending: true }),
+    supabase.from("action_demanda_assignees").select("user_id, done_requested_at, completed_at").eq("demanda_id", demandaId),
   ]);
   // miniatura das imagens que o navegador desenha (HEIC só o Safari): um
   // endereço assinado para cada, de uma vez
@@ -599,6 +604,10 @@ export async function getDemandaTimeline(demandaId: string): Promise<{ events: T
     requests: (reqs ?? []).map((r) => ({ id: r.id, type: r.type, newDueDate: r.new_due_date, note: r.note, requestedByName: r.requested_by ? nameById.get(r.requested_by) ?? null : null, createdAt: r.created_at })),
     status: (dem?.status ?? "open") as Enums<"action_status">,
     dueDate: dem?.due_date ?? null,
+    // na ordem da lista (acoes_da_pagina): pelo nome
+    assigneeStates: (partes ?? [])
+      .map((x) => ({ id: x.user_id, name: nameById.get(x.user_id) ?? "—", doneRequestedAt: x.done_requested_at, completedAt: x.completed_at }))
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR") || a.id.localeCompare(b.id)),
   };
 }
 

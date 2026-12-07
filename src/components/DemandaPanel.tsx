@@ -120,6 +120,10 @@ export function DemandaPanel({
   const [requests, setRequests] = useState<PendingReq[]>([]);
   const [status, setStatus] = useState<Enums<"action_status">>("open");
   const [due, setDue] = useState<string | null>(null);
+  // A parte de cada responsável. Começa com o que a lista mandou ao abrir e é
+  // relida a cada ação, como status e prazo: antes ficava a foto da abertura, e
+  // aprovar uma parte não mudava nada na tela até fechar e abrir (LUIZ, 07/12/2026).
+  const [partes, setPartes] = useState<AssigneeState[]>([]);
   // o painel recebe um retrato da ação feito na hora do clique; sem estado local o
   // problema recém-salvo só apareceria ao reabrir
   const [problema, setProblema] = useState<string | null>(null);
@@ -136,12 +140,12 @@ export function DemandaPanel({
   const [pending, start] = useTransition();
   const router = useRouter();
 
-  const load = (id: string) => getDemandaTimeline(id).then((r) => { setEvents(r.events); setRequests(r.requests); setStatus(r.status); setDue(r.dueDate); });
+  const load = (id: string) => getDemandaTimeline(id).then((r) => { setEvents(r.events); setRequests(r.requests); setStatus(r.status); setDue(r.dueDate); setPartes(r.assigneeStates); });
 
   useEffect(() => {
     if (open && demanda) {
       setComment(""); limparAnexos(); setMode("");  setNote(""); setDueInput(""); setError("");
-      setStatus(demanda.status); setDue(demanda.dueDate); setProblema(demanda.problem);
+      setStatus(demanda.status); setDue(demanda.dueDate); setProblema(demanda.problem); setPartes(demanda.assigneeStates);
       setReassignIds(demanda.assigneeIds);
       load(demanda.id);
     }
@@ -163,7 +167,7 @@ export function DemandaPanel({
   const hasPendingReatribuicao = requests.some((r) => r.type === "reatribuicao");
   // aguardando = pedido de prazo/reatribuição OU parte enviada sem aprovação, como
   // na lista: sem a parte enviada, o topo dizia "Atrasada" e a lista "Aguardando"
-  const parteEmAprovacao = demanda.assigneeStates.some((a) => !!a.doneRequestedAt && !a.completedAt);
+  const parteEmAprovacao = partes.some((a) => !!a.doneRequestedAt && !a.completedAt);
   const eff = effStatus(status, overdue, requests.length > 0 || parteEmAprovacao);
 
   // a criação vira a linha de autoria no cabeçalho; o histórico fica só com o
@@ -273,11 +277,11 @@ export function DemandaPanel({
           ))}
 
           {/* Conclusão por responsável */}
-          {demanda.assigneeStates.length > 0 && (
+          {partes.length > 0 && (
             <div>
               <label className="label">Conclusão por responsável</label>
               <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                {demanda.assigneeStates.map((a) => {
+                {partes.map((a) => {
                   const aEff = assigneeEffStatus(a, due, status === "cancelled");
                   const awaiting = !!a.doneRequestedAt && !a.completedAt;
                   const aOverdue = !!due && !a.completedAt && status !== "cancelled" && isOverdue(due);
@@ -291,12 +295,12 @@ export function DemandaPanel({
                           <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={() => run(() => demandaAssigneeSubmit(demanda.id))}>
                             {/* "minha parte" só faz sentido quando há partes de
                                 outras pessoas; sozinho, concluir é concluir */}
-                            {demanda.assigneeStates.length > 1 ? "Concluí minha parte" : "Concluir"}
+                            {partes.length > 1 ? "Concluí minha parte" : "Concluir"}
                           </button>
                         ) : (
                           /* com UM responsável o selo repete o do topo da ação;
                              com vários ele diz quem já concluiu a sua parte */
-                          demanda.assigneeStates.length > 1 && <EffStatusBadge eff={aEff} overdue={aOverdue} />
+                          partes.length > 1 && <EffStatusBadge eff={aEff} overdue={aOverdue} />
                         )}
                       </div>
                       {a.id === currentUserId && awaiting && (
