@@ -84,6 +84,8 @@ export function SegAcidenteDialog({
   );
   const [buscaCid, setBuscaCid] = useState("");
   const [resultadosCid, setResultadosCid] = useState<{ code: string; description: string }[]>([]);
+  // o termo da última busca que voltou vazia: sem o aviso, parecia que o botão não fazia nada
+  const [cidSemResultado, setCidSemResultado] = useState("");
   const [dias, setDias] = useState(editando?.diasAfastamento != null ? String(editando.diasAfastamento) : "");
   const [afastamentoDe, setAfastamentoDe] = useState(editando?.afastamentoDe ?? "");
   const [retorno, setRetorno] = useState(editando?.retornoEm ?? "");
@@ -100,6 +102,7 @@ export function SegAcidenteDialog({
     iniciar(async () => {
       const r = await buscarCid(buscaCid);
       setResultadosCid(r);
+      setCidSemResultado(r.length === 0 && buscaCid.trim().length >= 2 ? buscaCid.trim() : "");
     });
   };
 
@@ -340,13 +343,18 @@ export function SegAcidenteDialog({
                     <input
                       className="input" value={buscaCid}
                       placeholder="Buscar por código ou descrição…"
-                      onChange={(e) => setBuscaCid(e.target.value)}
+                      onChange={(e) => { setBuscaCid(e.target.value); setCidSemResultado(""); }}
                       onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); procurarCid(); } }}
                     />
                     <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={procurarCid}>
                       <Search size={15} /> Buscar
                     </button>
                   </div>
+                  {cidSemResultado && (
+                    <p role="status" className="soft" style={{ margin: "0.4rem 0 0", fontSize: "0.8rem" }}>
+                      Nenhum CID encontrado para &quot;{cidSemResultado}&quot;.
+                    </p>
+                  )}
                   {resultadosCid.length > 0 && (
                     <div style={{ marginTop: "0.4rem", maxHeight: 160, overflowY: "auto", border: "1px solid var(--border)", borderRadius: "var(--mh-radius-md)" }}>
                       {resultadosCid.map((c) => (

@@ -1703,7 +1703,11 @@ function BuscaCid({
   destaque?: boolean;
 }) {
   const [q, setQ] = useState("");
-  const [opcoes, setOpcoes] = useState<{ code: string; description: string }[]>([]);
+  // O resultado guarda o termo a que responde: sem isso, "nada encontrado" e
+  // "ainda buscando" eram a mesma tela vazia, e a busca parecia não rodar.
+  const [resultado, setResultado] = useState<{
+    termo: string; opcoes: { code: string; description: string }[]; falhou?: boolean;
+  } | null>(null);
   const [aberto, setAberto] = useState(false);
 
   useEffect(() => {
@@ -1711,12 +1715,21 @@ function BuscaCid({
     if (termo.length < 2) return;
     let vivo = true;
     const h = setTimeout(() => {
-      buscarCid(termo).then((r) => { if (vivo) setOpcoes(r); });
+      buscarCid(termo)
+        .then((r) => { if (vivo) setResultado({ termo, opcoes: r }); })
+        .catch(() => { if (vivo) setResultado({ termo, opcoes: [], falhou: true }); });
     }, 250);
     return () => { vivo = false; clearTimeout(h); };
   }, [q]);
 
-  const visiveis = q.trim().length >= 2 ? opcoes : [];
+  const termo = q.trim();
+  const pronto = termo.length >= 2 && resultado?.termo === termo ? resultado : null;
+  const visiveis = pronto?.opcoes ?? [];
+  const aviso = termo.length < 2 ? ""
+    : !pronto ? "Buscando…"
+    : pronto.falhou ? "Não foi possível buscar agora. Tente de novo."
+    : visiveis.length === 0 ? `Nenhum CID encontrado para "${termo}". Confira o código no atestado.`
+    : "";
 
   const handleBlur = (e: React.FocusEvent<HTMLDivElement>) => {
     if (!e.currentTarget.contains(e.relatedTarget as Node)) { setAberto(false); setQ(""); }
@@ -1746,8 +1759,11 @@ function BuscaCid({
           onChange={(e) => { setQ(e.target.value); setAberto(true); }}
         />
       )}
-      {aberto && !code && visiveis.length > 0 && (
+      {aberto && !code && (visiveis.length > 0 || aviso) && (
         <div style={{ position: "absolute", top: "calc(100% + 4px)", left: 0, right: 0, minWidth: 260, zIndex: 20, background: "var(--surface)", border: "1px solid var(--border)", borderRadius: 9, boxShadow: "var(--mh-shadow-e3)", maxHeight: 240, overflowY: "auto" }}>
+          {aviso && (
+            <div role="status" className="soft" style={{ padding: "0.55rem 0.7rem", fontSize: "0.82rem" }}>{aviso}</div>
+          )}
           {visiveis.map((o) => (
             <button
               key={o.code}

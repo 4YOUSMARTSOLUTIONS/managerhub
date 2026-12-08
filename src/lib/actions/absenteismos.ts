@@ -943,6 +943,17 @@ export async function buscarCid(q: string): Promise<{ code: string; description:
   const termo = q.trim();
   if (termo.length < 2) return [];
   const { supabase } = await actionContext();
+  // Código digitado sem o ponto, como vem em muito atestado ("J111", "U071"):
+  // a tabela guarda "J11.1". Mesma regra da leitura com IA (atestado-ia.ts).
+  const codigo = /^([A-Za-z]\d{2})\.?(\d)$/.exec(termo.replace(/\s+/g, ""));
+  if (codigo) {
+    const { data } = await supabase
+      .from("cid10")
+      .select("code, description")
+      .eq("code", `${codigo[1].toUpperCase()}.${codigo[2]}`)
+      .limit(1);
+    if (data?.length) return data;
+  }
   // vírgula e parêntese quebrariam a sintaxe do `.or()` do PostgREST
   const escapado = termo.replace(/[%_\\]/g, "\\$&").replace(/[,()]/g, " ").trim();
   if (escapado.length < 2) return [];
