@@ -49,7 +49,10 @@ export function NovaPublicacao({
 
   const ocupado = enviando || preparando;
   const ehReconhecimento = reconhecendo && reconhecidos.length > 0;
-  const pronto = ehReconhecimento ? texto.trim().length > 0 : texto.trim().length > 0 || fotos.length > 0;
+  const temAlgo = texto.trim().length > 0 || fotos.length > 0 || reconhecidos.length > 0;
+  // o que falta para publicar, dito na tela ao clicar (o botão apagado sem
+  // explicação confundia: LUIZ, 07/12/2026)
+  const [falta, setFalta] = useState<string | null>(null);
 
   async function escolherFotos(lista: FileList | null) {
     const escolhidas = Array.from(lista ?? []);
@@ -76,7 +79,22 @@ export function NovaPublicacao({
   }
 
   async function publicar() {
-    if (!pronto || ocupado) return;
+    if (ocupado) return;
+    if (reconhecendo && reconhecidos.length === 0) {
+      setFalta("Escolha quem você quer reconhecer.");
+      return;
+    }
+    if (ehReconhecimento && !texto.trim()) {
+      setFalta("Para publicar o reconhecimento, escreva o motivo no campo de texto.");
+      campo.current?.focus();
+      return;
+    }
+    if (!texto.trim() && fotos.length === 0) {
+      setFalta("Escreva algo ou escolha uma foto.");
+      campo.current?.focus();
+      return;
+    }
+    setFalta(null);
     if (!(await garantir("publicar"))) return;
     enviar();
   }
@@ -112,7 +130,7 @@ export function NovaPublicacao({
             rows={texto ? 4 : 2}
             maxLength={MAX_TEXTO}
             value={texto}
-            onChange={(e) => setTexto(e.target.value)}
+            onChange={(e) => { setTexto(e.target.value); setFalta(null); }}
             disabled={enviando}
             placeholder={ehReconhecimento
               ? `Conte por que ${reconhecidos.length === 1 ? shortName(reconhecidos[0].nome) : "essas pessoas"} merece${reconhecidos.length === 1 ? "" : "m"} o reconhecimento`
@@ -127,8 +145,8 @@ export function NovaPublicacao({
           pessoas={pessoas}
           meuId={eu.id}
           escolhidos={reconhecidos}
-          onMudar={setReconhecidos}
-          onFechar={() => { setReconhecendo(false); setReconhecidos([]); }}
+          onMudar={(p) => { setReconhecidos(p); setFalta(null); }}
+          onFechar={() => { setReconhecendo(false); setReconhecidos([]); setFalta(null); }}
         />
       )}
 
@@ -153,17 +171,20 @@ export function NovaPublicacao({
           title={`Até ${MAX_FOTOS} fotos`} style={{ gap: "0.35rem" }}>
           {preparando ? <Loader2 size={15} className="spin" /> : <ImagePlus size={15} />} Foto
         </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setReconhecendo((v) => !v)} disabled={enviando}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setReconhecendo((v) => !v); setFalta(null); }} disabled={enviando}
           aria-pressed={reconhecendo} style={{ gap: "0.35rem", color: reconhecendo ? "var(--mh-warning)" : undefined }}>
-          <Award size={15} /> Reconhecer<span className="so-desktop">&nbsp;alguém</span>
+          <Award size={15} /> <span>Reconhecer<span className="so-desktop"> alguém</span></span>
         </button>
         <EmojiPicker campoRef={campo} onChange={setTexto} desabilitado={enviando} />
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => void publicar()} disabled={!pronto || ocupado || (reconhecendo && reconhecidos.length === 0)}>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => void publicar()} disabled={ocupado || !temAlgo}>
           {enviando ? "Publicando…" : "Publicar"}
         </button>
       </div>
 
+      {falta && (
+        <p className="inicio-recuo" role="alert" style={{ margin: "0.45rem 0 0", fontSize: "0.8rem", color: "var(--mh-warning)" }}>{falta}</p>
+      )}
       <div className="inicio-recuo" style={{ marginTop: "0.45rem" }}>
         <LinkRegrasDeUso />
       </div>
