@@ -37,6 +37,8 @@ export function destinoDaNotificacao(n: {
   // abono ou compensação para lançar (ou retirar) no ponto: a aba da Área de Gente
   if (n.type === "absenteismo_ponto") return "/absenteismos?aba=abonos";
   if (n.type.startsWith("absenteismo_")) return "/absenteismos";
+  // ações dos feedbacks (check de ações, 08/12/2026)
+  if (n.type.startsWith("pdi_")) return "/feedbacks?aba=acoes";
   if (n.type.startsWith("ferias_")) return "/ferias";
   // quem não tem e-mail cadastrado é o RH que resolve, na ficha do colaborador
   if (n.type === "senha_sem_email") return "/configuracoes?aba=usuarios";

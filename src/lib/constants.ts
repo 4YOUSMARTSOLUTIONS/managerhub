@@ -473,7 +473,7 @@ export const FEEDBACK_APPLIED_LABEL = { registrado: "Registrado", aplicado: "Apl
 export const PDI_STATUS_LABEL: Record<Enums<"pdi_action_status">, string> = {
   pendente: "Pendente",
   em_andamento: "Em andamento",
-  conclusao_solicitada: "Conclusão solicitada",
+  conclusao_solicitada: "Aguardando confirmação",
   concluida: "Concluída",
   cancelada: "Cancelada",
 };
@@ -482,7 +482,8 @@ export const PDI_STATUS_TONE: Record<Enums<"pdi_action_status">, Tone> = {
   em_andamento: "blue",
   conclusao_solicitada: "amber",
   concluida: "green",
-  cancelada: "red",
+  // cancelada não pede ação de ninguém: sem cor (DESIGN.md)
+  cancelada: "gray",
 };
 
 // ---------- Checklists ----------

@@ -1296,10 +1296,12 @@ export type Database = {
         Update: { id?: string; tenant_id?: string; department_id?: string; position_id?: string; cadence_days?: number; updated_at?: string }
         Relationships: []
       }
+      // Ações dos feedbacks (PDI, feedback pontual e sessão). Desde 08/12/2026:
+      // `source_session_id` e `responsavel_id` (nulo = o colaborador).
       pdi_actions: {
-        Row: { id: string; tenant_id: string; subject_user_id: string; created_by: string; source_feedback_id: string | null; title: string; description: string | null; status: Database["public"]["Enums"]["pdi_action_status"]; due_date: string | null; completed_at: string | null; completed_by: string | null; created_at: string; updated_at: string }
-        Insert: { id?: string; tenant_id: string; subject_user_id: string; created_by: string; source_feedback_id?: string | null; title: string; description?: string | null; status?: Database["public"]["Enums"]["pdi_action_status"]; due_date?: string | null; completed_at?: string | null; completed_by?: string | null; created_at?: string; updated_at?: string }
-        Update: { id?: string; tenant_id?: string; subject_user_id?: string; created_by?: string; source_feedback_id?: string | null; title?: string; description?: string | null; status?: Database["public"]["Enums"]["pdi_action_status"]; due_date?: string | null; completed_at?: string | null; completed_by?: string | null; created_at?: string; updated_at?: string }
+        Row: { id: string; tenant_id: string; subject_user_id: string; created_by: string; source_feedback_id: string | null; source_session_id: string | null; responsavel_id: string | null; title: string; description: string | null; status: Database["public"]["Enums"]["pdi_action_status"]; due_date: string | null; completed_at: string | null; completed_by: string | null; created_at: string; updated_at: string }
+        Insert: { id?: string; tenant_id: string; subject_user_id: string; created_by: string; source_feedback_id?: string | null; source_session_id?: string | null; responsavel_id?: string | null; title: string; description?: string | null; status?: Database["public"]["Enums"]["pdi_action_status"]; due_date?: string | null; completed_at?: string | null; completed_by?: string | null; created_at?: string; updated_at?: string }
+        Update: { id?: string; tenant_id?: string; subject_user_id?: string; created_by?: string; source_feedback_id?: string | null; source_session_id?: string | null; responsavel_id?: string | null; title?: string; description?: string | null; status?: Database["public"]["Enums"]["pdi_action_status"]; due_date?: string | null; completed_at?: string | null; completed_by?: string | null; created_at?: string; updated_at?: string }
         Relationships: []
       }
       pdi_action_comments: {

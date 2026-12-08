@@ -6,7 +6,11 @@ import { FeedbacksManager, type FeedbackRow, type SessionRow, type Opt, type Com
 import { moduleGate } from "@/lib/module-gate";
 import { fetchAll } from "@/lib/supabase/fetch-all";
 
-export default async function FeedbacksPage() {
+export default async function FeedbacksPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ aba?: string }>;
+}) {
   const gate = await moduleGate("feedbacks");
   if (gate) return gate;
 
@@ -44,7 +48,7 @@ export default async function FeedbacksPage() {
     supabase
       .from("pdi_actions")
       .select(
-        "id, subject_user_id, created_by, source_feedback_id, title, description, status, due_date, completed_at, created_at, subject:profiles!pdi_actions_subject_user_id_fkey(full_name), author:profiles!pdi_actions_created_by_fkey(full_name), comments:pdi_action_comments(id, author_id, body, created_at, author:profiles!pdi_action_comments_author_id_fkey(full_name))",
+        "id, subject_user_id, created_by, source_feedback_id, source_session_id, responsavel_id, title, description, status, due_date, completed_at, created_at, subject:profiles!pdi_actions_subject_user_id_fkey(full_name), author:profiles!pdi_actions_created_by_fkey(full_name), responsavel:profiles!pdi_actions_responsavel_id_fkey(full_name), comments:pdi_action_comments(id, author_id, body, created_at, author:profiles!pdi_action_comments_author_id_fkey(full_name))",
       )
       .eq("tenant_id", tenant.id)
       .order("created_at", { ascending: false }),
@@ -123,6 +127,11 @@ export default async function FeedbacksPage() {
     authorId: a.created_by,
     authorName: (a.author as unknown as { full_name: string | null } | null)?.full_name ?? "—",
     sourceFeedbackId: a.source_feedback_id,
+    sourceSessionId: a.source_session_id,
+    responsavelId: a.responsavel_id,
+    responsavelName: a.responsavel_id
+      ? (a.responsavel as unknown as { full_name: string | null } | null)?.full_name ?? null
+      : null,
     title: a.title,
     description: a.description,
     status: a.status,
@@ -162,6 +171,8 @@ export default async function FeedbacksPage() {
         pdiActions={pdiActions}
         cadenceRules={cadenceRules}
         memberOrg={memberOrg}
+        // o aviso do sininho de uma ação leva à aba Ações (check de ações, 08/12/2026)
+        abaInicial={(await searchParams).aba === "acoes" ? "acoes" : undefined}
       />
     </div>
   );

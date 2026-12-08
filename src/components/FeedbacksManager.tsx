@@ -28,6 +28,7 @@ import { MIMES_ANEXO, TAMANHO_ANEXO } from "@/lib/uploads";
 import { shortName, formatDate, formatDateTime } from "@/lib/format";
 import type { Enums } from "@/types/database";
 import { confirmDialog } from "@/components/ui/confirm";
+import { AcoesDaOrigem, AcoesView } from "@/components/feedbacks/AcoesDosFeedbacks";
 
 export type Opt = { id: string; name: string };
 export type CompOpt = { id: string; name: string; active: boolean };
@@ -54,6 +55,11 @@ export type PdiActionRow = {
   id: string; subjectId: string; subjectName: string; authorId: string; authorName: string;
   sourceFeedbackId: string | null; title: string; description: string | null;
   status: Enums<"pdi_action_status">; dueDate: string | null; completedAt: string | null; comments: PdiComment[];
+  /** a sessão 1:1 de origem (check de ações, 08/12/2026) */
+  sourceSessionId: string | null;
+  /** nulo = o próprio colaborador; senão o gestor responsável */
+  responsavelId: string | null;
+  responsavelName: string | null;
 };
 export type CadenceRule = { deptId: string; posId: string; days: number };
 export type MemberOrg = Record<string, { deptId: string | null; posId: string | null }>;
@@ -88,7 +94,7 @@ function daysSince(dateStr: string | null): number | null {
   return Math.floor(ms / 86400000);
 }
 
-export function FeedbacksManager({ feedbacks, sessions, subjectOptions, allSubjects, competencies, currentUserId, isAdmin, canManage, aiEnabled, pdiActions, cadenceRules, memberOrg }: {
+export function FeedbacksManager({ feedbacks, sessions, subjectOptions, allSubjects, competencies, currentUserId, isAdmin, canManage, aiEnabled, pdiActions, cadenceRules, memberOrg, abaInicial }: {
   feedbacks: FeedbackRow[];
   sessions: SessionRow[];
   subjectOptions: Opt[];
@@ -101,10 +107,12 @@ export function FeedbacksManager({ feedbacks, sessions, subjectOptions, allSubje
   pdiActions: PdiActionRow[];
   cadenceRules: CadenceRule[];
   memberOrg: MemberOrg;
+  /** a aba aberta ao chegar (o aviso de uma ação leva a "acoes") */
+  abaInicial?: string;
 }) {
   const [fbDialog, setFbDialog] = useState<{ mode: "new" | "edit"; row?: FeedbackRow } | null>(null);
   const [sessDialog, setSessDialog] = useState<{ mode: "new" | "edit"; row?: SessionRow } | null>(null);
-  const [pdiDialog, setPdiDialog] = useState<{ mode: "new" | "edit"; row?: PdiActionRow; presetSubjectId?: string; presetFeedbackId?: string } | null>(null);
+  const [pdiDialog, setPdiDialog] = useState<{ mode: "new" | "edit"; row?: PdiActionRow; presetSubjectId?: string; presetFeedbackId?: string; presetSessionId?: string } | null>(null);
   const [fbDetailId, setFbDetailId] = useState<string | null>(null);
   const [sessDetailId, setSessDetailId] = useState<string | null>(null);
   const [pdiDetailId, setPdiDetailId] = useState<string | null>(null);
@@ -127,11 +135,14 @@ export function FeedbacksManager({ feedbacks, sessions, subjectOptions, allSubje
   const canEditSess = (s: SessionRow) => isAdmin || s.authorId === currentUserId;
   const managesSubject = (subjectId: string) => isAdmin || rosterIds.has(subjectId);
 
-  // PDI: ações da minha equipe (roster) + as minhas próprias
+  // ações: as da minha equipe (roster), as minhas e as sob a minha responsabilidade
   const pdiVisible = useMemo(
-    () => pdiActions.filter((a) => rosterIds.has(a.subjectId) || a.subjectId === currentUserId),
+    () => pdiActions.filter((a) => rosterIds.has(a.subjectId) || a.subjectId === currentUserId || a.responsavelId === currentUserId),
     [pdiActions, rosterIds, currentUserId],
   );
+  const acoesDaSessao = (id: string) => pdiActions.filter((a) => a.sourceSessionId === id);
+  const acoesDoFeedback = (id: string) => pdiActions.filter((a) => a.sourceFeedbackId === id);
+  const abrirAcao = (a: PdiActionRow) => { setFbDetailId(null); setSessDetailId(null); setPdiDetailId(a.id); };
 
   const tabs: Tab[] = [];
   if (canManage) {
@@ -150,13 +161,17 @@ export function FeedbacksManager({ feedbacks, sessions, subjectOptions, allSubje
         onNew={() => setSessDialog({ mode: "new" })} onOpen={(s) => setSessDetailId(s.id)} />,
     });
   }
+  // o check de ações (LUIZ, 08/12/2026): PDI e ações das sessões e dos feedbacks numa lista só
   tabs.push({
-    id: "pdi", label: "PDI",
-    content: <PdiView actions={pdiVisible} canManage={canManage} onNew={() => setPdiDialog({ mode: "new" })} onOpen={(a) => setPdiDetailId(a.id)} />,
+    id: "acoes", label: "Ações",
+    content: <AcoesView actions={pdiVisible} sessions={sessions} feedbacks={feedbacks} roster={roster}
+      currentUserId={currentUserId} canManage={canManage}
+      onOpen={(a) => setPdiDetailId(a.id)} onNew={() => setPdiDialog({ mode: "new" })} />,
   });
   tabs.push({
     id: "recebidos", label: "Recebidos",
-    content: <ReceivedView feedbacks={receivedFb} sessions={receivedSess} compName={compName} />,
+    content: <ReceivedView feedbacks={receivedFb} sessions={receivedSess} compName={compName}
+      acoesDaSessao={acoesDaSessao} acoesDoFeedback={acoesDoFeedback} onOpenAcao={abrirAcao} />,
   });
 
   return (
@@ -169,7 +184,7 @@ export function FeedbacksManager({ feedbacks, sessions, subjectOptions, allSubje
           </label>
         </div>
       )}
-      {tabs.length > 1 ? <Tabs tabs={tabs} /> : tabs[0]?.content}
+      {tabs.length > 1 ? <Tabs tabs={tabs} initialId={abaInicial} /> : tabs[0]?.content}
       {fbDialog && (
         <FeedbackDialog mode={fbDialog.mode} row={fbDialog.row} subjectOptions={roster}
           competencies={competencies.filter((c) => c.active || (fbDialog.row?.competencyIds ?? []).includes(c.id))}
@@ -177,31 +192,41 @@ export function FeedbacksManager({ feedbacks, sessions, subjectOptions, allSubje
       )}
       {sessDialog && (
         <FeedbackSessionDialog mode={sessDialog.mode} row={sessDialog.row} subjectOptions={roster}
-          allFeedbacks={feedbacks} aiEnabled={aiEnabled} onClose={() => setSessDialog(null)} />
+          allFeedbacks={feedbacks} aiEnabled={aiEnabled}
+          acoesExistentes={sessDialog.row ? acoesDaSessao(sessDialog.row.id) : []}
+          onClose={() => setSessDialog(null)} />
       )}
       {pdiDialog && (
-        <PdiActionDialog mode={pdiDialog.mode} row={pdiDialog.row} subjectOptions={roster}
-          presetSubjectId={pdiDialog.presetSubjectId} presetFeedbackId={pdiDialog.presetFeedbackId}
+        <PdiActionDialog mode={pdiDialog.mode} row={pdiDialog.row} subjectOptions={roster} currentUserId={currentUserId}
+          presetSubjectId={pdiDialog.presetSubjectId} presetFeedbackId={pdiDialog.presetFeedbackId} presetSessionId={pdiDialog.presetSessionId}
           onClose={() => setPdiDialog(null)} />
       )}
       {fbDetail && (
         <Modal title="Detalhes do feedback" onClose={() => setFbDetailId(null)} footer={<button type="button" className="btn btn-ghost" onClick={() => setFbDetailId(null)}>Fechar</button>}>
           <FeedbackCard f={fbDetail} compName={compName} showSubject canEdit={canEditFb(fbDetail)}
             onEdit={() => { setFbDetailId(null); setFbDialog({ mode: "edit", row: fbDetail }); }}
-            onCreatePdi={() => { setFbDetailId(null); setPdiDialog({ mode: "new", presetSubjectId: fbDetail.subjectId, presetFeedbackId: fbDetail.id }); }} />
+            acoes={acoesDoFeedback(fbDetail.id)} onOpenAcao={abrirAcao}
+            onAddAcao={managesSubject(fbDetail.subjectId) && fbDetail.subjectId !== currentUserId
+              ? () => { setFbDetailId(null); setPdiDialog({ mode: "new", presetSubjectId: fbDetail.subjectId, presetFeedbackId: fbDetail.id }); }
+              : undefined} />
         </Modal>
       )}
       {sessDetail && (
         <Modal title="Detalhes da sessão" onClose={() => setSessDetailId(null)} footer={<button type="button" className="btn btn-ghost" onClick={() => setSessDetailId(null)}>Fechar</button>}>
           <SessionCard s={sessDetail} feedbacks={feedbacks} showSubject canEdit={canEditSess(sessDetail)}
-            onEdit={() => { setSessDetailId(null); setSessDialog({ mode: "edit", row: sessDetail }); }} />
+            onEdit={() => { setSessDetailId(null); setSessDialog({ mode: "edit", row: sessDetail }); }}
+            acoes={acoesDaSessao(sessDetail.id)} onOpenAcao={abrirAcao}
+            onAddAcao={managesSubject(sessDetail.subjectId) && sessDetail.subjectId !== currentUserId
+              ? () => { setSessDetailId(null); setPdiDialog({ mode: "new", presetSubjectId: sessDetail.subjectId, presetSessionId: sessDetail.id }); }
+              : undefined} />
         </Modal>
       )}
       {pdiDetail && (
-        <Modal title="Ação do PDI" onClose={() => setPdiDetailId(null)} footer={<button type="button" className="btn btn-ghost" onClick={() => setPdiDetailId(null)}>Fechar</button>}>
+        <Modal title="Ação" onClose={() => setPdiDetailId(null)} footer={<button type="button" className="btn btn-ghost" onClick={() => setPdiDetailId(null)}>Fechar</button>}>
           <PdiActionCard a={pdiDetail} currentUserId={currentUserId}
-            canManageThis={managesSubject(pdiDetail.subjectId)} isSubject={pdiDetail.subjectId === currentUserId}
+            canManageThis={managesSubject(pdiDetail.subjectId) && pdiDetail.subjectId !== currentUserId}
             sourceFeedback={pdiDetail.sourceFeedbackId ? feedbacks.find((f) => f.id === pdiDetail.sourceFeedbackId) ?? null : null}
+            sourceSession={pdiDetail.sourceSessionId ? sessions.find((x) => x.id === pdiDetail.sourceSessionId) ?? null : null}
             onEdit={() => { setPdiDetailId(null); setPdiDialog({ mode: "edit", row: pdiDetail }); }} />
         </Modal>
       )}
@@ -429,21 +454,26 @@ function TeamSessions({ rows, subjectOptions, onNew, onOpen }: {
 }
 
 // ---------------- Recebidos ----------------
-function ReceivedView({ feedbacks, sessions, compName }: { feedbacks: FeedbackRow[]; sessions: SessionRow[]; compName: Map<string, string> }) {
+function ReceivedView({ feedbacks, sessions, compName, acoesDaSessao, acoesDoFeedback, onOpenAcao }: {
+  feedbacks: FeedbackRow[]; sessions: SessionRow[]; compName: Map<string, string>;
+  acoesDaSessao: (id: string) => PdiActionRow[]; acoesDoFeedback: (id: string) => PdiActionRow[]; onOpenAcao: (a: PdiActionRow) => void;
+}) {
   if (feedbacks.length === 0 && sessions.length === 0) {
     return <EmptyState title="Nenhum feedback recebido" description="Feedbacks e sessões compartilhados e aplicados com você aparecerão aqui." />;
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "0.9rem" }}>
-      {sessions.map((s) => <SessionCard key={s.id} s={s} feedbacks={[]} showAck />)}
-      {feedbacks.map((f) => <FeedbackCard key={f.id} f={f} compName={compName} showAck />)}
+      {sessions.map((s) => <SessionCard key={s.id} s={s} feedbacks={[]} showAck acoes={acoesDaSessao(s.id)} onOpenAcao={onOpenAcao} />)}
+      {feedbacks.map((f) => <FeedbackCard key={f.id} f={f} compName={compName} showAck acoes={acoesDoFeedback(f.id)} onOpenAcao={onOpenAcao} />)}
     </div>
   );
 }
 
 // ---------------- Card pontual ----------------
-function FeedbackCard({ f, compName, showSubject, canEdit, onEdit, showAck, onCreatePdi }: {
-  f: FeedbackRow; compName: Map<string, string>; showSubject?: boolean; canEdit?: boolean; onEdit?: () => void; showAck?: boolean; onCreatePdi?: () => void;
+function FeedbackCard({ f, compName, showSubject, canEdit, onEdit, showAck, acoes, onOpenAcao, onAddAcao }: {
+  f: FeedbackRow; compName: Map<string, string>; showSubject?: boolean; canEdit?: boolean; onEdit?: () => void; showAck?: boolean;
+  /** as ações combinadas neste feedback (check de ações, 08/12/2026) */
+  acoes?: PdiActionRow[]; onOpenAcao?: (a: PdiActionRow) => void; onAddAcao?: () => void;
 }) {
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -464,7 +494,6 @@ function FeedbackCard({ f, compName, showSubject, canEdit, onEdit, showAck, onCr
         {f.channel && <span className="soft" style={{ fontSize: "0.78rem" }}>{FEEDBACK_CHANNEL_LABEL[f.channel]}</span>}
         <span className="soft" style={{ fontSize: "0.78rem" }}>{formatDate(f.date)}</span>
         <div style={{ marginLeft: "auto", display: "flex", alignItems: "center", gap: "0.5rem" }}>
-          {onCreatePdi && <button type="button" className="btn btn-ghost btn-sm" onClick={onCreatePdi} title="Abrir uma ação de desenvolvimento (PDI) a partir deste feedback">+ Ação PDI</button>}
           {canEdit && (
             <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={toggleApplied} title={f.appliedAt ? "Reverter para registrado" : "Confirmar que foi conversado com o colaborador"}>
               {f.appliedAt ? "Reverter" : "Marcar como aplicado"}
@@ -502,6 +531,7 @@ function FeedbackCard({ f, compName, showSubject, canEdit, onEdit, showAck, onCr
       {f.attachments.length > 0 && (
         <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>{f.attachments.map((a) => <AttachmentLink key={a.id} att={a} />)}</div>
       )}
+      {onOpenAcao && <AcoesDaOrigem acoes={acoes ?? []} onOpen={onOpenAcao} onAdd={onAddAcao} />}
       {showAck && (
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", borderTop: "1px solid var(--border)", paddingTop: "0.5rem" }}>
           {f.acknowledgedAt ? <span className="soft" style={{ fontSize: "0.8rem" }}>✓ Ciência dada em {formatDateTime(f.acknowledgedAt)}</span>
@@ -513,8 +543,10 @@ function FeedbackCard({ f, compName, showSubject, canEdit, onEdit, showAck, onCr
 }
 
 // ---------------- Card de sessão ----------------
-function SessionCard({ s, feedbacks, showSubject, canEdit, onEdit, showAck }: {
+function SessionCard({ s, feedbacks, showSubject, canEdit, onEdit, showAck, acoes, onOpenAcao, onAddAcao }: {
   s: SessionRow; feedbacks: FeedbackRow[]; showSubject?: boolean; canEdit?: boolean; onEdit?: () => void; showAck?: boolean;
+  /** as ações combinadas nesta sessão (check de ações, 08/12/2026) */
+  acoes?: PdiActionRow[]; onOpenAcao?: (a: PdiActionRow) => void; onAddAcao?: () => void;
 }) {
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -567,6 +599,7 @@ function SessionCard({ s, feedbacks, showSubject, canEdit, onEdit, showAck }: {
           </div>
         </div>
       )}
+      {onOpenAcao && <AcoesDaOrigem acoes={acoes ?? []} onOpen={onOpenAcao} onAdd={onAddAcao} />}
       {showAck && (
         <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", borderTop: "1px solid var(--border)", paddingTop: "0.5rem" }}>
           {s.acknowledgedAt ? <span className="soft" style={{ fontSize: "0.8rem" }}>✓ Ciência dada em {formatDateTime(s.acknowledgedAt)}</span>
@@ -577,57 +610,33 @@ function SessionCard({ s, feedbacks, showSubject, canEdit, onEdit, showAck }: {
   );
 }
 
-// ---------------- PDI ----------------
-function PdiView({ actions, canManage, onNew, onOpen }: {
-  actions: PdiActionRow[]; canManage: boolean; onNew: () => void; onOpen: (a: PdiActionRow) => void;
-}) {
-  const [showDone, setShowDone] = useState(false);
-  const visible = actions.filter((a) => showDone || (a.status !== "concluida" && a.status !== "cancelada"));
-
-  return (
-    <div>
-      <div style={{ display: "flex", gap: "0.8rem", alignItems: "center", marginBottom: "1.1rem", flexWrap: "wrap" }}>
-        <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem", cursor: "pointer" }}>
-          <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Mostrar concluídas/canceladas
-        </label>
-        {canManage && <div style={{ marginLeft: "auto" }}><button type="button" className="btn btn-primary" onClick={onNew}>+ Nova ação</button></div>}
-      </div>
-      {visible.length === 0 ? (
-        <EmptyState title="Nenhuma ação no PDI" description={canManage ? "Crie ações de desenvolvimento pela aba Feedbacks (botão “+ Ação PDI” no feedback) ou aqui em “+ Nova ação”." : "As ações do seu Plano de Desenvolvimento Individual aparecerão aqui."} />
-      ) : (
-        <div className="card" style={{ overflowX: "auto" }}>
-          <table className="table">
-            <thead><tr><th>Colaborador</th><th>Ação</th><th>Status</th><th>Prazo</th><th style={{ textAlign: "right" }}>Coment.</th><th></th></tr></thead>
-            <tbody>
-              {visible.map((a) => (
-                <tr key={a.id} onClick={() => onOpen(a)} style={{ cursor: "pointer" }}>
-                  <td style={{ whiteSpace: "nowrap", fontWeight: 600 }}>{shortName(a.subjectName)}</td>
-                  <td className="muted" style={{ maxWidth: 320, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={a.title}>{a.title}</td>
-                  <td><Badge tone={PDI_STATUS_TONE[a.status]}>{PDI_STATUS_LABEL[a.status]}</Badge></td>
-                  <td className="muted" style={{ whiteSpace: "nowrap" }}>{a.dueDate ? formatDate(a.dueDate) : <span className="soft">—</span>}</td>
-                  <td className="muted" style={{ textAlign: "right" }}>{a.comments.length || ""}</td>
-                  <td style={{ textAlign: "right" }}><button type="button" className="btn btn-ghost btn-sm" onClick={(e) => { e.stopPropagation(); onOpen(a); }}>Abrir</button></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function PdiActionCard({ a, currentUserId, canManageThis, isSubject, sourceFeedback, onEdit }: {
-  a: PdiActionRow; currentUserId: string; canManageThis: boolean; isSubject: boolean; sourceFeedback: FeedbackRow | null; onEdit: () => void;
+// ---------------- Ações (PDI e as combinadas nos feedbacks) ----------------
+function PdiActionCard({ a, currentUserId, canManageThis, sourceFeedback, sourceSession, onEdit }: {
+  a: PdiActionRow; currentUserId: string; canManageThis: boolean;
+  sourceFeedback: FeedbackRow | null; sourceSession: SessionRow | null; onEdit: () => void;
 }) {
   const [pending, start] = useTransition();
   const [comment, setComment] = useState("");
+  // devolver ou cancelar pedem o motivo antes (LUIZ, 08/12/2026)
+  const [pedindo, setPedindo] = useState<"devolver" | "cancelar" | null>(null);
+  const [motivo, setMotivo] = useState("");
+  const [erro, setErro] = useState<string | null>(null);
   const router = useRouter();
   const terminal = a.status === "concluida" || a.status === "cancelada";
-  const set = (status: Enums<"pdi_action_status">) => start(async () => { await setPdiStatus({ id: a.id, status }); router.refresh(); });
-  const del = async () => { if (!(await confirmDialog({ tone: "danger", confirmLabel: "Excluir", message: "Excluir esta ação do PDI?" }))) return; start(async () => { await deletePdiAction(a.id); router.refresh(); }); };
+  const isResponsavel = (a.responsavelId ?? a.subjectId) === currentUserId;
+  const set = (status: Enums<"pdi_action_status">, nota?: string) => start(async () => {
+    setErro(null);
+    const r = await setPdiStatus({ id: a.id, status, nota });
+    if (r?.error) { setErro(r.error); return; }
+    setPedindo(null); setMotivo("");
+    router.refresh();
+  });
+  const del = async () => { if (!(await confirmDialog({ tone: "danger", confirmLabel: "Excluir", message: "Excluir esta ação?" }))) return; start(async () => { await deletePdiAction(a.id); router.refresh(); }); };
   const send = () => { if (!comment.trim()) return; start(async () => { const r = await addPdiComment({ action_id: a.id, body: comment.trim() }); if (!r?.error) { setComment(""); router.refresh(); } }); };
   const delComment = (id: string) => start(async () => { await deletePdiComment(id); router.refresh(); });
+  const origem = sourceSession
+    ? `Sessão 1:1 de ${formatDate(sourceSession.date)}`
+    : sourceFeedback ? `Feedback de ${formatDate(sourceFeedback.date)}${sourceFeedback.title ? ` · ${sourceFeedback.title}` : ""}` : null;
 
   return (
     <div className="card card-pad" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
@@ -650,17 +659,55 @@ function PdiActionCard({ a, currentUserId, canManageThis, isSubject, sourceFeedb
       </div>
       <div style={{ fontWeight: 700 }}>{a.title}</div>
       {a.description && <div style={{ whiteSpace: "pre-wrap" }}>{a.description}</div>}
-      {sourceFeedback && <div className="soft" style={{ fontSize: "0.78rem" }}>Origem: feedback de {formatDate(sourceFeedback.date)}{sourceFeedback.title ? ` · ${sourceFeedback.title}` : ""}</div>}
-
-      {/* controles de status */}
-      <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }}>
-        {!terminal && (canManageThis || isSubject) && a.status !== "em_andamento" && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => set("em_andamento")}>Em andamento</button>}
-        {!terminal && isSubject && !canManageThis && a.status !== "conclusao_solicitada" && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => set("conclusao_solicitada")}>Solicitar conclusão</button>}
-        {!terminal && canManageThis && <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={() => set("concluida")}>Concluir</button>}
-        {!terminal && canManageThis && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => set("cancelada")}>Cancelar</button>}
-        {terminal && canManageThis && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => set("em_andamento")}>Reabrir</button>}
-        {a.completedAt && <span className="soft" style={{ fontSize: "0.78rem", alignSelf: "center" }}>Concluída em {formatDateTime(a.completedAt)}</span>}
+      <div className="soft" style={{ fontSize: "0.78rem", display: "flex", gap: "0.8rem", flexWrap: "wrap" }}>
+        <span>Responsável: {a.responsavelName ?? a.subjectName}</span>
+        {origem && <span>Origem: {origem}</span>}
       </div>
+
+      {/* andamento: o responsável toca, o gestor confirma */}
+      {!pedindo && (
+        <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap", alignItems: "center" }}>
+          {!terminal && (canManageThis || isResponsavel) && a.status === "pendente" && (
+            <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => set("em_andamento")}>Comecei</button>
+          )}
+          {!terminal && isResponsavel && !canManageThis && a.status !== "conclusao_solicitada" && (
+            <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={() => set("conclusao_solicitada")}>Concluí, pedir confirmação</button>
+          )}
+          {!terminal && canManageThis && a.status === "conclusao_solicitada" && (
+            <>
+              <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={() => set("concluida")}>Confirmar conclusão</button>
+              <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => setPedindo("devolver")}>Devolver</button>
+            </>
+          )}
+          {!terminal && canManageThis && a.status !== "conclusao_solicitada" && (
+            <button type="button" className="btn btn-primary btn-sm" disabled={pending} onClick={() => set("concluida")}>Concluir</button>
+          )}
+          {!terminal && canManageThis && (
+            <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => setPedindo("cancelar")}>Cancelar ação</button>
+          )}
+          {terminal && canManageThis && <button type="button" className="btn btn-ghost btn-sm" disabled={pending} onClick={() => set("em_andamento")}>Reabrir</button>}
+          {a.status === "conclusao_solicitada" && !canManageThis && <span className="soft" style={{ fontSize: "0.8rem" }}>Aguardando o gestor confirmar.</span>}
+          {a.completedAt && <span className="soft" style={{ fontSize: "0.78rem" }}>Concluída em {formatDateTime(a.completedAt)}</span>}
+        </div>
+      )}
+      {pedindo && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+          <label className="label" style={{ margin: 0 }}>
+            {pedindo === "devolver" ? "O que falta para concluir?" : "Motivo do cancelamento"}
+          </label>
+          <textarea className="input" rows={2} value={motivo} onChange={(e) => setMotivo(e.target.value)} />
+          <div style={{ display: "flex", gap: "0.4rem" }}>
+            <button
+              type="button" className="btn btn-primary btn-sm" disabled={pending || !motivo.trim()}
+              onClick={() => set(pedindo === "devolver" ? "em_andamento" : "cancelada", motivo)}
+            >
+              {pedindo === "devolver" ? "Devolver ao responsável" : "Cancelar a ação"}
+            </button>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setPedindo(null); setMotivo(""); }}>Voltar</button>
+          </div>
+        </div>
+      )}
+      {erro && <p style={{ color: "var(--mh-danger)", fontSize: "0.82rem", margin: 0 }}>{erro}</p>}
 
       {/* comentários */}
       <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.5rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
@@ -680,33 +727,41 @@ function PdiActionCard({ a, currentUserId, canManageThis, isSubject, sourceFeedb
   );
 }
 
-function PdiActionDialog({ mode, row, subjectOptions, presetSubjectId, presetFeedbackId, onClose }: {
-  mode: "new" | "edit"; row?: PdiActionRow; subjectOptions: Opt[]; presetSubjectId?: string; presetFeedbackId?: string; onClose: () => void;
+function PdiActionDialog({ mode, row, subjectOptions, currentUserId, presetSubjectId, presetFeedbackId, presetSessionId, onClose }: {
+  mode: "new" | "edit"; row?: PdiActionRow; subjectOptions: Opt[]; currentUserId: string;
+  presetSubjectId?: string; presetFeedbackId?: string; presetSessionId?: string; onClose: () => void;
 }) {
   const [subjectId, setSubjectId] = useState(row?.subjectId ?? presetSubjectId ?? "");
   const [title, setTitle] = useState(row?.title ?? "");
   const [description, setDescription] = useState(row?.description ?? "");
   const [dueDate, setDueDate] = useState(row?.dueDate ?? "");
+  // vazio = o colaborador; senão o id do gestor responsável
+  const [responsavel, setResponsavel] = useState<string>(row?.responsavelId ?? "");
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   const router = useRouter();
   const lockedSubject = mode === "edit" || !!presetSubjectId;
   const subjectName = subjectOptions.find((o) => o.id === subjectId)?.name ?? row?.subjectName ?? "";
+  const outroGestor = row?.responsavelId && row.responsavelId !== currentUserId ? row.responsavelId : null;
 
   const submit = () => {
     if (!subjectId) { setError("Selecione o colaborador."); return; }
-    if (!title.trim()) { setError("Informe o título da ação."); return; }
+    if (!title.trim()) { setError("Informe o que fazer."); return; }
     start(async () => {
       const r = mode === "edit" && row
-        ? await updatePdiAction({ id: row.id, title, description, due_date: dueDate || null })
-        : await createPdiAction({ subject_user_id: subjectId, title, description, due_date: dueDate || null, source_feedback_id: presetFeedbackId || null });
+        ? await updatePdiAction({ id: row.id, title, description, due_date: dueDate || null, responsavel_id: responsavel || null })
+        : await createPdiAction({
+            subject_user_id: subjectId, title, description, due_date: dueDate || null,
+            source_feedback_id: presetFeedbackId || null, source_session_id: presetSessionId || null,
+            responsavel: responsavel ? "gestor" : "colaborador",
+          });
       if (r?.error) { setError(r.error); return; }
       onClose(); router.refresh();
     });
   };
 
   return (
-    <Modal title={mode === "edit" ? "Editar ação do PDI" : "Nova ação do PDI"} onClose={onClose} footer={<>
+    <Modal title={mode === "edit" ? "Editar ação" : "Nova ação"} onClose={onClose} footer={<>
       <button type="button" className="btn btn-ghost" onClick={onClose}>Cancelar</button>
       <button type="button" className="btn btn-primary" disabled={pending} onClick={submit}>{mode === "edit" ? "Salvar" : "Criar ação"}</button>
     </>}>
@@ -714,10 +769,22 @@ function PdiActionDialog({ mode, row, subjectOptions, presetSubjectId, presetFee
         <label className="label">Colaborador</label>
         {lockedSubject ? <input className="input" value={subjectName} disabled /> : <SearchSelect options={subjectOptions} value={subjectId} onChange={setSubjectId} placeholder="Buscar colaborador…" emptyHint="Nenhum colaborador" />}
       </div>
-      <div><label className="label">Título</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Desenvolver comunicação em reuniões" /></div>
-      <div><label className="label">Descrição</label><textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
-      <div><label className="label">Prazo (opcional)</label><input type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></div>
-      {presetFeedbackId && mode === "new" && <div className="soft" style={{ fontSize: "0.78rem" }}>Esta ação ficará vinculada ao feedback de origem.</div>}
+      <div><label className="label">O que fazer</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Ex.: Conduzir a reunião de alinhamento da equipe" /></div>
+      <div><label className="label">Detalhes (opcional)</label><textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.8rem" }}>
+        <div>
+          <label className="label">Responsável</label>
+          <select className="select" value={responsavel} onChange={(e) => setResponsavel(e.target.value)}>
+            <option value="">O colaborador</option>
+            <option value={currentUserId}>Eu (gestor)</option>
+            {outroGestor && <option value={outroGestor}>{row?.responsavelName ?? "Outro gestor"}</option>}
+          </select>
+        </div>
+        <div><label className="label">Prazo (opcional)</label><input type="date" className="input" value={dueDate} onChange={(e) => setDueDate(e.target.value)} /></div>
+      </div>
+      {mode === "new" && (presetSessionId || presetFeedbackId) && (
+        <div className="soft" style={{ fontSize: "0.78rem" }}>Esta ação fica ligada {presetSessionId ? "à sessão" : "ao feedback"} de origem.</div>
+      )}
       {error && <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0 }}>{error}</p>}
     </Modal>
   );
@@ -909,8 +976,13 @@ function monthRange(ym: string): { from: string; to: string } {
   return { from, to: `${ym}-${String(last).padStart(2, "0")}` };
 }
 
-function FeedbackSessionDialog({ mode, row, subjectOptions, allFeedbacks, aiEnabled, onClose }: {
-  mode: "new" | "edit"; row?: SessionRow; subjectOptions: Opt[]; allFeedbacks: FeedbackRow[]; aiEnabled: boolean; onClose: () => void;
+type AcaoNovaRascunho = { chave: number; titulo: string; responsavel: "colaborador" | "gestor"; prazo: string };
+
+function FeedbackSessionDialog({ mode, row, subjectOptions, allFeedbacks, aiEnabled, acoesExistentes, onClose }: {
+  mode: "new" | "edit"; row?: SessionRow; subjectOptions: Opt[]; allFeedbacks: FeedbackRow[]; aiEnabled: boolean;
+  /** as ações já criadas nesta sessão (só leitura aqui; mexe-se pela aba Ações) */
+  acoesExistentes: PdiActionRow[];
+  onClose: () => void;
 }) {
   const [subjectId, setSubjectId] = useState(row?.subjectId ?? "");
   const [date, setDate] = useState(row?.date ?? today());
@@ -927,6 +999,10 @@ function FeedbackSessionDialog({ mode, row, subjectOptions, allFeedbacks, aiEnab
   const [overall, setOverall] = useState(row?.overall ?? "");
   const [visibility, setVisibility] = useState<Enums<"feedback_visibility">>(row?.visibility ?? "privado");
   const [itemIds, setItemIds] = useState<string[]>(row?.itemFeedbackIds ?? []);
+  // ações combinadas na sessão (check de ações, LUIZ, 08/12/2026)
+  const [acoesNovas, setAcoesNovas] = useState<AcaoNovaRascunho[]>([]);
+  const mudaAcao = (chave: number, campos: Partial<AcaoNovaRascunho>) =>
+    setAcoesNovas((l) => l.map((a) => (a.chave === chave ? { ...a, ...campos } : a)));
   const [error, setError] = useState<string | null>(null);
   const [aiMsg, setAiMsg] = useState<string | null>(null);
   const [pending, start] = useTransition();
@@ -957,8 +1033,9 @@ function FeedbackSessionDialog({ mode, row, subjectOptions, allFeedbacks, aiEnab
     if (mode === "new" && !subjectId) { setError("Selecione o colaborador."); return; }
     if (!de || !ate) { setError("Informe o período de referência: de e até."); return; }
     if (ate < de) { setError("O fim do período de referência não pode ser antes do início."); return; }
-    if (![highlights, development, actionPlan, overall].some((x) => x.trim())) { setError("Preencha ao menos um campo da sessão."); return; }
-    const payload = { ...(mode === "edit" ? { id: row!.id } : {}), subject_user_id: subjectId, session_date: date, period_start: de, period_end: ate, title, highlights, development, action_plan: actionPlan, overall, visibility, item_feedback_ids: itemIds };
+    const acoes = acoesNovas.filter((a) => a.titulo.trim()).map((a) => ({ titulo: a.titulo.trim(), responsavel: a.responsavel, prazo: a.prazo || null }));
+    if (![highlights, development, actionPlan, overall].some((x) => x.trim()) && acoes.length === 0) { setError("Preencha ao menos um campo da sessão ou inclua uma ação."); return; }
+    const payload = { ...(mode === "edit" ? { id: row!.id } : {}), subject_user_id: subjectId, session_date: date, period_start: de, period_end: ate, title, highlights, development, action_plan: actionPlan, overall, visibility, item_feedback_ids: itemIds, acoes };
     start(async () => {
       const r = mode === "edit" ? await updateFeedbackSession(payload) : await createFeedbackSession(payload);
       if (r?.error) { setError(r.error); return; }
@@ -1009,7 +1086,48 @@ function FeedbackSessionDialog({ mode, row, subjectOptions, allFeedbacks, aiEnab
       <div><label className="label">Título (opcional)</label><input className="input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={`Ex.: Feedback de ${rotuloDoPeriodo(de, ate) || "outubro"}`} /></div>
       <div><label className="label">Destaques / pontos fortes</label><textarea className="input" rows={3} value={highlights} onChange={(e) => setHighlights(e.target.value)} /></div>
       <div><label className="label">Pontos de desenvolvimento</label><textarea className="input" rows={3} value={development} onChange={(e) => setDevelopment(e.target.value)} /></div>
-      <div><label className="label">Plano de ação / combinados</label><textarea className="input" rows={3} value={actionPlan} onChange={(e) => setActionPlan(e.target.value)} /></div>
+      <div><label className="label">Combinados (texto livre, opcional)</label><textarea className="input" rows={2} value={actionPlan} onChange={(e) => setActionPlan(e.target.value)} /></div>
+
+      {/* As ações de verdade: cada uma com responsável e prazo, acompanhadas na aba Ações */}
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+        <label className="label" style={{ margin: 0 }}>Ações combinadas</label>
+        {acoesExistentes.length > 0 && (
+          <div style={{ display: "flex", flexDirection: "column", gap: "0.25rem" }}>
+            {acoesExistentes.map((a) => (
+              <div key={a.id} style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.84rem" }}>
+                <Badge tone={PDI_STATUS_TONE[a.status]}>{PDI_STATUS_LABEL[a.status]}</Badge>
+                <span className="cell-trunc" title={a.title} style={{ flex: 1, minWidth: 0 }}>{a.title}</span>
+                <span className="soft" style={{ fontSize: "0.78rem" }}>{shortName(a.responsavelName ?? a.subjectName)}{a.dueDate ? ` · ${formatDate(a.dueDate)}` : ""}</span>
+              </div>
+            ))}
+            <span className="soft" style={{ fontSize: "0.75rem" }}>As já criadas se editam e acompanham na aba Ações.</span>
+          </div>
+        )}
+        {acoesNovas.map((a) => (
+          <div key={a.chave} style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 150px 140px auto", gap: "0.4rem", alignItems: "center" }}>
+            <input className="input" value={a.titulo} placeholder="O que fazer" aria-label="O que fazer" onChange={(e) => mudaAcao(a.chave, { titulo: e.target.value })} />
+            <select className="select" value={a.responsavel} aria-label="Responsável" onChange={(e) => mudaAcao(a.chave, { responsavel: e.target.value as "colaborador" | "gestor" })}>
+              <option value="colaborador">O colaborador</option>
+              <option value="gestor">Eu (gestor)</option>
+            </select>
+            <input type="date" className="input" value={a.prazo} aria-label="Prazo" onChange={(e) => mudaAcao(a.chave, { prazo: e.target.value })} />
+            <button type="button" className="icon-btn icon-btn-danger" aria-label="Remover ação" title="Remover" onClick={() => setAcoesNovas((l) => l.filter((x) => x.chave !== a.chave))}>×</button>
+          </div>
+        ))}
+        <div>
+          <button
+            type="button" className="btn btn-ghost btn-sm"
+            onClick={() => setAcoesNovas((l) => [...l, { chave: Date.now() + l.length, titulo: "", responsavel: "colaborador", prazo: "" }])}
+          >
+            + Adicionar ação
+          </button>
+        </div>
+        {visibility === "privado" && [...acoesNovas, ...acoesExistentes].some((a) => ("chave" in a ? a.responsavel === "colaborador" : !a.responsavelId)) && (
+          <p style={{ margin: 0, fontSize: "0.78rem", color: "var(--mh-warning)" }}>
+            Numa nota privada o colaborador não vê as ações dele. Para ele acompanhar, deixe a sessão compartilhada e marque como aplicada.
+          </p>
+        )}
+      </div>
       <div><label className="label">Avaliação geral (opcional)</label><textarea className="input" rows={2} value={overall} onChange={(e) => setOverall(e.target.value)} /></div>
 
       {periodFeedbacks.length > 0 && (

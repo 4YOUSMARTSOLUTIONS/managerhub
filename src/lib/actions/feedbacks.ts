@@ -291,7 +291,30 @@ type SessionPayload = {
   overall?: string | null;
   visibility: Enums<"feedback_visibility">;
   item_feedback_ids?: string[];
+  /** ações novas combinadas na sessão (LUIZ, 08/12/2026); as já criadas se mexem pela aba Ações */
+  acoes?: AcaoNovaDaSessao[];
 };
+
+/** Uma ação combinada na sessão: o responsável é o colaborador ou quem registra (o gestor). */
+export type AcaoNovaDaSessao = { titulo: string; responsavel: "colaborador" | "gestor"; prazo: string | null };
+
+/** Grava as ações novas da sessão, ligadas a ela (check de ações, 08/12/2026). */
+async function criarAcoesDaSessao(
+  ctx: Awaited<ReturnType<typeof actionContext>>, sessionId: string, subjectId: string, acoes?: AcaoNovaDaSessao[],
+): Promise<string | null> {
+  const validas = (acoes ?? []).map((a) => ({ ...a, titulo: (a.titulo ?? "").trim() })).filter((a) => a.titulo);
+  if (validas.length === 0) return null;
+  const { error } = await ctx.supabase.from("pdi_actions").insert(validas.map((a) => ({
+    tenant_id: ctx.tenantId,
+    subject_user_id: subjectId,
+    created_by: ctx.userId,
+    source_session_id: sessionId,
+    title: a.titulo.slice(0, 300),
+    due_date: a.prazo || null,
+    responsavel_id: a.responsavel === "gestor" ? ctx.userId : null,
+  })));
+  return error ? `A sessão foi salva, mas as ações não: ${error.message}` : null;
+}
 
 /**
  * As duas datas, e em ordem. Datas ISO (aaaa-mm-dd) comparam certo como texto.
@@ -313,8 +336,9 @@ export async function createFeedbackSession(input: SessionPayload): Promise<Acti
     if (!(await canManageOwner(ctx, input.subject_user_id))) {
       return { error: "Você só pode registrar sessões para os seus colaboradores." };
     }
-    if (![input.highlights, input.development, input.action_plan, input.overall].some((x) => (x ?? "").trim())) {
-      return { error: "Preencha ao menos um campo da sessão." };
+    if (![input.highlights, input.development, input.action_plan, input.overall].some((x) => (x ?? "").trim())
+        && !(input.acoes ?? []).some((a) => (a.titulo ?? "").trim())) {
+      return { error: "Preencha ao menos um campo da sessão ou inclua uma ação." };
     }
     const { data: s, error } = await ctx.supabase
       .from("feedback_sessions")
@@ -342,8 +366,9 @@ export async function createFeedbackSession(input: SessionPayload): Promise<Acti
         items.map((feedback_id) => ({ session_id: s.id, feedback_id, tenant_id: ctx.tenantId })),
       );
     }
+    const falhaDasAcoes = await criarAcoesDaSessao(ctx, s.id, input.subject_user_id, input.acoes);
     revalidatePath("/feedbacks");
-    return { ok: true };
+    return falhaDasAcoes ? { error: falhaDasAcoes } : { ok: true };
   } catch (e) {
     return { error: (e as Error).message };
   }
@@ -355,8 +380,9 @@ export async function updateFeedbackSession(input: SessionPayload): Promise<Acti
     if (!input.id) return { error: "Sessão inválida." };
     const recusa = recusaDoPeriodo(input.period_start, input.period_end);
     if (recusa) return { error: recusa };
-    if (![input.highlights, input.development, input.action_plan, input.overall].some((x) => (x ?? "").trim())) {
-      return { error: "Preencha ao menos um campo da sessão." };
+    if (![input.highlights, input.development, input.action_plan, input.overall].some((x) => (x ?? "").trim())
+        && !(input.acoes ?? []).some((a) => (a.titulo ?? "").trim())) {
+      return { error: "Preencha ao menos um campo da sessão ou inclua uma ação." };
     }
     const { error } = await ctx.supabase
       .from("feedback_sessions")
@@ -381,8 +407,13 @@ export async function updateFeedbackSession(input: SessionPayload): Promise<Acti
         items.map((feedback_id) => ({ session_id: input.id!, feedback_id, tenant_id: ctx.tenantId })),
       );
     }
+    let falhaDasAcoes: string | null = null;
+    if ((input.acoes ?? []).length) {
+      const { data: sessao } = await ctx.supabase.from("feedback_sessions").select("subject_user_id").eq("id", input.id).maybeSingle();
+      if (sessao) falhaDasAcoes = await criarAcoesDaSessao(ctx, input.id, sessao.subject_user_id, input.acoes);
+    }
     revalidatePath("/feedbacks");
-    return { ok: true };
+    return falhaDasAcoes ? { error: falhaDasAcoes } : { ok: true };
   } catch (e) {
     return { error: (e as Error).message };
   }
