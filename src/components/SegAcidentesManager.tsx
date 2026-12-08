@@ -13,7 +13,7 @@ import { ExportButton } from "@/components/ui/ExportButton";
 import { confirmDialog } from "@/components/ui/confirm";
 import type { Person } from "@/components/PeoplePicker";
 import {
-  SEG_ACIDENTE_CLASS, SEG_ACIDENTE_CLASS_LONGO, SEG_ACIDENTE_CLASS_TONE,
+  SEG_ACIDENTE_CLASS, SEG_ACIDENTE_CLASS_LONGO, SEG_ACIDENTE_CLASS_TONE, SEG_POTENCIAL_SIF,
   SEG_ACIDENTE_STATUS, SEG_ACIDENTE_STATUS_TONE,
   SEG_ACIDENTE_TIPO, SEG_ACIDENTE_TIPO_TONE,
 } from "@/lib/constants";
@@ -73,6 +73,12 @@ export type AcidenteRow = {
   diasAfastamento: number | null;
   afastamentoDe: string | null;
   retornoEm: string | null;
+  /** campos da notificação (08/12/2026) */
+  potencialSif: "risco_de_vida" | "fatalidade" | null;
+  comVeiculo: boolean;
+  veiculo: string | null;
+  direcaoDefensiva: boolean | null;
+  encaminhadoHospital: boolean | null;
   /** carimbo de inclusão no sistema, que a data do ocorrido não responde */
   criadoEm: string;
   criadoPor: string | null;
@@ -476,6 +482,13 @@ export function SegAcidentesManager({
               <Field label="Parte do corpo">{detalhe.parteCorpo}</Field>
               <Field label="Agente causador">{detalhe.agenteCausador}</Field>
               <Field label="Natureza da lesão">{detalhe.naturezaLesao}</Field>
+              <Field label="Potencial de SIF">{detalhe.potencialSif ? SEG_POTENCIAL_SIF[detalhe.potencialSif] : "Não houve"}</Field>
+              <Field label="Encaminhado ao hospital">{detalhe.encaminhadoHospital == null ? null : detalhe.encaminhadoHospital ? "Sim" : "Não"}</Field>
+              <Field label="Veículo">
+                {detalhe.comVeiculo
+                  ? [detalhe.veiculo || "Sim", detalhe.direcaoDefensiva == null ? null : detalhe.direcaoDefensiva ? "com direção defensiva" : "sem direção defensiva"].filter(Boolean).join(", ")
+                  : "Não envolveu"}
+              </Field>
               {detalhe.testemunhas && (
                 <div style={{ gridColumn: "1 / -1" }}>
                   <Field label="Testemunhas">{detalhe.testemunhas}</Field>
@@ -489,7 +502,11 @@ export function SegAcidentesManager({
               <Field label="CAT">{detalhe.catNumero ? `${detalhe.catNumero} · ${dataBr(detalhe.catEmitidaEm)}` : null}</Field>
               <Field label="CID-10">{detalhe.cidCode ? `${detalhe.cidCode} ${detalhe.cidDescricao ?? ""}` : null}</Field>
               <Field label="Causa-raiz">{(detalhe.causaId && nomeCausa.get(detalhe.causaId)) || "Não apontada"}</Field>
-              <Field label="Afastamento">{detalhe.diasAfastamento ? `${detalhe.diasAfastamento} dias, retorno ${dataBr(detalhe.retornoEm)}` : null}</Field>
+              <Field label="Afastamento">
+                {detalhe.diasAfastamento
+                  ? `${detalhe.diasAfastamento} dias, retorno ${dataBr(detalhe.retornoEm)}`
+                  : detalhe.classe === "lti" ? "Dias a confirmar" : null}
+              </Field>
               {detalhe.analiseCausa && (
                 <div style={{ gridColumn: "1 / -1" }}>
                   <Field label="Análise da causa">

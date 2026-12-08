@@ -7,7 +7,7 @@ import { Search } from "lucide-react";
 import { PeoplePicker, type Person } from "@/components/PeoplePicker";
 import {
   SEG_ACIDENTE_CLASS_AJUDA, SEG_ACIDENTE_CLASS_LONGO, SEG_ACIDENTE_CLASS_TONE,
-  SEG_ACIDENTE_TIPO, SEG_ACIDENTE_TIPO_AJUDA,
+  SEG_ACIDENTE_TIPO, SEG_ACIDENTE_TIPO_AJUDA, SEG_POTENCIAL_SIF,
 } from "@/lib/constants";
 import { hojeYmd } from "@/lib/format";
 import { buscarCid } from "@/lib/actions/absenteismos";
@@ -15,7 +15,7 @@ import { salvarAcidente } from "@/lib/actions/seguranca";
 import type { AcidenteRow } from "@/components/SegAcidentesManager";
 import type { Enums } from "@/types/database";
 
-const CLASSES: Enums<"seg_acidente_class">[] = ["fai", "mti", "mdi", "lti", "sif"];
+const CLASSES: Enums<"seg_acidente_class">[] = ["incidente_grave", "fai", "mti", "mdi", "lti", "sif"];
 
 /**
  * O formulário do acidente.
@@ -89,6 +89,16 @@ export function SegAcidenteDialog({
   const [dias, setDias] = useState(editando?.diasAfastamento != null ? String(editando.diasAfastamento) : "");
   const [afastamentoDe, setAfastamentoDe] = useState(editando?.afastamentoDe ?? "");
   const [retorno, setRetorno] = useState(editando?.retornoEm ?? "");
+  // campos da notificação (08/12/2026)
+  const [potencialSif, setPotencialSif] = useState<"" | "risco_de_vida" | "fatalidade">(editando?.potencialSif ?? "");
+  const [hospital, setHospital] = useState<"" | "sim" | "nao">(
+    editando?.encaminhadoHospital == null ? "" : editando.encaminhadoHospital ? "sim" : "nao",
+  );
+  const [comVeiculo, setComVeiculo] = useState(editando?.comVeiculo ?? false);
+  const [veiculo, setVeiculo] = useState(editando?.veiculo ?? "");
+  const [direcaoDefensiva, setDirecaoDefensiva] = useState<"" | "sim" | "nao">(
+    editando?.direcaoDefensiva == null ? "" : editando.direcaoDefensiva ? "sim" : "nao",
+  );
   const [erro, setErro] = useState("");
   const [pendente, iniciar] = useTransition();
   const router = useRouter();
@@ -110,7 +120,9 @@ export function SegAcidenteDialog({
     setErro("");
     if (pessoa.length === 0) { setErro("Informe quem se acidentou."); return; }
     if (!descricao.trim()) { setErro("Descreva o acidente."); return; }
-    if (classe === "lti" && (!dias || Number(dias) <= 0)) {
+    // No lançamento novo o LTI exige os dias. Na edição de um LTI que veio do
+    // histórico sem os dias, o campo pode seguir vazio ("a confirmar").
+    if (classe === "lti" && (dias ? Number(dias) <= 0 : !editando || editando.classe !== "lti")) {
       setErro("LTI é acidente com afastamento: informe quantos dias.");
       return;
     }
@@ -144,6 +156,11 @@ export function SegAcidenteDialog({
         houvePerdas,
         perdasDescricao,
         perdasValor: valorEmNumero(perdasValor),
+        potencialSif: potencialSif || null,
+        encaminhadoHospital: hospital === "" ? null : hospital === "sim",
+        comVeiculo,
+        veiculo: comVeiculo ? veiculo : null,
+        direcaoDefensiva: comVeiculo && direcaoDefensiva !== "" ? direcaoDefensiva === "sim" : null,
       });
       if (r.error) { setErro(r.error); return; }
       toast.success(r.message ?? "Acidente salvo.");
@@ -219,7 +236,7 @@ export function SegAcidenteDialog({
                       aria-hidden
                       style={{
                         width: 8, height: 8, borderRadius: "50%", flexShrink: 0,
-                        background: `var(--mh-${SEG_ACIDENTE_CLASS_TONE[c] === "dark" ? "text-1" : SEG_ACIDENTE_CLASS_TONE[c] === "blue" ? "info" : SEG_ACIDENTE_CLASS_TONE[c] === "amber" ? "warning" : "danger"})`,
+                        background: `var(--mh-${SEG_ACIDENTE_CLASS_TONE[c] === "dark" ? "text-1" : SEG_ACIDENTE_CLASS_TONE[c] === "gray" ? "text-3" : SEG_ACIDENTE_CLASS_TONE[c] === "blue" ? "info" : SEG_ACIDENTE_CLASS_TONE[c] === "amber" ? "warning" : "danger"})`,
                       }}
                     />
                     {SEG_ACIDENTE_CLASS_LONGO[c]}
@@ -313,6 +330,49 @@ export function SegAcidenteDialog({
             </div>
           </div>
 
+          {/* Da notificação (08/12/2026): o potencial é do evento, não da classe;
+              um FAI pode ter tido potencial de fatalidade. */}
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "0.8rem" }}>
+            <div>
+              <label className="label">Potencial de SIF</label>
+              <select className="select" value={potencialSif} onChange={(e) => setPotencialSif(e.target.value as "" | "risco_de_vida" | "fatalidade")}>
+                <option value="">Não houve</option>
+                <option value="risco_de_vida">{SEG_POTENCIAL_SIF.risco_de_vida}</option>
+                <option value="fatalidade">{SEG_POTENCIAL_SIF.fatalidade}</option>
+              </select>
+            </div>
+            <div>
+              <label className="label">Encaminhado ao hospital</label>
+              <select className="select" value={hospital} onChange={(e) => setHospital(e.target.value as "" | "sim" | "nao")}>
+                <option value="">Não informado</option>
+                <option value="sim">Sim</option>
+                <option value="nao">Não</option>
+              </select>
+            </div>
+            <div style={{ display: "flex", alignItems: "flex-end" }}>
+              <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.84rem", cursor: "pointer", minHeight: 36 }}>
+                <input type="checkbox" checked={comVeiculo} onChange={(e) => setComVeiculo(e.target.checked)} />
+                Envolveu veículo
+              </label>
+            </div>
+            {comVeiculo && (
+              <>
+                <div>
+                  <label className="label">Veículo</label>
+                  <input className="input" value={veiculo} placeholder="Moto, caminhão, carro…" onChange={(e) => setVeiculo(e.target.value)} />
+                </div>
+                <div>
+                  <label className="label">Direção defensiva</label>
+                  <select className="select" value={direcaoDefensiva} onChange={(e) => setDirecaoDefensiva(e.target.value as "" | "sim" | "nao")}>
+                    <option value="">Não informado</option>
+                    <option value="sim">Tem o curso</option>
+                    <option value="nao">Não tem o curso</option>
+                  </select>
+                </div>
+              </>
+            )}
+          </div>
+
           <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.9rem" }}>
             <h3 style={{ fontSize: "0.85rem", fontWeight: 700, margin: "0 0 0.6rem" }}>Registro legal</h3>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.8rem" }}>
@@ -381,7 +441,7 @@ export function SegAcidenteDialog({
                 <label className="label">
                   Dias de afastamento {exigeAfastamento && <span style={{ color: "var(--mh-danger)" }}>*</span>}
                 </label>
-                <input className="input" type="number" min={0} value={dias} onChange={(e) => setDias(e.target.value)} />
+                <input className="input" type="number" min={0} value={dias} placeholder={editando?.classe === "lti" ? "A confirmar" : undefined} onChange={(e) => setDias(e.target.value)} />
               </div>
               <div>
                 <label className="label">Afastado desde</label>

@@ -45,7 +45,7 @@ const CAMADAS = [
   { chave: "sif", titulo: "Lesão grave ou fatalidade", ajuda: "SIF", cor: "var(--mh-danger)" },
   { chave: "lti", titulo: "Acidente com afastamento", ajuda: "LTI", cor: "var(--mh-warning)" },
   { chave: "atendimento", titulo: "Acidente sem afastamento", ajuda: "FAI, MTI e MDI", cor: "var(--mh-success)" },
-  { chave: "incidentes", titulo: "Incidentes", ajuda: "Quase acidente, sem lesão", cor: "var(--mh-info)" },
+  { chave: "incidentes", titulo: "Incidentes", ajuda: "Quase acidente e incidente grave", cor: "var(--mh-info)" },
   { chave: "desvios", titulo: "Desvios relatados", ajuda: "Ato e condição insegura", cor: "var(--mh-primary-500)" },
 ] as const;
 

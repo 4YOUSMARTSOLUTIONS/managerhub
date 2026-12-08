@@ -855,6 +855,12 @@ export type AcidenteInput = {
   perdasDescricao?: string | null;
   /** opcional de propósito: no dia do acidente quase nunca se sabe quanto custou */
   perdasValor?: number | null;
+  /** campos da notificação (08/12/2026) */
+  potencialSif?: "risco_de_vida" | "fatalidade" | null;
+  comVeiculo?: boolean;
+  veiculo?: string | null;
+  direcaoDefensiva?: boolean | null;
+  encaminhadoHospital?: boolean | null;
 };
 
 /** Traduz as constraints do acidente para a linguagem de quem preenche. */
@@ -922,6 +928,11 @@ export async function salvarAcidente(input: AcidenteInput): Promise<ActionState>
       houve_perdas: !!input.houvePerdas,
       perdas_descricao: input.houvePerdas ? (input.perdasDescricao?.trim() || null) : null,
       perdas_valor: input.houvePerdas ? (input.perdasValor ?? null) : null,
+      potencial_sif: input.potencialSif || null,
+      com_veiculo: !!input.comVeiculo,
+      veiculo: input.comVeiculo ? (input.veiculo?.trim() || null) : null,
+      direcao_defensiva: input.comVeiculo ? (input.direcaoDefensiva ?? null) : null,
+      encaminhado_hospital: input.encaminhadoHospital ?? null,
     };
 
     const { error } = input.id

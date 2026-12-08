@@ -765,6 +765,7 @@ export const SEG_RELATO_STATUS_TONE: Record<Enums<"seg_relato_status">, Tone> = 
 // A sigla é como a equipe fala no dia a dia; o extenso é o que o gestor de
 // outra área entende. Os dois juntos, sempre.
 export const SEG_ACIDENTE_CLASS: Record<Enums<"seg_acidente_class">, string> = {
+  incidente_grave: "Incidente grave",
   fai: "FAI",
   mti: "MTI",
   mdi: "MDI",
@@ -773,6 +774,7 @@ export const SEG_ACIDENTE_CLASS: Record<Enums<"seg_acidente_class">, string> = {
 };
 
 export const SEG_ACIDENTE_CLASS_LONGO: Record<Enums<"seg_acidente_class">, string> = {
+  incidente_grave: "Incidente grave, sem lesão relevante",
   fai: "FAI, primeiros socorros",
   mti: "MTI, tratamento médico",
   mdi: "MDI, com restrição de atividade",
@@ -781,6 +783,7 @@ export const SEG_ACIDENTE_CLASS_LONGO: Record<Enums<"seg_acidente_class">, strin
 };
 
 export const SEG_ACIDENTE_CLASS_AJUDA: Record<Enums<"seg_acidente_class">, string> = {
+  incidente_grave: "Evento sério sem lesão ou só com lesão superficial (em geral com veículo, perda material ou potencial de SIF). Entra em Incidentes na pirâmide.",
   fai: "Lesão leve, resolvida no local com primeiros socorros.",
   mti: "Exigiu atendimento médico, sem afastamento e sem restrição.",
   mdi: "Exigiu atendimento médico e gerou restrição temporária de atividade.",
@@ -789,11 +792,18 @@ export const SEG_ACIDENTE_CLASS_AJUDA: Record<Enums<"seg_acidente_class">, strin
 };
 
 export const SEG_ACIDENTE_CLASS_TONE: Record<Enums<"seg_acidente_class">, Tone> = {
+  incidente_grave: "gray",
   fai: "blue",
   mti: "amber",
   mdi: "amber",
   lti: "red",
   sif: "dark",
+};
+
+/** Potencial de SIF do evento (o que causou ou podia causar), independente da classe. */
+export const SEG_POTENCIAL_SIF: Record<"risco_de_vida" | "fatalidade", string> = {
+  risco_de_vida: "Lesão de risco de vida",
+  fatalidade: "Fatalidade",
 };
 
 /**

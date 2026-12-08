@@ -154,6 +154,11 @@ export default async function SegurancaAcidentesPage() {
     diasAfastamento: a.dias_afastamento,
     afastamentoDe: a.afastamento_de,
     retornoEm: a.retorno_em,
+    potencialSif: a.potencial_sif,
+    comVeiculo: a.com_veiculo,
+    veiculo: a.veiculo,
+    direcaoDefensiva: a.direcao_defensiva,
+    encaminhadoHospital: a.encaminhado_hospital,
     // quando o caso entrou no sistema, e por quem. Com data retroativa
     // liberada, é isto que separa "aconteceu em março" de "foi lançado em agosto".
     criadoEm: a.created_at,
