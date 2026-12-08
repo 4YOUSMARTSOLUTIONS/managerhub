@@ -31,6 +31,10 @@ export type DadosDoComunicado = {
   titulo: string;
   texto: string;
   banner_path: string | null;
+  /** até que dia ("YYYY-MM-DD") o banner aparece no topo do Feed; null = não aparece */
+  banner_ate: string | null;
+  /** o banner sai do Feed de quem já abriu o comunicado */
+  banner_some_visto: boolean;
   botao_rotulo: string | null;
   botao_destino: string | null;
   destaque: boolean;

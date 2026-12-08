@@ -11,6 +11,7 @@ import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { publicoDe, type OpcoesPublico } from "@/lib/formularios";
 import { shortName } from "@/lib/format";
 import { DESTINOS_DO_BOTAO, type ComunicadoDaGestao, type DadosDoComunicado } from "@/lib/comunicados";
+import { hojeEmSaoPaulo, somarDias } from "@/lib/inicio";
 
 const secao: React.CSSProperties = { display: "flex", flexDirection: "column", gap: "0.75rem", borderTop: "1px solid var(--border)", paddingTop: "1rem" };
 const tituloSecao: React.CSSProperties = { fontSize: "0.74rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--text-soft)", margin: 0 };
@@ -39,6 +40,11 @@ export function ComunicadoEditor({
   const [texto, setTexto] = useState(inicial?.texto ?? "");
   const [bannerPath, setBannerPath] = useState<string | null>(inicial?.banner_path ?? null);
   const [bannerUrl, setBannerUrl] = useState<string | null>(bannerUrlInicial);
+  // banner no Feed (LUIZ, 08/12/2026): só com data, e opcionalmente some de quem já abriu
+  const [noFeed, setNoFeed] = useState(!!inicial?.banner_ate);
+  const [bannerAte, setBannerAte] = useState(inicial?.banner_ate ?? "");
+  const [someVisto, setSomeVisto] = useState(inicial?.banner_some_visto ?? false);
+  const [hoje] = useState(() => hojeEmSaoPaulo());
   const [comBotao, setComBotao] = useState(!!inicial?.botao_rotulo);
   const [botaoRotulo, setBotaoRotulo] = useState(inicial?.botao_rotulo ?? "");
   const [botaoDestino, setBotaoDestino] = useState(inicial?.botao_destino ?? DESTINOS_DO_BOTAO[0].value);
@@ -66,6 +72,8 @@ export function ComunicadoEditor({
     titulo: titulo.trim(),
     texto,
     banner_path: bannerPath,
+    banner_ate: bannerPath && noFeed && bannerAte ? bannerAte : null,
+    banner_some_visto: !!bannerPath && noFeed && someVisto,
     botao_rotulo: comBotao && botaoRotulo.trim() ? botaoRotulo.trim() : null,
     botao_destino: comBotao && botaoRotulo.trim() ? botaoDestino : null,
     destaque, por_email: porEmail,
@@ -93,6 +101,7 @@ export function ComunicadoEditor({
   async function gravar(): Promise<string | null> {
     if (!titulo.trim()) { toast.error("Dê um título ao comunicado."); return null; }
     if (comBotao && !botaoRotulo.trim()) { toast.error("Escreva o texto do botão ou desmarque o botão."); return null; }
+    if (bannerPath && noFeed && !bannerAte) { toast.error("Escolha até quando o banner fica no Feed, ou desmarque essa opção."); return null; }
     const r = await salvarComunicado(id, dados(), bannerSalvo.current);
     if (r.error || !r.id) { toast.error(r.error ?? "Não foi possível salvar."); return null; }
     setId(r.id);
@@ -163,7 +172,7 @@ export function ComunicadoEditor({
           <div className="mh-folha-corpo" style={{ padding: "1.1rem 1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
             {enviado && (
               <p className="soft" style={{ margin: 0, fontSize: "0.8rem" }}>
-                Este comunicado já foi enviado: dá para corrigir o título, o texto, a imagem e o botão. O público, o destaque e o e-mail ficam como foram.
+                Este comunicado já foi enviado: dá para corrigir o título, o texto, a imagem, o banner no Feed e o botão. O público, o destaque e o e-mail ficam como foram.
               </p>
             )}
 
@@ -201,6 +210,32 @@ export function ComunicadoEditor({
               <p className="soft" style={{ margin: "0.3rem 0 0", fontSize: "0.74rem" }}>
                 JPG, PNG ou WebP, até 5 MB. Uma imagem larga fica melhor (por exemplo, 1200 × 400).
               </p>
+              {bannerPath && (
+                <div style={{ marginTop: "0.6rem", display: "flex", flexDirection: "column", gap: "0.5rem", background: "var(--surface-2)", borderRadius: 9, padding: "0.7rem 0.85rem" }}>
+                  <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem" }}>
+                    <input
+                      type="checkbox" checked={noFeed}
+                      onChange={(e) => { setNoFeed(e.target.checked); if (e.target.checked && !bannerAte) setBannerAte(somarDias(hoje, 7)); }}
+                    />
+                    Mostrar no banner do Feed
+                  </label>
+                  {noFeed && (
+                    <>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", paddingLeft: "1.5rem" }}>
+                        <label htmlFor="com-banner-ate" style={{ fontSize: "0.84rem" }}>Até</label>
+                        <input id="com-banner-ate" type="date" className="input" value={bannerAte} min={hoje} onChange={(e) => setBannerAte(e.target.value)} style={{ maxWidth: 180 }} />
+                      </div>
+                      <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem", paddingLeft: "1.5rem" }}>
+                        <input type="checkbox" checked={someVisto} onChange={(e) => setSomeVisto(e.target.checked)} />
+                        Tirar do banner de quem já abriu o comunicado
+                      </label>
+                      <p className="soft" style={{ margin: 0, fontSize: "0.74rem", paddingLeft: "1.5rem" }}>
+                        O banner sai do Feed depois do dia escolhido. O comunicado continua em Comunicados para quem quiser reler.
+                      </p>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <div>

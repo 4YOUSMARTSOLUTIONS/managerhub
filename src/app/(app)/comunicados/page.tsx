@@ -48,6 +48,7 @@ export default async function ComunicadosPage({ searchParams }: { searchParams: 
       const t = totais.get(c.id);
       return {
         id: c.id, titulo: c.titulo, texto: c.texto, banner_path: c.banner_path,
+        banner_ate: c.banner_ate, banner_some_visto: c.banner_some_visto,
         botao_rotulo: c.botao_rotulo, botao_destino: c.botao_destino,
         destaque: c.destaque, por_email: c.por_email,
         publico_todos: c.publico_todos, publico_niveis: c.publico_niveis, publico_cargos: c.publico_cargos,

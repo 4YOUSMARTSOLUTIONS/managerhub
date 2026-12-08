@@ -2178,7 +2178,8 @@ export type Database = {
       // A RLS mostra a quem gere (proprietário e adm) todos da empresa e, a quem
       // recebeu, os enviados e não retirados.
       comunicados: {
-        Row: { id: string; tenant_id: string; titulo: string; texto: string; banner_path: string | null; botao_rotulo: string | null; botao_destino: string | null; destaque: boolean; por_email: boolean; publico_todos: boolean; publico_niveis: string[]; publico_cargos: string[]; publico_pessoas: string[]; unidades: string[]; status: string; enviado_em: string | null; enviado_por: string | null; editado_em: string | null; retirado_em: string | null; retirado_por: string | null; created_by: string | null; created_at: string; updated_at: string }
+        // banner_ate / banner_some_visto (08/12/2026): prazo do banner no Feed e se ele some de quem já abriu
+        Row: { id: string; tenant_id: string; titulo: string; texto: string; banner_path: string | null; banner_ate: string | null; banner_some_visto: boolean; botao_rotulo: string | null; botao_destino: string | null; destaque: boolean; por_email: boolean; publico_todos: boolean; publico_niveis: string[]; publico_cargos: string[]; publico_pessoas: string[]; unidades: string[]; status: string; enviado_em: string | null; enviado_por: string | null; editado_em: string | null; retirado_em: string | null; retirado_por: string | null; created_by: string | null; created_at: string; updated_at: string }
         Insert: never
         Update: never
         Relationships: []

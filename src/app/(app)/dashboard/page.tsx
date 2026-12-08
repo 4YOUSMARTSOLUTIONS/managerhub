@@ -13,8 +13,7 @@ import type { SituacaoDasRegras } from "@/components/inicio/RegrasDeUso";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-/** Banner do Feed: comunicados com banner enviados nos últimos 30 dias. */
-const DIAS_DO_BANNER = 30;
+/** No banner do Feed, até 5 comunicados ao mesmo tempo (os mais recentes). */
 const MAX_BANNERS = 5;
 const MAX_COMUNICADOS = 4;
 const MAX_REUNIOES = 4;
@@ -36,7 +35,7 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
   const verAcoes = state.acoes !== "hidden";
   const verReunioes = state.reunioes !== "hidden";
 
-  type RecebidoDb = { comunicado_id: string; visto_em: string | null; comunicados: { titulo: string; enviado_em: string | null; banner_path: string | null } };
+  type RecebidoDb = { comunicado_id: string; visto_em: string | null; comunicados: { titulo: string; enviado_em: string | null; banner_path: string | null; banner_ate: string | null; banner_some_visto: boolean } };
   const [pagina, aberta, membros, { data: perfil }, { data: regrasDb }, { data: paraVoceDb }, reunioes, { data: recebidosDb }, { data: datasDb }] = await Promise.all([
     paginaDoFeed(null),
     abrir ? publicacaoDoFeed(abrir) : Promise.resolve(null),
@@ -46,7 +45,7 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
     supabase.rpc("inicio_para_voce", { p_tenant: tenant.id }),
     verReunioes ? proximasReunioes(supabase, tenant.id, user.id, hoje) : Promise.resolve(null),
     supabase.from("comunicado_destinatarios")
-      .select("comunicado_id, visto_em, comunicados!inner(titulo, enviado_em, banner_path, status)")
+      .select("comunicado_id, visto_em, comunicados!inner(titulo, enviado_em, banner_path, banner_ate, banner_some_visto, status)")
       .eq("user_id", user.id).eq("tenant_id", tenant.id).eq("comunicados.status", "enviado"),
     supabase.rpc("inicio_datas_proximas", { p_tenant: tenant.id, p_dias: 7 }),
   ]);
@@ -70,11 +69,15 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
   const comunicados: ComunicadoRecente[] = recebidos.slice(0, MAX_COMUNICADOS).map((r) => ({
     id: r.comunicado_id, titulo: r.comunicados.titulo, quando: tempoRelativo(r.comunicados.enviado_em!), visto: !!r.visto_em,
   }));
-  const limiteBanner = Date.parse(carregadoEm) - DIAS_DO_BANNER * 86_400_000;
+  // banner no Feed (LUIZ, 08/12/2026): só com imagem e data, até o dia escolhido
+  // (inclusive), e fora para quem já abriu se o comunicado pede isso
   const comBanner = recebidos
-    .filter((r) => r.comunicados.banner_path && Date.parse(r.comunicados.enviado_em!) >= limiteBanner)
+    .filter((r) => r.comunicados.banner_path && r.comunicados.banner_ate && r.comunicados.banner_ate >= hoje)
+    .filter((r) => !(r.comunicados.banner_some_visto && r.visto_em))
     .slice(0, MAX_BANNERS);
-  const banners = await assinarBanners(comBanner.map((r) => ({ id: r.comunicado_id, titulo: r.comunicados.titulo, path: r.comunicados.banner_path! })));
+  const banners = await assinarBanners(comBanner.map((r) => ({
+    id: r.comunicado_id, titulo: r.comunicados.titulo, path: r.comunicados.banner_path!, someAoAbrir: r.comunicados.banner_some_visto,
+  })));
 
   const datas: DataProxima[] = (datasDb ?? []).map((d) => ({
     userId: d.user_id,
@@ -153,9 +156,9 @@ async function proximasReunioes(supabase: Supabase, tenantId: string, userId: st
 }
 
 /** Links (1 h) dos banners, todos de uma vez; o que não assinar fica de fora. */
-async function assinarBanners(lista: { id: string; titulo: string; path: string }[]): Promise<BannerDoInicio[]> {
+async function assinarBanners(lista: { id: string; titulo: string; path: string; someAoAbrir: boolean }[]): Promise<BannerDoInicio[]> {
   if (lista.length === 0) return [];
   const { data } = await createServiceClient().storage.from("comunicados").createSignedUrls(lista.map((b) => b.path), 60 * 60);
   const url = new Map((data ?? []).filter((s) => s.path && s.signedUrl).map((s) => [s.path!, s.signedUrl]));
-  return lista.flatMap((b) => (url.has(b.path) ? [{ id: b.id, titulo: b.titulo, url: url.get(b.path)! }] : []));
+  return lista.flatMap((b) => (url.has(b.path) ? [{ id: b.id, titulo: b.titulo, url: url.get(b.path)!, someAoAbrir: b.someAoAbrir }] : []));
 }

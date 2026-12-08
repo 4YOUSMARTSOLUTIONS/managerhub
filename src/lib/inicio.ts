@@ -21,11 +21,17 @@ export type DataProxima = {
   tipo: "aniversario" | "empresa";
 };
 
-export type BannerDoInicio = { id: string; titulo: string; url: string };
+/** `someAoAbrir`: o comunicado sai do banner de quem já o abriu (some na hora, ao fechar). */
+export type BannerDoInicio = { id: string; titulo: string; url: string; someAoAbrir: boolean };
 
 /** "2026-12-07" no fuso da empresa. */
 export function hojeEmSaoPaulo(agora: Date = new Date()): string {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo" }).format(agora);
+}
+
+/** "2026-12-08" + 7 = "2026-12-15". */
+export function somarDias(dia: string, n: number): string {
+  return new Date(Date.parse(`${dia}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 }
 
 const diasEntre = (de: string, ate: string) =>

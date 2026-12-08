@@ -131,6 +131,7 @@ export function ComunicadosManager({
                 <th>Título</th>
                 <th>Situação</th>
                 <th className="so-desktop">Enviado em</th>
+                <th className="so-desktop">No Feed até</th>
                 <th style={{ textAlign: "right" }}>Viram</th>
                 <th style={{ textAlign: "right" }}>Ações</th>
               </tr>
@@ -145,6 +146,7 @@ export function ComunicadosManager({
                     <td style={{ fontWeight: 600 }}><span className="cell-trunc" style={{ maxWidth: 360 }} title={c.titulo}>{c.titulo}</span></td>
                     <td><Badge variant="quiet" tone={s.tone}>{s.label}</Badge></td>
                     <td className="muted so-desktop">{c.enviadoEm ? formatDate(c.enviadoEm) : ""}</td>
+                    <td className="muted so-desktop" title={c.banner_some_visto ? "Sai do banner de quem já abriu" : undefined}>{c.banner_ate ? formatDate(c.banner_ate) : ""}</td>
                     <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
                       {c.status === "rascunho" ? "" : `${c.vistos} de ${c.destinatarios} (${pct}%)`}
                     </td>
@@ -296,6 +298,7 @@ function Acompanhamento({
           <Field label="Viram">{`${c.vistos} (${c.destinatarios > 0 ? Math.round((c.vistos / c.destinatarios) * 100) : 0}%)`}</Field>
           {c.por_email && <Field label="Por e-mail">{String(c.emails)}</Field>}
           <Field label="Destaque">{c.destaque ? "Sim, abre ao entrar" : "Não"}</Field>
+          <Field label="Banner no Feed">{c.banner_ate ? `Até ${formatDate(c.banner_ate)}${c.banner_some_visto ? ", sai de quem já abriu" : ""}` : "Não aparece"}</Field>
         </FieldGrid>
         {c.por_email && c.status === "enviado" && pessoas && (semEmailAinda > 0 || invalidos > 0) && (
           <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap", background: "var(--surface-2)", borderRadius: 9, padding: "0.7rem 0.9rem", fontSize: "0.84rem" }}>

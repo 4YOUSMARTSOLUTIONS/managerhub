@@ -8,11 +8,14 @@ import type { BannerDoInicio } from "@/lib/inicio";
 const TROCA_A_CADA = 7_000;
 
 /**
- * O banner do Início (LUIZ, 07/12/2026): os comunicados recentes que a pessoa
- * recebeu e que têm banner, passando sozinhos. Clicar abre o comunicado no
- * meio da tela (e conta como visto). Para de passar com o mouse em cima.
+ * O banner do Feed (LUIZ, 07/12/2026): os comunicados que a pessoa recebeu,
+ * com imagem e dentro da data escolhida por quem enviou, passando sozinhos.
+ * Clicar abre o comunicado no meio da tela (e conta como visto). Para de passar
+ * com o mouse em cima. O comunicado que "sai de quem já abriu" sai daqui ao
+ * fechar a janela.
  */
-export function BannerComunicados({ banners }: { banners: BannerDoInicio[] }) {
+export function BannerComunicados({ banners: iniciais }: { banners: BannerDoInicio[] }) {
+  const [banners, setBanners] = useState(iniciais);
   const [atual, setAtual] = useState(0);
   const [parado, setParado] = useState(false);
   const [aberto, setAberto] = useState<string | null>(null);
@@ -51,7 +54,18 @@ export function BannerComunicados({ banners }: { banners: BannerDoInicio[] }) {
           </div>
         </>
       )}
-      {aberto && <ComunicadoModal id={aberto} onClose={() => setAberto(null)} />}
+      {aberto && (
+        <ComunicadoModal
+          id={aberto}
+          onClose={() => {
+            if (banners.find((x) => x.id === aberto)?.someAoAbrir) {
+              setBanners((xs) => xs.filter((x) => x.id !== aberto));
+              setAtual(0);
+            }
+            setAberto(null);
+          }}
+        />
+      )}
     </div>
   );
 }
