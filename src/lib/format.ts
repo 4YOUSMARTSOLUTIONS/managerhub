@@ -29,6 +29,23 @@ export function shortName(value: string | null | undefined): string {
   return `${parts[0]} ${parts[parts.length - 1]}`;
 }
 
+/**
+ * Nomes reduzidos sem homônimo: quando dois nomes diferentes da mesma lista
+ * reduzem para o mesmo "Primeiro Último" (WESLEY SALES SILVA e WESLEY PEREIRA
+ * SILVA viram os dois WESLEY SILVA), esses aparecem inteiros. Devolve a função
+ * que dá o rótulo de cada nome da lista.
+ */
+export function nomesSemHomonimo(nomes: Iterable<string>): (nome: string) => string {
+  const inteiros = new Map<string, Set<string>>();
+  for (const n of nomes) {
+    const k = shortName(n);
+    const s = inteiros.get(k) ?? new Set<string>();
+    s.add(n.trim());
+    inteiros.set(k, s);
+  }
+  return (nome) => ((inteiros.get(shortName(nome))?.size ?? 0) > 1 ? nome.trim() : shortName(nome));
+}
+
 export function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
   return new Intl.DateTimeFormat("pt-BR", {

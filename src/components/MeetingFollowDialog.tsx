@@ -7,7 +7,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { EffStatusBadge } from "@/components/ui/EffStatusBadge";
 import { effStatus } from "@/lib/constants";
-import { formatDate, isOverdue } from "@/lib/format";
+import { formatDate, isOverdue, nomesSemHomonimo } from "@/lib/format";
 import { DemandaPanel } from "./DemandaPanel";
 import type { Person } from "./PeoplePicker";
 
@@ -19,17 +19,18 @@ function daysOverdue(due: string | null): number {
   return Math.round((today.getTime() - d.getTime()) / 86400000);
 }
 
-/** Nome curto: primeiro + último. Ex.: "MARIANA BASTOS ALFAYA" → "MARIANA ALFAYA". */
-function shortName(full: string): string {
-  const p = full.trim().split(/\s+/).filter(Boolean);
-  return p.length <= 1 ? full : `${p[0]} ${p[p.length - 1]}`;
-}
-function shortAssignees(names: string[]): string {
-  return names.length > 0 ? names.map(shortName).join(", ") : "Sem responsável";
+/**
+ * Responsáveis em nome curto (primeiro + último). Homônimos da mesma lista
+ * aparecem inteiros: "WESLEY SALES SILVA" e "WESLEY PEREIRA SILVA" viravam os
+ * dois "WESLEY SILVA" (LUIZ, 08/12/2026).
+ */
+function shortAssignees(names: string[], rotulo: (nome: string) => string): string {
+  return names.length > 0 ? names.map(rotulo).join(", ") : "Sem responsável";
 }
 
 // ---------- Aba: Pendências (tabela em colunas) ----------
 function PendingTable({ rows, onTreat }: { rows: FollowDemanda[]; onTreat: (f: FollowDemanda) => void }) {
+  const rotulo = useMemo(() => nomesSemHomonimo(rows.flatMap((f) => f.demanda.assigneeNames)), [rows]);
   if (rows.length === 0) {
     return <EmptyState title="Sem pendências" description="Nenhuma ação em aberto de reuniões anteriores desta reunião." />;
   }
@@ -58,7 +59,7 @@ function PendingTable({ rows, onTreat }: { rows: FollowDemanda[]; onTreat: (f: F
                 </td>
                 <td style={{ minWidth: 200, maxWidth: 320 }}>{f.demanda.description}</td>
                 <td className="soft" style={{ fontSize: "0.82rem", minWidth: 110, whiteSpace: "nowrap" }} title={f.demanda.assigneeNames.join(", ")}>
-                  {shortAssignees(f.demanda.assigneeNames)}
+                  {shortAssignees(f.demanda.assigneeNames, rotulo)}
                 </td>
                 <td
                   style={{ whiteSpace: "nowrap", fontSize: "0.82rem", color: f.overdue ? "var(--mh-danger)" : "inherit", fontWeight: f.overdue ? 600 : 400 }}
@@ -103,6 +104,7 @@ function AssigneeChart({ rows }: { rows: FollowDemanda[] }) {
     );
   }, [rows]);
 
+  const rotulo = useMemo(() => nomesSemHomonimo(data.map((d) => d.name)), [data]);
   if (data.length === 0) {
     return <EmptyState title="Sem pendências" description="Nada a distribuir por responsável." />;
   }
@@ -113,7 +115,7 @@ function AssigneeChart({ rows }: { rows: FollowDemanda[] }) {
       {data.map((d, i) => (
         <div key={`${d.name}-${i}`} style={{ display: "flex", flexDirection: "column", gap: "0.3rem" }}>
           <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", fontSize: "0.84rem" }}>
-            <span style={{ fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={d.name}>{shortName(d.name)}</span>
+            <span style={{ fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={d.name}>{rotulo(d.name)}</span>
             <span className="soft" style={{ flexShrink: 0 }}>
               {d.total} pendência{d.total === 1 ? "" : "s"}{d.overdue > 0 ? ` · ${d.overdue} atrasada${d.overdue === 1 ? "" : "s"}` : ""}
             </span>
@@ -138,6 +140,7 @@ function AssigneeChart({ rows }: { rows: FollowDemanda[] }) {
 
 // ---------- Aba: Concluídas (tabela em colunas) ----------
 function DoneTable({ rows }: { rows: MeetingFollow["doneSince"] }) {
+  const rotulo = useMemo(() => nomesSemHomonimo(rows.flatMap((d) => d.assigneeNames)), [rows]);
   if (rows.length === 0) {
     return <EmptyState title="Nada concluído" description="Nenhuma ação foi concluída desde a reunião anterior." />;
   }
@@ -160,7 +163,7 @@ function DoneTable({ rows }: { rows: MeetingFollow["doneSince"] }) {
               </td>
               <td style={{ minWidth: 200, maxWidth: 340 }}>{d.description}</td>
               <td className="soft" style={{ fontSize: "0.82rem", minWidth: 110, whiteSpace: "nowrap" }} title={d.assigneeNames.join(", ")}>
-                {shortAssignees(d.assigneeNames)}
+                {shortAssignees(d.assigneeNames, rotulo)}
               </td>
               <td style={{ whiteSpace: "nowrap", fontSize: "0.82rem" }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", color: "var(--mh-success)" }}>
