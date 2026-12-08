@@ -1,44 +1,159 @@
-import { redirect } from "next/navigation";
-import { requireContext } from "@/lib/tenant";
+import { requireContext, getMembers } from "@/lib/tenant";
 import { getModuleAccess } from "@/lib/module-access";
-import { primeiraTela } from "@/lib/acesso-telas";
-import { permitidoPeloPapel } from "@/lib/modules";
+import { createClient } from "@/lib/supabase/server";
+import { createServiceClient } from "@/lib/supabase/admin";
+import { paginaDoFeed, publicacaoDoFeed } from "@/lib/actions/feed";
+import { saudacao, tempoRelativo, ABRIR_PUBLICACAO, type PaginaDoFeed } from "@/lib/feed";
+import { hojeEmSaoPaulo, rotuloDoDia, type BannerDoInicio, type ComunicadoRecente, type DataProxima, type ParaVoce, type ReuniaoProxima } from "@/lib/inicio";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { EmptyState } from "@/components/ui/EmptyState";
+import { BannerComunicados } from "@/components/inicio/BannerComunicados";
+import { InicioFeed } from "@/components/inicio/InicioFeed";
+import { InicioLateral } from "@/components/inicio/InicioLateral";
 
-export default async function DashboardPage() {
-  const [ctx, { state }] = await Promise.all([requireContext(), getModuleAccess()]);
-  const { tenant } = ctx;
+type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-  /**
-   * Acesso restrito sem o Dashboard (ex.: Operacional só com Férias): o início
-   * vira a primeira tela liberada. Todo caminho que manda para /dashboard (login,
-   * logo do menu, tela bloqueada, ícone do app) passa por aqui.
-   */
-  if (state.dashboard === "hidden") {
-    const destino = primeiraTela(state, (m) => permitidoPeloPapel(m, { role: ctx.role, isHr: ctx.isHr, isGente: ctx.isGente, isAjustaEquipe: ctx.isAjustaEquipe, isSeguranca: ctx.isSeguranca, veAusentes: ctx.veAusentes, isSuperAdmin: ctx.isSuperAdmin }));
-    if (destino) redirect(destino);
-    return (
-      <div className="card">
-        <EmptyState
-          title="Nenhuma tela liberada"
-          description="O seu acesso ainda não tem telas liberadas. Procure o DP ou a administração da empresa."
-        />
-      </div>
-    );
-  }
+/** Banner no Início: comunicados com banner enviados nos últimos 30 dias. */
+const DIAS_DO_BANNER = 30;
+const MAX_BANNERS = 5;
+const MAX_COMUNICADOS = 4;
+const MAX_REUNIOES = 4;
+
+/**
+ * Início (LUIZ, 07/12/2026): a rede social da empresa no lugar do Dashboard
+ * vazio. Todos entram aqui, o Operacional inclusive (a tela saiu do acesso
+ * por nível, FORA_DA_REGRA). Banner dos comunicados, saudação, feed e a
+ * lateral com o que é da pessoa. `?publicacao=<id>` abre uma publicação no
+ * topo (aviso do sino e do celular).
+ */
+export default async function InicioPage({ searchParams }: { searchParams: Promise<Record<string, string | undefined>> }) {
+  const [ctx, { state }, params] = await Promise.all([requireContext(), getModuleAccess(), searchParams]);
+  const { tenant, user } = ctx;
+  const supabase = await createClient();
+  const hoje = hojeEmSaoPaulo();
+  const carregadoEm = new Date().toISOString();
+  const abrir = params[ABRIR_PUBLICACAO];
+  const verAcoes = state.acoes !== "hidden";
+  const verReunioes = state.reunioes !== "hidden";
+
+  type RecebidoDb = { comunicado_id: string; visto_em: string | null; comunicados: { titulo: string; enviado_em: string | null; banner_path: string | null } };
+  const [pagina, aberta, membros, { data: perfil }, { data: aceite }, { data: paraVoceDb }, reunioes, { data: recebidosDb }, { data: datasDb }] = await Promise.all([
+    paginaDoFeed(null),
+    abrir ? publicacaoDoFeed(abrir) : Promise.resolve(null),
+    getMembers(tenant.id),
+    supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).maybeSingle(),
+    supabase.from("feed_regras_aceite").select("user_id").eq("tenant_id", tenant.id).eq("user_id", user.id).maybeSingle(),
+    supabase.rpc("inicio_para_voce", { p_tenant: tenant.id }),
+    verReunioes ? proximasReunioes(supabase, tenant.id, user.id, hoje) : Promise.resolve(null),
+    supabase.from("comunicado_destinatarios")
+      .select("comunicado_id, visto_em, comunicados!inner(titulo, enviado_em, banner_path, status)")
+      .eq("user_id", user.id).eq("tenant_id", tenant.id).eq("comunicados.status", "enviado"),
+    supabase.rpc("inicio_datas_proximas", { p_tenant: tenant.id, p_dias: 7 }),
+  ]);
+
+  const nome = perfil?.full_name?.trim() || user.email?.split("@")[0] || "Usuário";
+  const eu = { id: user.id, nome, avatar: perfil?.avatar_url ?? null };
+
+  // quem dá para reconhecer: os ativos da empresa (uma linha por pessoa)
+  const porId = new Map<string, string>();
+  for (const m of membros) if (m.profile?.id && m.profile.full_name) porId.set(m.profile.id, m.profile.full_name);
+  const pessoas = [...porId].map(([id, n]) => ({ id, nome: n })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"));
+
+  const pv = (paraVoceDb ?? null) as ParaVoce | null;
+  const paraVoce: ParaVoce | null = pv
+    ? { acoesAtrasadas: verAcoes ? Number(pv.acoesAtrasadas ?? 0) : 0, acoesNoPrazo: verAcoes ? Number(pv.acoesNoPrazo ?? 0) : 0, comunicadosNaoVistos: Number(pv.comunicadosNaoVistos ?? 0) }
+    : null;
+
+  const recebidos = ((recebidosDb ?? []) as unknown as RecebidoDb[])
+    .filter((r) => r.comunicados.enviado_em)
+    .sort((a, b) => (b.comunicados.enviado_em ?? "").localeCompare(a.comunicados.enviado_em ?? ""));
+  const comunicados: ComunicadoRecente[] = recebidos.slice(0, MAX_COMUNICADOS).map((r) => ({
+    id: r.comunicado_id, titulo: r.comunicados.titulo, quando: tempoRelativo(r.comunicados.enviado_em!), visto: !!r.visto_em,
+  }));
+  const limiteBanner = Date.parse(carregadoEm) - DIAS_DO_BANNER * 86_400_000;
+  const comBanner = recebidos
+    .filter((r) => r.comunicados.banner_path && Date.parse(r.comunicados.enviado_em!) >= limiteBanner)
+    .slice(0, MAX_BANNERS);
+  const banners = await assinarBanners(comBanner.map((r) => ({ id: r.comunicado_id, titulo: r.comunicados.titulo, path: r.comunicados.banner_path! })));
+
+  const datas: DataProxima[] = (datasDb ?? []).map((d) => ({
+    userId: d.user_id,
+    nome: d.nome ?? "",
+    avatar: d.avatar,
+    quando: rotuloDoDia(d.dia, hoje),
+    hoje: d.dia === hoje,
+    tipo: d.tipo === "aniversario" ? "aniversario" : "empresa",
+    motivo: d.tipo === "aniversario" ? "Aniversário" : `${d.anos} ${d.anos === 1 ? "ano" : "anos"} de casa`,
+  }));
+
+  const inicial: PaginaDoFeed = "error" in pagina ? { fixadas: [], itens: [], cursor: null, haMais: false } : pagina;
+  const primeiroNome = nome.split(/\s+/)[0];
+  const dataDeHoje = new Intl.DateTimeFormat("pt-BR", { weekday: "long", day: "numeric", month: "long", timeZone: "America/Sao_Paulo" }).format(new Date());
 
   return (
     <div>
-      <PageHeader title="Dashboard" subtitle={`Visão geral de ${tenant.name}`} />
-
-      <div className="card">
-        <EmptyState
-          badge="Em breve"
-          title="Painel em construção"
-          description="Os indicadores e visuais do dashboard serão adicionados aqui."
-        />
+      <PageHeader title={`${saudacao()}, ${primeiroNome}`} subtitle={`${dataDeHoje.charAt(0).toUpperCase()}${dataDeHoje.slice(1)} · ${tenant.name}`} />
+      <div className="inicio-grade">
+        <div className="inicio-feed" style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+          <BannerComunicados banners={banners} />
+          {"error" in pagina && (
+            <div className="card" style={{ padding: "0.8rem 1rem", fontSize: "0.85rem", color: "var(--mh-danger)" }}>
+              Não foi possível carregar as publicações: {pagina.error}
+            </div>
+          )}
+          {/* key: o sino, com o Início já aberto, só troca o ?publicacao=; o feed remonta para abrir a nova */}
+          <InicioFeed
+            key={aberta?.id ?? "feed"}
+            inicial={inicial}
+            carregadoEm={carregadoEm}
+            eu={eu}
+            pessoas={pessoas}
+            regrasAceitas={!!aceite}
+            destaque={aberta}
+          />
+        </div>
+        <InicioLateral paraVoce={paraVoce} reunioes={reunioes} comunicados={comunicados} datas={datas} />
       </div>
     </div>
   );
+}
+
+/**
+ * As próximas reuniões de que a pessoa participa (ou de que é dona), da data
+ * de hoje em diante. Quem foi tirado de uma reunião (meeting_series_fora) não
+ * a vê aqui.
+ */
+async function proximasReunioes(supabase: Supabase, tenantId: string, userId: string, hoje: string): Promise<ReuniaoProxima[]> {
+  const [{ data: parts }, { data: fora }] = await Promise.all([
+    supabase.from("meeting_series_participants").select("series_id").eq("user_id", userId),
+    supabase.from("meeting_series_fora").select("series_id").eq("user_id", userId),
+  ]);
+  const tirada = new Set((fora ?? []).map((f) => f.series_id));
+  const ids = [...new Set((parts ?? []).map((p) => p.series_id))].filter((id) => !tirada.has(id));
+  let q = supabase.from("meeting_series")
+    .select("id, name, next_date, next_time, start_time, is_online")
+    .eq("tenant_id", tenantId).is("deleted_at", null).eq("is_active", true)
+    .gte("next_date", hoje)
+    .order("next_date").order("id")
+    .limit(MAX_REUNIOES * 3);
+  q = ids.length > 0 ? q.or(`owner_user_id.eq.${userId},id.in.(${ids.join(",")})`) : q.eq("owner_user_id", userId);
+  const { data } = await q;
+  return (data ?? [])
+    .filter((s) => !tirada.has(s.id) && s.next_date)
+    .map((s) => ({ s, hora: (s.next_time ?? s.start_time)?.slice(0, 5) ?? null }))
+    .sort((a, b) => a.s.next_date!.localeCompare(b.s.next_date!) || (a.hora ?? "99").localeCompare(b.hora ?? "99"))
+    .slice(0, MAX_REUNIOES)
+    .map(({ s, hora }) => ({
+      id: s.id,
+      nome: s.name,
+      quando: `${rotuloDoDia(s.next_date!, hoje)}${hora ? ` às ${hora}` : ""}`,
+      online: s.is_online,
+    }));
+}
+
+/** Links (1 h) dos banners, todos de uma vez; o que não assinar fica de fora. */
+async function assinarBanners(lista: { id: string; titulo: string; path: string }[]): Promise<BannerDoInicio[]> {
+  if (lista.length === 0) return [];
+  const { data } = await createServiceClient().storage.from("comunicados").createSignedUrls(lista.map((b) => b.path), 60 * 60);
+  const url = new Map((data ?? []).filter((s) => s.path && s.signedUrl).map((s) => [s.path!, s.signedUrl]));
+  return lista.flatMap((b) => (url.has(b.path) ? [{ id: b.id, titulo: b.titulo, url: url.get(b.path)! }] : []));
 }

@@ -710,9 +710,9 @@ export type Database = {
         Relationships: []
       }
       notifications: {
-        Row: { id: string; tenant_id: string; user_id: string; type: string; title: string; body: string | null; demanda_id: string | null; planner_board_id: string | null; ticket_id: string | null; comunicado_id: string | null; is_read: boolean; created_at: string }
-        Insert: { id?: string; tenant_id: string; user_id: string; type: string; title: string; body?: string | null; demanda_id?: string | null; planner_board_id?: string | null; ticket_id?: string | null; comunicado_id?: string | null; is_read?: boolean; created_at?: string }
-        Update: { id?: string; tenant_id?: string; user_id?: string; type?: string; title?: string; body?: string | null; demanda_id?: string | null; planner_board_id?: string | null; ticket_id?: string | null; comunicado_id?: string | null; is_read?: boolean; created_at?: string }
+        Row: { id: string; tenant_id: string; user_id: string; type: string; title: string; body: string | null; demanda_id: string | null; planner_board_id: string | null; ticket_id: string | null; comunicado_id: string | null; feed_post_id: string | null; is_read: boolean; created_at: string }
+        Insert: { id?: string; tenant_id: string; user_id: string; type: string; title: string; body?: string | null; demanda_id?: string | null; planner_board_id?: string | null; ticket_id?: string | null; comunicado_id?: string | null; feed_post_id?: string | null; is_read?: boolean; created_at?: string }
+        Update: { id?: string; tenant_id?: string; user_id?: string; type?: string; title?: string; body?: string | null; demanda_id?: string | null; planner_board_id?: string | null; ticket_id?: string | null; comunicado_id?: string | null; feed_post_id?: string | null; is_read?: boolean; created_at?: string }
         Relationships: []
       }
       action_demanda_assignees: {
@@ -2160,6 +2160,19 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      // Rede social do Início (07/12/2026). Só leitura: escreve-se pelas RPCs feed_*.
+      feed_posts: {
+        Row: { id: string; tenant_id: string; autor_id: string; tipo: string; texto: string; fixado: boolean; fixado_em: string | null; editado_em: string | null; excluido_em: string | null; excluido_por: string | null; created_at: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
+      feed_regras_aceite: {
+        Row: { tenant_id: string; user_id: string; aceito_em: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       // Comunicados (04/12/2026). Só leitura: escreve-se por comunicado_salvar /
       // comunicado_enviar / comunicado_retirar / comunicado_apagar / comunicado_marcar_visto.
       // A RLS mostra a quem gere (proprietário e adm) todos da empresa e, a quem
@@ -2310,6 +2323,8 @@ export type Database = {
           sessao_viva: boolean
           /** comunicado (04/12/2026): tocar abre o comunicado */
           comunicado_id: string | null
+          /** rede social (07/12/2026): tocar abre a publicação */
+          feed_post_id: string | null
         }[]
       }
       push_resultado: { Args: { p_segredo: string; p_ok: string[]; p_expiradas: string[] }; Returns: undefined }
@@ -2565,6 +2580,27 @@ export type Database = {
       create_action: { Args: { p_data: Json }; Returns: Json }
       update_action: { Args: { p_id: string; p_data: Json }; Returns: Json }
       acoes_da_pagina: { Args: { p_ids: string[] }; Returns: Json }
+      // Rede social do Início (07/12/2026).
+      feed_aceitar_regras: { Args: { p_tenant: string }; Returns: undefined }
+      feed_publicar: { Args: { p_tenant: string; p_texto: string; p_tipo: string; p_midias: string[]; p_reconhecidos: string[] }; Returns: string }
+      feed_editar: { Args: { p_post: string; p_texto: string }; Returns: undefined }
+      feed_excluir: { Args: { p_post: string }; Returns: undefined }
+      feed_fixar: { Args: { p_post: string; p_fixar: boolean }; Returns: undefined }
+      feed_curtir: { Args: { p_post: string; p_curtir: boolean }; Returns: number }
+      feed_comentar: { Args: { p_post: string; p_texto: string }; Returns: string }
+      feed_excluir_comentario: { Args: { p_comentario: string }; Returns: undefined }
+      feed_denunciar: { Args: { p_post: string; p_comentario: string | null; p_motivo: string | null }; Returns: undefined }
+      feed_pagina: { Args: { p_tenant: string; p_antes?: string | null; p_limite?: number }; Returns: Json }
+      feed_publicacao: { Args: { p_post: string }; Returns: Json }
+      feed_comentarios_do_post: { Args: { p_post: string }; Returns: Json }
+      feed_curtidas_do_post: { Args: { p_post: string }; Returns: Json }
+      feed_novas_desde: { Args: { p_tenant: string; p_desde: string }; Returns: number }
+      inicio_datas_proximas: {
+        Args: { p_tenant: string; p_dias?: number }
+        Returns: { user_id: string; nome: string | null; avatar: string | null; dia: string; tipo: string; anos: number | null }[]
+      }
+      // quadro "Para você" do Início: { acoesAtrasadas, acoesNoPrazo, comunicadosNaoVistos }
+      inicio_para_voce: { Args: { p_tenant: string }; Returns: Json }
       // Comunicados (04/12/2026).
       comunicado_salvar: { Args: { p_tenant: string; p_id: string | null; p_dados: Json }; Returns: string }
       comunicado_enviar: { Args: { p_id: string }; Returns: Json }

@@ -18,9 +18,12 @@ export function destinoDaNotificacao(n: {
   plannerBoardId?: string | null;
   ticketId?: string | null;
   comunicadoId?: string | null;
+  feedPostId?: string | null;
 }): string | null {
   // comunicado: a lista abre a janela dele (no sino, ele abre no lugar)
   if (n.comunicadoId) return `/comunicados?abrir=${n.comunicadoId}`;
+  // publicação do Início (reconhecimento, curtida, comentário, denúncia): abre no topo do feed
+  if (n.feedPostId) return `/dashboard?publicacao=${n.feedPostId}`;
   // a notificação sabe para onde aponta: quadro do Planner, chamado ou ação
   if (n.plannerBoardId) return `/planner?quadro=${n.plannerBoardId}`;
   if (n.ticketId) return `/chamados?${ABRIR_CHAMADO}=${n.ticketId}`;

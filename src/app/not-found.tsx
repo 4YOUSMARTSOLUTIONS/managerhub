@@ -52,7 +52,7 @@ export default function NotFound() {
 
       {/* <a>, e não <Link>: a 404 pode estar fora do portal (ver useEntrarNoPortal) */}
       <a href="/dashboard" className="btn btn-primary">
-        Voltar ao Dashboard
+        Voltar ao Início
       </a>
     </div>
   );

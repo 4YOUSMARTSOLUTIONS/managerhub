@@ -55,7 +55,8 @@ export const MODULE_GROUPS: { key: GroupKey; label: string }[] = [
 ];
 
 export const MODULES: ModuleDef[] = [
-  { key: "dashboard", label: "Dashboard", href: "/dashboard", group: null, core: true },
+  // Início (LUIZ, 07/12/2026): a rede social da empresa; todos veem, fora do acesso por nível
+  { key: "dashboard", label: "Início", href: "/dashboard", group: null, core: true },
 
   { key: "reunioes", label: "Reuniões", href: "/reunioes", group: "g_reunioes" },
   // Item de topo, e não mais filho de "Gestão de reuniões": ação nasce de

@@ -2200,3 +2200,31 @@ a.tab {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 0.84rem; line-height: 1.55;
 }
+
+/* ---------- Início (rede social, LUIZ 07/12/2026) ----------
+   Feed à esquerda e lateral à direita; abaixo de 1024px a lateral desce
+   para depois do feed. */
+.inicio-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; align-items: start; }
+@media (min-width: 1024px) {
+  .inicio-grade { grid-template-columns: minmax(0, 680px) 320px; justify-content: center; gap: 1.25rem; }
+}
+.inicio-feed { width: 100%; max-width: 680px; margin: 0 auto; }
+/* o que fica embaixo do texto da caixa de publicar alinha com ele (depois do avatar) */
+.inicio-recuo { padding-left: 50px; }
+.inicio-recuo-m { margin-left: 50px; }
+@media (max-width: 719px) {
+  .inicio-recuo { padding-left: 0; }
+  .inicio-recuo-m { margin-left: 0; }
+}
+.inicio-linha {
+  display: flex; align-items: center; gap: 0.55rem; width: 100%;
+  padding: 0.45rem 0.4rem; border-radius: 8px; border: none; background: none;
+  color: var(--mh-text-1); text-decoration: none; text-align: left;
+  font: inherit; font-size: 0.83rem; cursor: pointer;
+}
+.inicio-linha:hover { background: var(--mh-surface-2); }
+/* o banner dos comunicados é 3:1 (1200 x 400): na coluna do feed ele cabe inteiro */
+.inicio-banner {
+  position: relative; border-radius: var(--mh-radius-lg); overflow: hidden;
+  background: var(--mh-surface-2); aspect-ratio: 3 / 1; width: 100%;
+}
