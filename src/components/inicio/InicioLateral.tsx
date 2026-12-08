@@ -12,8 +12,8 @@ const DATAS_NA_LISTA = 6;
 
 /**
  * A coluna da direita do Início (LUIZ, 07/12/2026): o que espera a pessoa,
- * as próximas reuniões dela, os comunicados recentes e os aniversariantes e
- * tempos de casa da semana. Cada bloco some quando não tem nada.
+ * as próximas reuniões dela, os comunicados recentes, os aniversariantes da
+ * semana e, separado, quem completa tempo de casa. Cada bloco some quando não tem nada.
  */
 export function InicioLateral({
   paraVoce, reunioes, comunicados, datas,
@@ -27,15 +27,14 @@ export function InicioLateral({
 }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const [vistos, setVistos] = useState<Set<string>>(new Set());
-  const [todasAsDatas, setTodasAsDatas] = useState(false);
-  // os de hoje sempre aparecem; dos outros dias, até completar a lista curta
-  const curtas = datas.filter((d, i) => d.hoje || i < DATAS_NA_LISTA);
-  const datasVisiveis = todasAsDatas ? datas : curtas;
+  // aniversário (nascimento) e tempo de casa (admissão) em quadros separados (LUIZ, 08/12/2026)
+  const aniversarios = datas.filter((d) => d.tipo === "aniversario");
+  const tempoDeCasa = datas.filter((d) => d.tipo === "empresa");
 
   const pendencias = paraVoce
     ? [
-        { n: paraVoce.acoesAtrasadas, rotulo: paraVoce.acoesAtrasadas === 1 ? "ação atrasada com você" : "ações atrasadas com você", href: "/acoes", atraso: true },
-        { n: paraVoce.acoesNoPrazo, rotulo: paraVoce.acoesNoPrazo === 1 ? "ação no prazo com você" : "ações no prazo com você", href: "/acoes", atraso: false },
+        { n: paraVoce.acoesAtrasadas, rotulo: paraVoce.acoesAtrasadas === 1 ? "ação atrasada" : "ações atrasadas", href: "/acoes", atraso: true },
+        { n: paraVoce.acoesNoPrazo, rotulo: paraVoce.acoesNoPrazo === 1 ? "ação no prazo" : "ações no prazo", href: "/acoes", atraso: false },
         { n: paraVoce.comunicadosNaoVistos, rotulo: paraVoce.comunicadosNaoVistos === 1 ? "comunicado por abrir" : "comunicados por abrir", href: "/comunicados", atraso: false },
       ].filter((p) => p.n > 0)
     : [];
@@ -88,31 +87,45 @@ export function InicioLateral({
         </Bloco>
       )}
 
-      {datas.length > 0 && (
-        <Bloco icone={<Cake size={15} />} titulo="Aniversários da semana">
-          {datasVisiveis.map((d) => (
-            <div key={`${d.tipo}:${d.userId}`} className="inicio-linha" style={{ cursor: "default" }} title={d.nome}>
-              <Avatar name={d.nome} userId={d.userId} path={d.avatar} size={30} />
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span className="cell-trunc" style={{ display: "block", fontWeight: 600 }}>{shortName(d.nome)}</span>
-                <span className="soft" style={{ fontSize: "0.76rem", display: "inline-flex", alignItems: "center", gap: 4 }}>
-                  {d.tipo === "aniversario" ? <Cake size={12} aria-hidden /> : <BriefcaseBusiness size={12} aria-hidden />}
-                  {d.motivo}
-                </span>
-              </span>
-              <span style={{ fontSize: "0.76rem", fontWeight: d.hoje ? 700 : 500, color: d.hoje ? "var(--mh-primary-500)" : "var(--mh-text-2)", whiteSpace: "nowrap" }}>{d.quando}</span>
-            </div>
-          ))}
-          {datas.length > curtas.length && (
-            <button type="button" className="inicio-linha soft" onClick={() => setTodasAsDatas((v) => !v)} style={{ justifyContent: "center", fontSize: "0.78rem" }}>
-              {todasAsDatas ? "Ver menos" : `Ver mais ${datas.length - curtas.length}`}
-            </button>
-          )}
-        </Bloco>
+      {aniversarios.length > 0 && (
+        <ListaDeDatas icone={<Cake size={15} />} titulo="Aniversariantes da semana" datas={aniversarios} />
+      )}
+
+      {tempoDeCasa.length > 0 && (
+        <ListaDeDatas icone={<BriefcaseBusiness size={15} />} titulo="Tempo de casa" datas={tempoDeCasa} />
       )}
 
       {aberto && <ComunicadoModal id={aberto} onClose={() => setAberto(null)} />}
     </aside>
+  );
+}
+
+/**
+ * Uma lista de datas da semana (aniversariantes ou tempo de casa). Os de hoje
+ * sempre aparecem; dos outros dias, até completar a lista curta, com "Ver mais".
+ */
+function ListaDeDatas({ icone, titulo, datas }: { icone: React.ReactNode; titulo: string; datas: DataProxima[] }) {
+  const [todas, setTodas] = useState(false);
+  const curtas = datas.filter((d, i) => d.hoje || i < DATAS_NA_LISTA);
+  const visiveis = todas ? datas : curtas;
+  return (
+    <Bloco icone={icone} titulo={titulo}>
+      {visiveis.map((d) => (
+        <div key={d.userId} className="inicio-linha" style={{ cursor: "default" }} title={d.nome}>
+          <Avatar name={d.nome} userId={d.userId} path={d.avatar} size={30} />
+          <span style={{ flex: 1, minWidth: 0 }}>
+            <span className="cell-trunc" style={{ display: "block", fontWeight: 600 }}>{shortName(d.nome)}</span>
+            {d.tipo === "empresa" && <span className="soft" style={{ fontSize: "0.76rem" }}>{d.motivo}</span>}
+          </span>
+          <span style={{ fontSize: "0.76rem", fontWeight: d.hoje ? 700 : 500, color: d.hoje ? "var(--mh-primary-500)" : "var(--mh-text-2)", whiteSpace: "nowrap" }}>{d.quando}</span>
+        </div>
+      ))}
+      {datas.length > curtas.length && (
+        <button type="button" className="inicio-linha soft" onClick={() => setTodas((v) => !v)} style={{ justifyContent: "center", fontSize: "0.78rem" }}>
+          {todas ? "Ver menos" : `Ver mais ${datas.length - curtas.length}`}
+        </button>
+      )}
+    </Bloco>
   );
 }
 
