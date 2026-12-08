@@ -8,7 +8,7 @@ import { getAuthUser } from "@/lib/auth-cache";
 import { redirect } from "next/navigation";
 import { verifyOwnPassword } from "./verify-password";
 import type { ActionState } from "./types";
-import { AVATAR_BUCKET, AVATAR_MAX_BYTES, AVATAR_MIMES, AVATAR_SIZE } from "@/lib/avatar";
+import { AVATAR_BUCKET, AVATAR_MAX_BYTES, AVATAR_SIZE, cabecalhoDaImagem } from "@/lib/avatar";
 
 /** Mesmo mínimo do setUserPassword (caminho administrativo): uma regra só no sistema. */
 const MIN_SENHA = 8;
@@ -166,9 +166,14 @@ export async function trocarSenhaObrigatoria(prev: ActionState, formData: FormDa
 /**
  * Envia a foto de perfil.
  *
- * Normaliza com sharp antes de subir: recorte quadrado de 256px em WebP. Isso
- * padroniza o enquadramento, derruba o peso e, de quebra, descarta o EXIF, que em
- * foto de celular costuma carregar coordenadas de GPS.
+ * A foto chega PRONTA do navegador: o AvatarCropper recorta o quadrado de
+ * AVATAR_SIZE num canvas, o que já padroniza o enquadramento, derruba o peso e
+ * descarta o EXIF (coordenadas de GPS de foto de celular).
+ *
+ * Até 08/12/2026 o servidor reprocessava com o sharp "por garantia", mas o sharp
+ * não carrega no runtime da Vercel (falta o libvips) e TODO envio de foto falhava
+ * desde agosto. Agora o servidor só confere o arquivo pelo cabeçalho (PNG ou
+ * WebP, quadrado de AVATAR_SIZE), sem módulo nativo.
  */
 export async function updateOwnAvatar(_prev: ActionState, formData: FormData): Promise<ActionState> {
   try {
@@ -176,67 +181,42 @@ export async function updateOwnAvatar(_prev: ActionState, formData: FormData): P
     const file = formData.get("avatar");
     if (!(file instanceof File) || file.size === 0) return { error: "Selecione uma imagem." };
     if (file.size > AVATAR_MAX_BYTES) return { error: "A imagem deve ter no máximo 2 MB." };
-    // o accept do input é dica, não garantia: quem posta direto manda o que quiser
-    if (!AVATAR_MIMES.includes(file.type as (typeof AVATAR_MIMES)[number])) {
-      return { error: "Formato não aceito. Envie JPG, PNG ou WebP." };
-    }
 
-    /**
-     * O sharp entra SOB DEMANDA, nunca no topo do arquivo.
-     *
-     * Ele é módulo nativo (libvips). Importado no topo, o binário era carregado
-     * ao simplesmente CARREGAR este módulo de actions — e como "Meu perfil" vive
-     * no menu de todas as telas, o Next puxa este arquivo no registro de actions
-     * de QUALQUER rota. Em produção o libvips não estava presente no runtime, e
-     * o efeito era 500 em toda server action do sistema (salvar qualquer coisa,
-     * e até o Sair), não só no envio da foto. Aqui a falha fica onde nasceu.
-     */
-    let sharp: (typeof import("sharp"))["default"];
-    try {
-      sharp = (await import("sharp")).default;
-    } catch (e) {
-      console.error("[avatar] sharp indisponível no runtime", e);
-      return { error: "O processamento de imagem está indisponível no servidor. Avise a administração." };
+    // o tipo declarado é dica, não garantia: quem posta direto manda o que quiser.
+    // Vale o cabeçalho do próprio arquivo.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const img = cabecalhoDaImagem(bytes);
+    if (!img) return { error: "Formato não aceito. Escolha a foto de novo." };
+    if (img.largura !== AVATAR_SIZE || img.altura !== AVATAR_SIZE) {
+      console.error("[avatar] tamanho fora do recorte", { formato: img.formato, largura: img.largura, altura: img.altura });
+      return { error: "A foto não veio recortada. Escolha a foto de novo e confirme o enquadramento." };
     }
+    const contentType = img.formato === "png" ? "image/png" : "image/webp";
 
-    const entrada = Buffer.from(await file.arrayBuffer());
-    let webp: Buffer;
-    try {
-      webp = await sharp(entrada)
-        .rotate() // respeita a orientação do EXIF antes de descartá-lo
-        .resize(AVATAR_SIZE, AVATAR_SIZE, { fit: "cover", position: "attention" })
-        .webp({ quality: 82 })
-        .toBuffer();
-    } catch {
-      console.error("[avatar] sharp não leu a entrada", { declarado: file.size, recebido: entrada.length, tipo: file.type });
-      return { error: "Não foi possível ler a imagem. Tente outro arquivo." };
-    }
-
-    // Blob, e não o Buffer do sharp: dentro da Server Action o corpo binário chega
-    // ao storage decodificado como texto, cada byte invalido virando U+FFFD. O
-    // arquivo sobe com a assinatura RIFF certa e o conteudo destruido. Os outros
-    // uploads do projeto nunca esbarraram nisso porque repassam o File do FormData.
-    const corpo = new Blob([new Uint8Array(webp)], { type: "image/webp" });
+    // Blob, e não Buffer: dentro da Server Action o corpo binário chegou a ir ao
+    // storage decodificado como texto, cada byte inválido virando U+FFFD.
+    const corpo = new Blob([bytes], { type: contentType });
 
     // o user_id como primeiro segmento é o que a policy do bucket exige
-    const path = `${userId}/${Date.now()}_${crypto.randomUUID()}.webp`;
+    const path = `${userId}/${Date.now()}_${crypto.randomUUID()}.${img.formato}`;
     const up = await supabase.storage.from(AVATAR_BUCKET).upload(path, corpo, {
-      contentType: "image/webp",
+      contentType,
       upsert: false,
       cacheControl: "31536000", // a URL muda a cada envio, então pode cachear para sempre
     });
-    if (up.error) return { error: "Não foi possível enviar a imagem." };
+    if (up.error) {
+      console.error("[avatar] falha no upload", up.error.message);
+      return { error: "Não foi possível enviar a imagem." };
+    }
 
-    // Relê o que foi gravado antes de apontar o perfil para lá. Já aconteceu de o
-    // arquivo chegar ao storage decodificado como texto (bytes virando U+FFFD): a
-    // assinatura RIFF continua certa, o objeto sobe sem erro e só o navegador
-    // descobre, mostrando a inicial de novo. Melhor falhar aqui, com mensagem.
+    // Relê o que foi gravado antes de apontar o perfil para lá: já aconteceu de o
+    // arquivo chegar ao storage decodificado como texto. Byte a byte igual ao
+    // enviado, ou falha aqui, com mensagem, em vez de a inicial voltar na tela.
     const conferencia = await supabase.storage.from(AVATAR_BUCKET).download(path);
-    const gravado = conferencia.data ? Buffer.from(await conferencia.data.arrayBuffer()) : null;
-    let valido = false;
-    try { valido = !!gravado && (await sharp(gravado).metadata()).width === AVATAR_SIZE; } catch { valido = false; }
-    if (!valido) {
-      console.error("[avatar] arquivo gravado saiu inválido", { enviado: webp.length, gravado: gravado?.length ?? 0 });
+    const gravado = conferencia.data ? new Uint8Array(await conferencia.data.arrayBuffer()) : null;
+    const igual = !!gravado && gravado.length === bytes.length && gravado.every((v, i) => v === bytes[i]);
+    if (!igual) {
+      console.error("[avatar] arquivo gravado saiu diferente", { enviado: bytes.length, gravado: gravado?.length ?? 0 });
       await supabase.storage.from(AVATAR_BUCKET).remove([path]);
       return { error: "A imagem chegou corrompida ao servidor. Tente novamente." };
     }

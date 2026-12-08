@@ -153,11 +153,16 @@ function PhotoBlock({ profile, onDone }: { profile: OwnProfile; onDone: () => vo
     });
   };
 
-  /** o recorte já sai em AVATAR_SIZE; o servidor normaliza de novo como garantia */
+  /**
+   * O recorte já sai pronto em AVATAR_SIZE; o servidor só confere o cabeçalho.
+   * Rótulo pelo formato que o canvas gerou de fato: o Safari do iPhone não gera
+   * WebP e devolve PNG.
+   */
   const enviarRecorte = (blob: Blob) => {
     start(async () => {
       const fd = new FormData();
-      fd.append("avatar", new File([blob], "avatar.webp", { type: "image/webp" }));
+      const png = blob.type === "image/png";
+      fd.append("avatar", new File([blob], png ? "avatar.png" : "avatar.webp", { type: blob.type || "image/webp" }));
       const r = await updateOwnAvatar(initialActionState, fd);
       if (r.error) setErro(r.error);
       else { setErro(null); setEscolhida(null); onDone(); }
