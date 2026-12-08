@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { BriefcaseBusiness, Cake, CalendarDays, ChevronRight, Megaphone, Sparkles, Video } from "lucide-react";
+import { Cake, CalendarDays, ChevronRight, Megaphone, Sparkles, Video } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { ComunicadoModal } from "@/components/comunicados/ComunicadoModal";
@@ -96,8 +96,8 @@ export function InicioLateral({
 
 /**
  * Aniversários da semana: o de nascimento e o de empresa (tempo de casa) na
- * mesma lista, cada linha com o tipo à vista (LUIZ, 08/12/2026): ícone no canto
- * da foto (bolo ou maleta) e a etiqueta "Aniversário" ou "N anos de casa".
+ * mesma lista, cada linha com o tipo à vista pela etiqueta "Aniversário" ou
+ * "N anos de casa" (LUIZ, 08/12/2026; sem ícone sobre a foto, a pedido dele).
  * Os de hoje sempre aparecem; dos outros dias, até completar a lista curta.
  */
 function ListaDeDatas({ icone, titulo, datas }: { icone: React.ReactNode; titulo: string; datas: DataProxima[] }) {
@@ -108,17 +108,7 @@ function ListaDeDatas({ icone, titulo, datas }: { icone: React.ReactNode; titulo
     <Bloco icone={icone} titulo={titulo}>
       {visiveis.map((d) => (
         <div key={d.userId} className="inicio-linha" style={{ cursor: "default" }} title={d.nome}>
-          <span style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
-            <Avatar name={d.nome} userId={d.userId} path={d.avatar} size={32} />
-            {/* a classe do tom só define --badge-c (a mesma cor do ponto da etiqueta) */}
-            <span aria-hidden className={d.tipo === "aniversario" ? "badge-pink" : "badge-blue"} style={{
-              position: "absolute", right: -4, bottom: -3, width: 17, height: 17, borderRadius: 999,
-              background: "var(--mh-surface-1)", border: "1px solid var(--mh-border)",
-              display: "inline-flex", alignItems: "center", justifyContent: "center", color: "var(--badge-c)",
-            }}>
-              {d.tipo === "aniversario" ? <Cake size={10} /> : <BriefcaseBusiness size={10} />}
-            </span>
-          </span>
+          <Avatar name={d.nome} userId={d.userId} path={d.avatar} size={32} />
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
             <span className="cell-trunc" style={{ display: "block", maxWidth: "100%", fontWeight: 600 }}>{shortName(d.nome)}</span>
             <Badge variant="quiet" tone={d.tipo === "aniversario" ? "pink" : "blue"}>{d.motivo}</Badge>
