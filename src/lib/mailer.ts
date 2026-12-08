@@ -143,6 +143,8 @@ export async function sendMailBatch(input: {
   subject: string;
   html: string;
   text?: string;
+  /** para onde vai o "Responder" (o comunicado de absenteísmo: quem lançou) */
+  replyTo?: string;
   idempotencyKey: string;
 }): Promise<{ enviados: string[]; invalidos: string[]; error?: string }> {
   const apiKey = input.apiKey?.trim();
@@ -170,6 +172,7 @@ export async function sendMailBatch(input: {
           subject: input.subject,
           html: input.html,
           ...(input.text ? { text: input.text } : {}),
+          ...(input.replyTo ? { reply_to: input.replyTo } : {}),
         }))),
       });
       if (!resp.ok) {

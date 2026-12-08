@@ -29,7 +29,7 @@ export const maxDuration = 60;
 export default async function AbsenteismosPage({
   searchParams,
 }: {
-  searchParams: Promise<{ aba?: string }>;
+  searchParams: Promise<{ aba?: string; lancamento?: string }>;
 }) {
   const gate = await moduleGate("absenteismos");
   if (gate) return gate;
@@ -308,6 +308,9 @@ export default async function AbsenteismosPage({
         historicoPonto={abonos ? historicoPonto : null}
         abaAusentes={abaAusentes}
         abaInicial={(await searchParams).aba === "abonos" && abonos ? "abonos" : (await searchParams).aba === "ausentes" ? "ausentes" : undefined}
+        // "Abrir o lançamento" do e-mail (LUIZ, 08/12/2026); quem não alcança o
+        // lançamento (RLS) simplesmente não o encontra na lista e fica nela
+        lancamentoInicial={/^[0-9a-f-]{36}$/i.test((await searchParams).lancamento ?? "") ? (await searchParams).lancamento : undefined}
       />
     </div>
   );

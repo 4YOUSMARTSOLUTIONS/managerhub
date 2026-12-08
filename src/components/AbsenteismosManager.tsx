@@ -426,7 +426,7 @@ const hoje = () => {
  */
 export function AbsenteismosManager({
   rows, pessoas, equipe, tipos, unidades, kindsComRedutor, meuId, podeDecidir, veEmpresa, podeCancelarAprovado, podeImportarHistorico,
-  cruzamentos, abonos, historicoPonto = null, abaInicial, abaAusentes,
+  cruzamentos, abonos, historicoPonto = null, abaInicial, abaAusentes, lancamentoInicial,
 }: {
   rows: AbsenteismoRow[];
   /** os da fila do DP que não podem ser aprovados, porque cruzam com outro registro */
@@ -464,6 +464,8 @@ export function AbsenteismosManager({
   abaInicial?: string;
   /** Ausentes agora (LUIZ, 07/12/2026): quem está fora numa data, a empresa toda */
   abaAusentes?: React.ReactNode;
+  /** o lançamento que o link do e-mail pede para abrir */
+  lancamentoInicial?: string;
 }) {
   const [novo, setNovo] = useState<
     {
@@ -482,7 +484,16 @@ export function AbsenteismosManager({
   // o mesmo valor em ref: o fechamento logo depois do envio ainda enxergaria o estado velho
   const semComunicadoRef = useRef<string | null>(null);
   const marcarSemComunicado = (id: string | null) => { semComunicadoRef.current = id; setSemComunicado(id); };
-  const [aberto, setAberto] = useState<AbsenteismoRow | null>(null);
+  const [aberto, setAberto] = useState<AbsenteismoRow | null>(
+    () => (lancamentoInicial ? rows.find((r) => r.id === lancamentoInicial) ?? null : null),
+  );
+  // o link do e-mail abre o lançamento uma vez; sem isso, recarregar a página reabriria
+  useEffect(() => {
+    if (!lancamentoInicial) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete("lancamento");
+    window.history.replaceState(window.history.state, "", url.toString());
+  }, [lancamentoInicial]);
   // cancelar um lançamento em aberto direto da lista (LUIZ, 12/11/2026)
   const [cancelando, setCancelando] = useState<AbsenteismoRow | null>(null);
   // "Continua ausente" (LUIZ, 17/11/2026)

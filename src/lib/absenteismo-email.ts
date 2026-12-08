@@ -1,7 +1,8 @@
 import { createServiceClient } from "@/lib/supabase/admin";
 import { appUrl as origemDoApp } from "@/lib/app-url";
 import { getPlatformResend } from "@/lib/platform-integrations";
-import { sendMail } from "@/lib/mailer";
+import { sendMailBatch } from "@/lib/mailer";
+import { COR, FONTE, botao, escHtml, moldura, tituloDeSecao } from "@/lib/email-moldura";
 import { faixaDaAusencia } from "@/lib/absenteismo-horas";
 
 /**
@@ -55,14 +56,6 @@ export type ResultadoComunicado = {
   destinatarios: number;
   error?: string;
 };
-
-function escapeHtml(s: string): string {
-  return s
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
 
 /** dd/mm/aaaa a partir de "aaaa-mm-dd", sem passar por Date (fuso não interessa aqui). */
 function dataBr(iso: string | null): string {
@@ -170,99 +163,161 @@ function assunto(evento: EventoComunicado, l: Linha): string {
   return `Não comparecimento: ${quem} em ${dia}`;
 }
 
-/** `inssDias`: a soma de dias de atestado quando passou de 15; nulo quando não passou. */
-function corpo(
-  evento: EventoComunicado, l: Linha, empresa: string, autor: string, appUrl: string,
-  quemCancelou?: string, inssDias?: number | null,
-): string {
-  const linhas: [string, string][] = [
-    ["Colaborador", l.snap_full_name ?? "-"],
-    ["Matrícula", l.snap_employee_code ?? "-"],
-    ["Setor", [l.snap_department_name, l.snap_subdepartment_name].filter(Boolean).join(" / ") || "-"],
-    ["Função", l.snap_position_name ?? "-"],
-    ["Gestor imediato", l.snap_manager_name ?? "-"],
-    ["Unidade", l.snap_unit_name ?? "-"],
-    ["Dia da ausência", dataBr(l.occurred_on)],
-  ];
-  // em aberto com "Continua ausente": os dias acumulados no mesmo lançamento
-  const semComparecer = evento === "aberto" || evento === "continua" ? diasSemComparecer(l) : null;
-  if (semComparecer) linhas.push(["Dias sem comparecer", semComparecer.texto]);
+/** Um ícone por situação, no assunto e no título (o mesmo critério das ações: só emoji que já nasce colorido). */
+function icone(evento: EventoComunicado, l: Linha): string {
+  switch (evento) {
+    case "aberto": return l.partial_day ? "🕐" : "❗";
+    case "continua": return "📅";
+    case "confirmado": case "direto": return "📝";
+    case "aprovado": return "✅";
+    case "reprovado": return "❌";
+    case "cancelado": case "cancelado_aprovado": return "🔕";
+    case "encerrada": return "🔚";
+    default: return "📋";
+  }
+}
 
-  const horas = faixaDeHoras(l);
+function titulo(evento: EventoComunicado, l: Linha): string {
   const parcial = Boolean(l.partial_day);
-  if (horas) linhas.push(["Horário", horas]);
-  else if (parcial) linhas.push(["Horário", "a confirmar"]);
+  switch (evento) {
+    case "aberto": return parcial ? "Ausência parcial" : "Não comparecimento";
+    case "continua": return "Continua ausente";
+    case "confirmado": return "Motivo confirmado";
+    case "direto": return parcial ? "Ausência parcial lançada" : "Ausência lançada";
+    case "aprovado": return "Absenteísmo aprovado";
+    case "reprovado": return "Absenteísmo reprovado";
+    case "cancelado": return "Desconsiderar o comunicado";
+    case "cancelado_aprovado": return "Absenteísmo cancelado";
+    case "encerrada": return "Faltas encerradas";
+    default: return "Absenteísmo";
+  }
+}
 
-  // cancelado em aberto: nunca houve motivo nem período informado
-  if (evento !== "aberto" && evento !== "cancelado" && evento !== "continua") {
-    linhas.push(["Motivo informado", l.snap_type_name ?? "-"]);
+/** A etiqueta de em que pé o lançamento está: a única cor do e-mail além da marca. */
+function etiqueta(evento: EventoComunicado): { texto: string; fundo: string; cor: string } {
+  if (evento === "aberto" || evento === "continua") return { texto: "Aguardando o gestor", fundo: "#fff1cc", cor: "#7a5200" };
+  if (evento === "confirmado" || evento === "direto") return { texto: "Aguardando o DP", fundo: "#e6f1fb", cor: "#0c447c" };
+  if (evento === "aprovado") return { texto: "Aprovado", fundo: "#e3f4e8", cor: "#1d6b35" };
+  if (evento === "reprovado") return { texto: "Reprovado", fundo: "#fcebeb", cor: "#a32d2d" };
+  if (evento === "encerrada") return { texto: "Encerrada", fundo: "#f1f0f5", cor: COR.suave };
+  return { texto: "Cancelado", fundo: "#f1f0f5", cor: COR.suave };
+}
+
+/** O "Quando" do destaque: o período, quando já existe; senão o dia (e as horas, ou os dias sem comparecer). */
+function quando(evento: EventoComunicado, l: Linha, comMotivo: boolean): { principal: string; detalhe: string } {
+  const parcial = Boolean(l.partial_day);
+  if (comMotivo && !parcial && l.start_date && l.end_date) {
+    if (l.end_date === SEM_TERMINO) return { principal: `Desde ${dataBr(l.start_date)}`, detalhe: "sem data de término" };
+    // primeiro dia trabalhado: o período é o do documento, e a ausência que vale vai nos detalhes
+    if (l.primeiro_dia === "trabalhou" || l.primeiro_dia === "parcial") {
+      return { principal: `${dataBr(l.start_date)} a ${dataBr(l.end_date)}`, detalhe: "período do atestado" };
+    }
+    const dias = diasEntre(l.ausencia_inicio ?? l.start_date, l.end_date);
+    return {
+      principal: l.start_date === l.end_date ? dataBr(l.start_date) : `${dataBr(l.start_date)} a ${dataBr(l.end_date)}`,
+      detalhe: `${dias} dia${dias === 1 ? "" : "s"}`,
+    };
+  }
+  const sem = evento === "aberto" || evento === "continua" ? diasSemComparecer(l) : null;
+  if (sem) return { principal: `${dataBr(l.occurred_on)} a ${dataBr(l.ausente_ate)}`, detalhe: `${sem.dias} dias sem comparecer` };
+  const horas = faixaDeHoras(l);
+  return { principal: dataBr(l.occurred_on), detalhe: horas ? `das ${horas}` : parcial ? "horário a confirmar" : "" };
+}
+
+/**
+ * Monta o comunicado (LUIZ, 08/12/2026): a moldura dos e-mails de ações e
+ * chamados, o destaque com quem, quando e motivo, a observação do gestor
+ * inteira, os dados do cadastro embaixo e o próximo passo em letra pequena.
+ * Cada destinatário recebe o seu (envio em lote, um e-mail por pessoa).
+ *
+ * `inssDias`: a soma de dias de atestado quando passou de 15; nulo quando não passou.
+ */
+function montar(
+  evento: EventoComunicado, l: Linha, empresa: string, autor: string, appUrl: string,
+  o: { quemCancelou?: string; inssDias?: number | null; respostaVaiParaQuemLancou: boolean },
+): { html: string; texto: string } {
+  const parcial = Boolean(l.partial_day);
+  // em aberto, continua ou cancelado em aberto: nunca houve motivo nem período informado
+  const comMotivo = evento !== "aberto" && evento !== "cancelado" && evento !== "continua";
+
+  // ---- destaque
+  const q = quando(evento, l, comMotivo);
+  const motivo = comMotivo
+    ? { principal: l.snap_type_name ?? "-", detalhe: "" }
+    : evento === "cancelado"
+      ? { principal: "Não informado", detalhe: "" }
+      : { principal: "A confirmar", detalhe: "pelo gestor" };
+  const destaque: { rotulo: string; principal: string; detalhe: string }[] = [
+    { rotulo: "Quem", principal: l.snap_full_name ?? "-", detalhe: l.snap_employee_code ? `Matrícula ${l.snap_employee_code}` : "" },
+    { rotulo: "Quando", ...q },
+    { rotulo: "Motivo", ...motivo },
+  ];
+
+  // ---- detalhes do lançamento (o que o DP precisa para agir)
+  const detalhes: [string, string][] = [];
+  if (comMotivo) {
     // abono de parte dos dias (LUIZ, 26/11/2026): sem isso a falta abonada
     // chegaria como "Falta sem justificativa" pura
     if (l.waived) {
-      linhas.push(l.tratamento === "compensacao"
+      detalhes.push(l.tratamento === "compensacao"
         ? ["Compensação", "Sim, no banco de horas: não desconta na folha e as horas viram débito"]
         : ["Falta abonada", "Sim, abonada pela empresa"]);
     }
     if (l.start_date && l.end_date) {
       const primeiro = l.primeiro_dia === "trabalhou" || l.primeiro_dia === "parcial" ? l.primeiro_dia : null;
-      // Primeiro dia trabalhado (LUIZ, 12/11/2026): o período é o do documento,
-      // e a ausência que vale vem logo abaixo, para o DP não descontar a mais.
-      linhas.push([
-        primeiro ? "Período do atestado" : "Período",
-        l.end_date === SEM_TERMINO
-          ? `Desde ${dataBr(l.start_date)}, sem data de término (segue faltando)`
-          : `${dataBr(l.start_date)} a ${dataBr(l.end_date)}`,
-      ]);
       if (evento === "encerrada" && l.end_date !== SEM_TERMINO) {
         const dias = diasEntre(l.ausencia_inicio ?? l.start_date, l.end_date);
-        linhas.push(["Dias de falta", `${dias} dia${dias === 1 ? "" : "s"}`]);
+        detalhes.push(["Dias de falta", `${dias} dia${dias === 1 ? "" : "s"}`]);
       }
+      // Primeiro dia trabalhado (LUIZ, 12/11/2026): o período é o do documento,
+      // e a ausência que vale vem aqui, para o DP não descontar a mais.
       if (primeiro && l.ausencia_inicio) {
         const dias = diasEntre(l.ausencia_inicio, l.end_date);
         const inteiros = `${dataBr(l.ausencia_inicio)} a ${dataBr(l.end_date)} (${dias} dia${dias === 1 ? "" : "s"})`;
         const faixa = l.hours_start ? `das ${faixaDaAusencia(l.hours_start, l.hours_end)}` : "horário a confirmar";
         if (primeiro === "trabalhou") {
-          linhas.push(["Primeiro dia", `Trabalhou normalmente em ${dataBr(l.start_date)} (consulta depois do expediente)`]);
-          linhas.push(["Ausência considerada", inteiros]);
+          detalhes.push(["Primeiro dia", `Trabalhou normalmente em ${dataBr(l.start_date)} (consulta depois do expediente)`]);
+          detalhes.push(["Ausência considerada", inteiros]);
         } else {
-          linhas.push(["Primeiro dia", `Trabalhou parte de ${dataBr(l.start_date)}, ausente ${faixa}`]);
-          linhas.push(["Ausência considerada", `${dataBr(l.start_date)} ${faixa} e ${inteiros}`]);
+          detalhes.push(["Primeiro dia", `Trabalhou parte de ${dataBr(l.start_date)}, ausente ${faixa}`]);
+          detalhes.push(["Ausência considerada", `${dataBr(l.start_date)} ${faixa} e ${inteiros}`]);
         }
       }
     }
     // O e-mail de motivo informado leva o que o DP precisa para agir (LUIZ,
-    // 17/11/2026): dias, retorno, tipo do documento, acidente de trabalho e o
-    // alerta de INSS. O CID ficou de fora por decisão dele: vai para dezenas de
-    // pessoas.
+    // 17/11/2026): retorno, tipo do documento, acidente de trabalho e o alerta
+    // de INSS. O CID ficou de fora por decisão dele: vai para dezenas de pessoas.
     if (evento === "confirmado" || evento === "direto") {
       const doAtestado = l.snap_kind === "atestado";
-      // a ausência de horas não tem dias nem retorno
-      if (doAtestado && l.start_date && l.end_date && !parcial) {
-        // com o primeiro dia trabalhado, os dias já estão na "Ausência considerada"
-        if (l.primeiro_dia !== "trabalhou" && l.primeiro_dia !== "parcial") {
-          const dias = diasEntre(l.ausencia_inicio ?? l.start_date, l.end_date);
-          linhas.push(["Dias de atestado", `${dias} dia${dias === 1 ? "" : "s"}`]);
-        }
-        linhas.push(["Retorno previsto", diaSeguinte(l.end_date)]);
+      if (doAtestado && l.start_date && l.end_date && l.end_date !== SEM_TERMINO && !parcial) {
+        detalhes.push(["Retorno previsto", diaSeguinte(l.end_date)]);
       }
       if (doAtestado && (l.certificate_kind === "medico" || l.certificate_kind === "odontologico")) {
-        linhas.push(["Tipo de atestado", l.certificate_kind === "medico" ? "Médico" : "Odontológico"]);
+        detalhes.push(["Tipo de atestado", l.certificate_kind === "medico" ? "Médico" : "Odontológico"]);
       }
       // afastamento: documento médico ou da perícia do INSS (LUIZ, 17/11/2026)
       if (l.snap_kind === "afastamento" && (l.certificate_kind === "medico" || l.certificate_kind === "pericia_inss")) {
-        linhas.push(["Tipo de documento", l.certificate_kind === "medico" ? "Médico" : "Perícia INSS"]);
+        detalhes.push(["Tipo de documento", l.certificate_kind === "medico" ? "Médico" : "Perícia INSS"]);
       }
-      if (l.work_accident) linhas.push(["Acidente de trabalho", "Sim"]);
-      if (inssDias != null) {
-        linhas.push(["Alerta INSS", `Soma ${inssDias} dias de atestado. Do 16º dia em diante o pagamento é do INSS: encaminhe a perícia.`]);
-      }
+      if (l.work_accident) detalhes.push(["Acidente de trabalho", "Sim"]);
     }
   }
-  linhas.push(["Lançado por", autor]);
   if (evento === "cancelado" || evento === "cancelado_aprovado") {
-    linhas.push(["Cancelado por", quemCancelou ?? autor]);
-    if (l.cancel_note) linhas.push(["Motivo do cancelamento", l.cancel_note]);
+    detalhes.push(["Cancelado por", o.quemCancelou ?? autor]);
+    if (l.cancel_note) detalhes.push(["Motivo do cancelamento", l.cancel_note]);
   }
+  const alertaInss = (evento === "confirmado" || evento === "direto") && o.inssDias != null
+    ? `Soma ${o.inssDias} dias de atestado. Do 16º dia em diante o pagamento é do INSS: encaminhe a perícia.`
+    : "";
+
+  // ---- cadastro carimbado no lançamento
+  const cadastro: [string, string][] = [
+    ["Setor", [l.snap_department_name, l.snap_subdepartment_name].filter(Boolean).join(" / ") || "-"],
+    ["Função", l.snap_position_name ?? "-"],
+    ["Gestor imediato", l.snap_manager_name ?? "-"],
+    ["Unidade", l.snap_unit_name ?? "-"],
+    ["Lançado por", autor],
+  ];
 
   const situacao =
     evento === "cancelado"
@@ -271,8 +326,8 @@ function corpo(
       ? "Desconsidere os comunicados anteriores sobre esta ausência: o lançamento, que o DP já tinha aprovado, foi cancelado e deixa de valer como ausência registrada."
       : evento === "aberto"
       ? parcial
-        ? "Ausência parcial: o colaborador trabalhou no restante do dia. Situação ainda não confirmada, e o motivo será informado quando o gestor confirmar o lançamento."
-        : "Situação ainda não confirmada. O motivo será informado quando o gestor confirmar o lançamento."
+        ? "O colaborador trabalhou no restante do dia. Situação ainda não confirmada: o motivo será informado quando o gestor confirmar o lançamento."
+        : "Situação ainda não confirmada: o motivo será informado quando o gestor confirmar o lançamento."
       : evento === "continua"
         ? "O colaborador continua sem comparecer e sem informar o motivo. Situação ainda não confirmada: o motivo será informado quando o gestor confirmar o lançamento."
       : evento === "encerrada"
@@ -289,28 +344,79 @@ function corpo(
           ? "O DP aprovou o lançamento, que passa a valer como ausência registrada."
           : "O DP reprovou o lançamento, que não vale como ausência.";
 
-  const nota = evento === "reprovado" && l.decision_note
-    ? `<p style="margin:0 0 12px"><strong>Motivo da reprovação:</strong> ${escapeHtml(l.decision_note)}</p>`
-    : "";
+  const proximoPasso =
+    evento === "aberto" || evento === "continua"
+      ? "o gestor confirma o motivo e o lançamento segue para o DP."
+      : evento === "confirmado" || evento === "direto"
+        ? "o DP confere o lançamento e aprova ou reprova."
+        : "";
 
-  const observacao = (evento === "aberto" || evento === "continua") && l.reason_note
-    ? `<p style="margin:0 0 12px"><strong>Observação do gestor:</strong> ${escapeHtml(l.reason_note)}</p>`
-    : "";
+  const observacao = (evento === "aberto" || evento === "continua") && l.reason_note?.trim() ? l.reason_note.trim() : "";
+  const notaReprovacao = evento === "reprovado" && l.decision_note?.trim() ? l.decision_note.trim() : "";
 
-  const celulas = linhas
-    .map(([r, v]) => `<tr><td style="padding:4px 12px 4px 0;color:#555;white-space:nowrap">${escapeHtml(r)}</td><td style="padding:4px 0"><strong>${escapeHtml(v)}</strong></td></tr>`)
-    .join("");
+  const url = `${appUrl}/absenteismos?lancamento=${encodeURIComponent(l.id)}`;
+  const ic = icone(evento, l);
+  const et = etiqueta(evento);
+  const tit = titulo(evento, l);
 
-  return `<div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#111;line-height:1.5">
-  <p style="margin:0 0 4px;font-size:16px;font-weight:bold">${escapeHtml(empresa)}</p>
-  <p style="margin:0 0 16px;color:#555">${escapeHtml(assunto(evento, l))}</p>
-  <table style="border-collapse:collapse;margin:0 0 16px">${celulas}</table>
-  <p style="margin:0 0 12px">${escapeHtml(situacao)}</p>
-  ${observacao}
-  ${nota}
-  <p style="margin:0 0 12px"><a href="${escapeHtml(appUrl)}/absenteismos">Abrir no Manager HUB</a></p>
-  <p style="margin:16px 0 0;color:#777;font-size:12px">Comunicação automática do Manager HUB. Dados de atestado, quando houver, ficam apenas no sistema.</p>
-</div>`;
+  // ---- HTML
+  const citacao = (rotulo: string, texto: string) =>
+    `${tituloDeSecao(rotulo)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${COR.citacao}" style="background:${COR.citacao};border-left:3px solid ${COR.borda};padding:10px 14px;${FONTE};font-size:14px;line-height:1.5;color:${COR.texto}">${escHtml(texto).replace(/\r?\n/g, "<br>")}</td></tr></table>`;
+  const tabela = (linhas: [string, string][]) =>
+    `<table role="presentation" cellpadding="0" cellspacing="0" border="0">${linhas.map(([r, v]) =>
+      `<tr><td valign="top" style="padding:3px 16px 3px 0;${FONTE};font-size:13px;color:${COR.suave};white-space:nowrap">${escHtml(r)}</td><td style="padding:3px 0;${FONTE};font-size:13px;color:${COR.texto}"><strong>${escHtml(v)}</strong></td></tr>`).join("")}</table>`;
+
+  const corpoHtml = `<p style="margin:0 0 6px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">${ic}&nbsp; ${escHtml(tit)} &nbsp;<span style="display:inline-block;vertical-align:middle;padding:3px 10px;border-radius:999px;background:${et.fundo};color:${et.cor};font-size:12px;font-weight:bold;line-height:1.4">${escHtml(et.texto)}</span></p>
+<p style="margin:0 0 16px;font-size:14px;color:${COR.suave}">${escHtml(situacao)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate"><tr>${destaque.map((d) =>
+    `<td valign="top" width="33%" bgcolor="${COR.citacao}" style="background:${COR.citacao};border-top:1px solid ${COR.borda};border-bottom:1px solid ${COR.borda};padding:12px 14px;${FONTE}"><div style="font-size:12px;color:${COR.suave}">${escHtml(d.rotulo)}</div><div style="font-size:15px;font-weight:bold;color:${COR.texto};line-height:1.35">${escHtml(d.principal)}</div>${d.detalhe ? `<div style="font-size:12px;color:${COR.suave}">${escHtml(d.detalhe)}</div>` : ""}</td>`).join("")}</tr></table>
+${alertaInss ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0 0"><tr><td bgcolor="${COR.alerta}" style="background:${COR.alerta};border-left:4px solid ${COR.alertaBorda};padding:10px 14px;${FONTE};font-size:14px;color:${COR.texto}"><strong>Alerta INSS.</strong> ${escHtml(alertaInss)}</td></tr></table>` : ""}
+${observacao ? citacao("Observação do gestor", observacao) : ""}
+${notaReprovacao ? citacao("Motivo da reprovação", notaReprovacao) : ""}
+${detalhes.length ? `${tituloDeSecao("Detalhes")}${tabela(detalhes)}` : ""}
+${tituloDeSecao("Cadastro no lançamento")}${tabela(cadastro)}
+${proximoPasso ? `<p style="margin:20px 0 0;font-size:12px;color:${COR.suave}">Próximo passo: ${escHtml(proximoPasso)}</p>` : ""}
+${botao(url, "Abrir o lançamento")}`;
+
+  const responder = o.respostaVaiParaQuemLancou
+    ? "responda a este e-mail (a resposta vai para quem lançou) ou abra o lançamento no Manager HUB"
+    : "abra o lançamento no Manager HUB";
+  const rodape = `Você recebeu este e-mail porque está entre os destinatários dos comunicados de absenteísmo. E-mail automático: para falar sobre o lançamento, ${responder}.<br>Dados de atestado, quando houver, ficam apenas no sistema.`;
+
+  const html = moldura({
+    empresa,
+    resumo: `${l.snap_full_name ?? "Colaborador"}: ${q.principal}${q.detalhe ? `, ${q.detalhe}` : ""}. ${et.texto}.`,
+    corpo: corpoHtml,
+    rodape,
+  });
+
+  // ---- texto simples (ajuda a entrega e quem lê sem HTML)
+  const texto = [
+    `${ic} ${tit} (${et.texto})`,
+    situacao, "",
+    ...destaque.map((d) => `${d.rotulo}: ${d.principal}${d.detalhe ? `, ${d.detalhe}` : ""}`),
+    ...(alertaInss ? ["", `Alerta INSS. ${alertaInss}`] : []),
+    ...(observacao ? ["", `Observação do gestor: ${observacao}`] : []),
+    ...(notaReprovacao ? ["", `Motivo da reprovação: ${notaReprovacao}`] : []),
+    ...(detalhes.length ? ["", "Detalhes:", ...detalhes.map(([r, v]) => `${r}: ${v}`)] : []),
+    "", "Cadastro no lançamento:", ...cadastro.map(([r, v]) => `${r}: ${v}`),
+    ...(proximoPasso ? ["", `Próximo passo: ${proximoPasso}`] : []),
+    "", `Abrir o lançamento: ${url}`,
+    "", `Você recebeu este e-mail porque está entre os destinatários dos comunicados de absenteísmo. E-mail automático: para falar sobre o lançamento, ${responder}.`,
+    "Dados de atestado, quando houver, ficam apenas no sistema.",
+  ].join("\n");
+
+  return { html, texto };
+}
+
+export type LinhaDoComunicado = Linha;
+
+/** Assunto, HTML e texto do comunicado: o que o envio usa e o que a prévia mostra. */
+export function montarComunicado(
+  evento: EventoComunicado, l: Linha, empresa: string, autor: string, appUrl: string,
+  o: { quemCancelou?: string; inssDias?: number | null; respostaVaiParaQuemLancou: boolean },
+): { assunto: string; html: string; texto: string } {
+  return { assunto: `${icone(evento, l)} ${assunto(evento, l)}`, ...montar(evento, l, empresa, autor, appUrl, o) };
 }
 
 /**
@@ -404,16 +510,27 @@ export async function dispatchComunicadoAbsenteismo(
     }
 
     const appUrl = origemDoApp();
-    const r = await sendMail({
+    const replyTo = autor?.email?.trim() || undefined;
+    const { assunto: oAssunto, html, texto } = montarComunicado(modelo, linha, empresa?.name ?? "Manager HUB", autor?.full_name ?? "gestor", appUrl, {
+      quemCancelou: ator?.full_name ?? undefined, inssDias, respostaVaiParaQuemLancou: Boolean(replyTo),
+    });
+    // Um e-mail por pessoa (LUIZ, 08/12/2026): antes saía um só com todos no
+    // "Para", e cada um via a lista inteira e o "Responder a todos" virava
+    // corrente. A resposta continua indo para quem lançou.
+    const r = await sendMailBatch({
       apiKey,
       to: emails,
-      subject: assunto(modelo, linha),
-      html: corpo(modelo, linha, empresa?.name ?? "Manager HUB", autor?.full_name ?? "gestor", appUrl, ator?.full_name ?? undefined, inssDias),
-      replyTo: autor?.email ?? undefined,
+      subject: oAssunto,
+      html,
+      text: texto,
+      replyTo,
+      idempotencyKey: `absenteismo-${lancamentoId}-${crypto.randomUUID()}`,
     });
+    const ok = r.enviados.length > 0;
+    const erro = [r.error, r.invalidos.length ? `endereço inválido: ${r.invalidos.join(", ")}` : ""].filter(Boolean).join("; ") || undefined;
 
-    await registrar(linha.tenant_id, r.ok ? "sent" : "failed", emails, r.error);
-    return { status: r.ok ? "sent" : "failed", destinatarios: emails.length, error: r.error };
+    await registrar(linha.tenant_id, ok ? "sent" : "failed", ok ? r.enviados : emails, erro);
+    return { status: ok ? "sent" : "failed", destinatarios: r.enviados.length, error: erro };
   } catch (e) {
     console.error("[absenteismo-email] falhou:", (e as Error).message);
     return { status: "failed", destinatarios: 0, error: (e as Error).message };
