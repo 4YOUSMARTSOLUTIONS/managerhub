@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="pt-BR" data-theme="dark">
+<html lang="pt-BR" data-theme="light">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -12,17 +12,17 @@
   -->
   <script>
     try {
-      if (/(?:^|;\s*)mh_theme=light/.test(document.cookie)) document.documentElement.dataset.theme = "light";
+      if (/(?:^|;\s*)mh_theme=dark/.test(document.cookie)) document.documentElement.dataset.theme = "dark";
     } catch (e) {}
   </script>
   <style>
-    :root, [data-theme="dark"] {
-      --bg: #0a0d14; --surface: #111621; --border: #232b3b;
-      --text-1: #e6eaf2; --text-2: #9aa5b8; --primary: #7c5cff; --primary-600: #6a46f0;
-    }
-    [data-theme="light"] {
+    :root, [data-theme="light"] {
       --bg: #f7f8fb; --surface: #ffffff; --border: #e4e8f0;
       --text-1: #0f1420; --text-2: #566178; --primary: #6d4aef; --primary-600: #5b37e0;
+    }
+    [data-theme="dark"] {
+      --bg: #0a0d14; --surface: #111621; --border: #232b3b;
+      --text-1: #e6eaf2; --text-2: #9aa5b8; --primary: #7c5cff; --primary-600: #6a46f0;
     }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; }

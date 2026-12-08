@@ -13,7 +13,7 @@
  * Mudou este arquivo? Suba a VERSAO: o navegador troca o worker antigo sozinho
  * (skipWaiting + clients.claim) e o activate apaga o cache da versão anterior.
  */
-const VERSAO = "mh-offline-v2";
+const VERSAO = "mh-offline-v3";
 const OFFLINE = "/offline.html";
 const NOME = "Manager HUB";
 

@@ -4,7 +4,7 @@ import type { MetadataRoute } from "next";
  * Manifesto do aplicativo instalável (PWA), servido em /manifest.webmanifest.
  *
  * As cores são hex de propósito: o manifesto não lê CSS. Espelham `--mh-bg` do
- * tema escuro, o padrão do produto, e o navegador busca este arquivo sem os
+ * tema claro, o padrão do produto, e o navegador busca este arquivo sem os
  * cookies do usuário, então não dá para seguir o tema escolhido. A barra do
  * aplicativo aberto segue o tema pela `theme-color` do layout raiz.
  */
@@ -21,8 +21,8 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/dashboard",
     scope: "/",
     display: "standalone",
-    background_color: "#0a0d14",
-    theme_color: "#0a0d14",
+    background_color: "#f7f8fb",
+    theme_color: "#f7f8fb",
     categories: ["business", "productivity"],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
