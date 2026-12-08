@@ -32,6 +32,7 @@ async function comFotos(lista: PublicacaoDb[]): Promise<Publicacao[]> {
     ...p,
     curtidas: Number(p.curtidas ?? 0),
     comentarios: Number(p.comentarios ?? 0),
+    ultimosComentarios: p.ultimosComentarios ?? [],
     fotos: (midias ?? []).map((m) => link.get(m)).filter((u): u is string => !!u),
   }));
 }

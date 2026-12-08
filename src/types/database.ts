@@ -2732,6 +2732,8 @@ export type Database = {
       reuniao_folga_da_proxima: { Args: { p_series: string }; Returns: string | null }
       // "andamento" ou "pendente" (o sistema já encerrou e falta concluir o registro)
       reuniao_salvar_rascunho: { Args: { p_id: string; p_draft: Json }; Returns: string }
+      // quem da lista está fora no dia da reunião: [{ userId, tipo, ate }] (08/12/2026)
+      reuniao_ausentes: { Args: { p_occurrence: string; p_users: string[] }; Returns: Json }
       // só service role
       reuniao_convite_dados: { Args: { p_series: string }; Returns: Json }
       reuniao_convites_datas_pegar: { Args: { p_segredo: string }; Returns: { o_id: number; o_series: string; o_meeting: string | null }[] }

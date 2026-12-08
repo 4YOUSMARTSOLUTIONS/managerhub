@@ -15,14 +15,15 @@ import {
   editarPublicacao, excluirComentarioDoFeed, excluirPublicacao, fixarPublicacao,
 } from "@/lib/actions/feed";
 import { shortName } from "@/lib/format";
-import { MAX_COMENTARIO, plural, tempoRelativo, type ComentarioDoFeed, type PessoaDoFeed, type Publicacao } from "@/lib/feed";
+import { COMENTARIOS_VISIVEIS, MAX_COMENTARIO, plural, tempoRelativo, type ComentarioDoFeed, type PessoaDoFeed, type Publicacao } from "@/lib/feed";
 
 const LIMITE_TEXTO = 420;
 
 /**
  * Uma publicação do Feed (LUIZ, 07/12/2026), no molde do feed da extranet
  * Berry's: autor e tempo, texto com links, fotos, contadores, Curtir e
- * Comentar, comentários abertos na própria publicação. Reconhecimento ganha a
+ * Comentar, os 3 últimos comentários sempre à vista (08/12/2026) e o resto em
+ * "Ver anteriores", na própria publicação. Reconhecimento ganha a
  * faixa de destaque com quem foi reconhecido.
  */
 export function PublicacaoCard({
@@ -38,7 +39,10 @@ export function PublicacaoCard({
   const [curtido, setCurtido] = useState(pub.curtidoPorMim);
   const [curtidas, setCurtidas] = useState(pub.curtidas);
   const [totalComentarios, setTotalComentarios] = useState(pub.comentarios);
-  const [abertos, setAbertos] = useState(comentariosAbertos);
+  /** o campo de comentário (os 3 últimos comentários aparecem sempre) */
+  const [escrevendo, setEscrevendo] = useState(comentariosAbertos);
+  /** todos os comentários, não só os 3 últimos (a publicação aberta pelo aviso já vem assim) */
+  const [todos, setTodos] = useState(comentariosAbertos);
   const [texto, setTexto] = useState(pub.texto);
   const [editando, setEditando] = useState(false);
   const [rascunho, setRascunho] = useState(pub.texto);
@@ -189,7 +193,7 @@ export function PublicacaoCard({
             </button>
           ) : <span />}
           {totalComentarios > 0 && (
-            <button type="button" onClick={() => setAbertos((v) => !v)} style={{ background: "none", border: "none", padding: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>
+            <button type="button" onClick={() => setTodos(true)} style={{ background: "none", border: "none", padding: 0, color: "inherit", cursor: "pointer", font: "inherit" }}>
               {plural(totalComentarios, "comentário", "comentários")}
             </button>
           )}
@@ -202,15 +206,18 @@ export function PublicacaoCard({
           style={{ flex: 1, justifyContent: "center", gap: "0.35rem", color: curtido ? "var(--mh-danger)" : undefined }}>
           <Heart size={16} fill={curtido ? "var(--mh-danger)" : "none"} /> Curtir
         </button>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setAbertos((v) => !v)} aria-expanded={abertos}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEscrevendo((v) => !v)} aria-expanded={escrevendo}
           style={{ flex: 1, justifyContent: "center", gap: "0.35rem" }}>
           <MessageCircle size={16} /> Comentar
         </button>
       </div>
 
-      {abertos && (
-        <Comentarios postId={pub.id} onTotal={setTotalComentarios} onDenunciar={(id) => setDenunciando({ comentarioId: id })} />
-      )}
+      {/* sempre montado: a lista guarda o que mudou (excluir o último e voltar a comentar não traz o antigo) */}
+      <Comentarios
+        postId={pub.id} iniciais={pub.ultimosComentarios} total={totalComentarios}
+        todos={todos} onVerTodos={() => setTodos(true)} campoAberto={escrevendo}
+        onTotal={setTotalComentarios} onDenunciar={(id) => setDenunciando({ comentarioId: id })}
+      />
 
       {quemCurtiu && <QuemCurtiu pessoas={quemCurtiu} onFechar={() => setQuemCurtiu(null)} />}
       {foto !== null && <FotoAmpliada fotos={pub.fotos} indice={foto} onIndice={setFoto} onFechar={() => setFoto(null)} />}
@@ -263,30 +270,63 @@ function GradeDeFotos({ fotos, onAbrir }: { fotos: string[]; onAbrir: (i: number
   );
 }
 
-function Comentarios({ postId, onTotal, onDenunciar }: { postId: string; onTotal: (n: number) => void; onDenunciar: (comentarioId: string) => void }) {
-  const [lista, setLista] = useState<ComentarioDoFeed[] | null>(null);
+/**
+ * Os comentários da publicação. Por padrão mostra os 3 últimos, que já chegam
+ * com o feed (LUIZ, 08/12/2026); "Ver N comentários anteriores" traz o resto.
+ * O campo de escrever aparece ao clicar em Comentar.
+ */
+function Comentarios({
+  postId, iniciais, total, todos, onVerTodos, campoAberto, onTotal, onDenunciar,
+}: {
+  postId: string;
+  iniciais: ComentarioDoFeed[];
+  total: number;
+  todos: boolean;
+  onVerTodos: () => void;
+  campoAberto: boolean;
+  onTotal: (n: number) => void;
+  onDenunciar: (comentarioId: string) => void;
+}) {
+  const [lista, setLista] = useState<ComentarioDoFeed[]>(iniciais);
+  /** a lista já tem todos os comentários da publicação */
+  const [completa, setCompleta] = useState(iniciais.length >= total);
   const [erro, setErro] = useState<string | null>(null);
   const [texto, setTexto] = useState("");
   const [enviando, start] = useTransition();
   const campo = useRef<HTMLInputElement>(null);
+  const montado = useRef(false);
   const { garantir } = useRegrasDeUso();
 
-  const carregar = () => comentariosDaPublicacao(postId).then((r) => {
-    if ("error" in r) { setErro(r.error); return; }
-    setErro(null);
-    setLista(r);
-    onTotal(r.length);
-  });
-
+  // "Ver anteriores" (ou a publicação aberta pelo aviso): busca a lista toda
   useEffect(() => {
+    if (!todos || completa) return;
     let vivo = true;
     comentariosDaPublicacao(postId).then((r) => {
       if (!vivo) return;
-      if ("error" in r) setErro(r.error);
-      else setLista(r);
+      if ("error" in r) { setErro(r.error); return; }
+      setErro(null);
+      setLista(r);
+      setCompleta(true);
+      onTotal(r.length);
     });
     return () => { vivo = false; };
-  }, [postId]);
+  }, [todos, completa, postId, onTotal]);
+
+  // Comentar abre o campo já com o cursor nele (não na primeira montagem, que rolaria a página)
+  useEffect(() => {
+    if (montado.current && campoAberto) campo.current?.focus();
+    montado.current = true;
+  }, [campoAberto]);
+
+  async function recarregar() {
+    const r = await comentariosDaPublicacao(postId);
+    if ("error" in r) { setErro(r.error); return; }
+    setErro(null);
+    onTotal(r.length);
+    const mostrar = todos ? r : r.slice(-COMENTARIOS_VISIVEIS);
+    setLista(mostrar);
+    setCompleta(mostrar.length >= r.length);
+  }
 
   async function enviar() {
     const t = texto.trim();
@@ -297,7 +337,7 @@ function Comentarios({ postId, onTotal, onDenunciar }: { postId: string; onTotal
       const r = await comentarPublicacao(postId, t);
       if (r.error) { toast.error(r.error); return; }
       setTexto("");
-      await carregar();
+      await recarregar();
     });
   }
 
@@ -306,14 +346,24 @@ function Comentarios({ postId, onTotal, onDenunciar }: { postId: string; onTotal
     if (!ok) return;
     const r = await excluirComentarioDoFeed(id);
     if (r.error) { toast.error(r.error); return; }
-    await carregar();
+    await recarregar();
   }
+
+  const anteriores = Math.max(0, total - lista.length);
+  const buscando = todos && !completa && !erro;
+  if (lista.length === 0 && !campoAberto && !buscando && !erro) return null;
 
   return (
     <div style={{ borderTop: "1px solid var(--mh-border)", marginTop: "0.3rem", paddingTop: "0.6rem", display: "flex", flexDirection: "column", gap: "0.55rem" }}>
       {erro && <p style={{ margin: 0, fontSize: "0.8rem", color: "var(--mh-danger)" }}>{erro}</p>}
-      {lista === null && !erro && <p className="soft" style={{ margin: 0, fontSize: "0.8rem" }}>Carregando comentários…</p>}
-      {lista?.map((c) => (
+      {buscando && <p className="soft" style={{ margin: 0, fontSize: "0.8rem" }}>Carregando comentários…</p>}
+      {!todos && !completa && anteriores > 0 && (
+        <button type="button" onClick={onVerTodos} className="soft"
+          style={{ alignSelf: "flex-start", background: "none", border: "none", padding: 0, cursor: "pointer", font: "inherit", fontSize: "0.8rem", fontWeight: 600 }}>
+          Ver {plural(anteriores, "comentário anterior", "comentários anteriores")}
+        </button>
+      )}
+      {lista.map((c) => (
         <div key={c.id} style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start" }}>
           <Avatar name={c.autor.nome} userId={c.autor.id} path={c.autor.avatar} size={30} />
           <div style={{ flex: 1, minWidth: 0 }}>
@@ -330,18 +380,20 @@ function Comentarios({ postId, onTotal, onDenunciar }: { postId: string; onTotal
           </div>
         </div>
       ))}
-      <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
-        <input
-          ref={campo} className="input" placeholder="Escreva um comentário" value={texto} maxLength={MAX_COMENTARIO}
-          onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); } }}
-          disabled={enviando}
-        />
-        <EmojiPicker campoRef={campo} onChange={setTexto} desabilitado={enviando} />
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => void enviar()} disabled={enviando || !texto.trim()} aria-label="Enviar comentário" style={{ padding: "0.35rem 0.5rem" }}>
-          <Send size={15} />
-        </button>
-      </div>
+      {campoAberto && (
+        <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
+          <input
+            ref={campo} className="input" placeholder="Escreva um comentário" value={texto} maxLength={MAX_COMENTARIO}
+            onChange={(e) => setTexto(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); } }}
+            disabled={enviando}
+          />
+          <EmojiPicker campoRef={campo} onChange={setTexto} desabilitado={enviando} />
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => void enviar()} disabled={enviando || !texto.trim()} aria-label="Enviar comentário" style={{ padding: "0.35rem 0.5rem" }}>
+            <Send size={15} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

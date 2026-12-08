@@ -19,6 +19,8 @@ export type Publicacao = {
   curtidas: number;
   curtidoPorMim: boolean;
   comentarios: number;
+  /** os 3 últimos, do mais antigo ao mais novo: aparecem sem clicar em Comentar */
+  ultimosComentarios: ComentarioDoFeed[];
   podeEditar: boolean;
   podeExcluir: boolean;
   podeFixar: boolean;
@@ -39,6 +41,9 @@ export type ComentarioDoFeed = {
   autor: PessoaDoFeed;
   podeExcluir: boolean;
 };
+
+/** Quantos comentários a publicação mostra antes de "Ver todos". */
+export const COMENTARIOS_VISIVEIS = 3;
 
 /** O parâmetro que abre uma publicação no Início (`/dashboard?publicacao=<id>`), como o aviso do sino. */
 export const ABRIR_PUBLICACAO = "publicacao";

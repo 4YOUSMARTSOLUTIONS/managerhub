@@ -751,6 +751,25 @@ export async function finishOccurrence(input: FinishOccurrenceInput): Promise<Ac
   }
 }
 
+/** Quem está fora no dia da reunião (LUIZ, 08/12/2026). `tipo` é "ausente" para quem não vê os ausentes do momento. */
+export type AusenteNaReuniao = { userId: string; tipo: string; ate: string | null };
+
+/**
+ * Quem da lista está de férias, atestado, licença, afastado ou com falta no dia
+ * da reunião: essa pessoa não pode ter presença (o banco também trava).
+ */
+export async function ausentesDaReuniao(occurrenceId: string, userIds: string[]): Promise<AusenteNaReuniao[]> {
+  try {
+    if (!occurrenceId || userIds.length === 0) return [];
+    const { supabase } = await actionContext();
+    const { data, error } = await supabase.rpc("reuniao_ausentes", { p_occurrence: occurrenceId, p_users: userIds });
+    if (error) return [];
+    return (data as unknown as AusenteNaReuniao[] | null) ?? [];
+  } catch {
+    return [];
+  }
+}
+
 export type CollectedDraft = {
   payload: {
     is_sdpo: boolean; pilar_id: string; secao_id: string; bloco_id: string; item_id: string;

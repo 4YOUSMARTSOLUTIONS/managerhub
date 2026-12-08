@@ -3,13 +3,14 @@
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
-import { finishOccurrence, getNiveisDeReuniao, saveOccurrenceDraft, type OccurrenceDraft } from "@/lib/actions/meeting-records";
+import { ausentesDaReuniao, finishOccurrence, getNiveisDeReuniao, saveOccurrenceDraft, type AusenteNaReuniao, type OccurrenceDraft } from "@/lib/actions/meeting-records";
+import { rotuloDoTipo } from "@/lib/ausentes";
 import { LIMITE_SEM_CONFIRMAR, niveisComPessoas, type NiveisDeReuniao } from "@/lib/reuniao-niveis";
 import { createAction } from "@/lib/actions/actions";
 import { generateMeetingAI, generateActionsAI } from "@/lib/actions/ai";
 import { PERIODICITY } from "@/lib/constants";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
-import { formatTime } from "@/lib/format";
+import { formatDate, formatTime } from "@/lib/format";
 import { horarioDoEncerramento, pertoDeEncerrar } from "@/lib/reuniao-encerramento";
 import { Avatar } from "@/components/ui/Avatar";
 import { PeoplePicker, type Person } from "./PeoplePicker";
@@ -72,6 +73,8 @@ export function RegisterDialog({
     [series],
   );
   const [present, setPresent] = useState<Record<string, boolean>>({});
+  /** quem está fora no dia da reunião (null = consultado, está disponível), por reunião */
+  const [fora, setFora] = useState<{ occ: string; mapa: Record<string, AusenteNaReuniao | null> }>({ occ: "", mapa: {} });
   const [attendees, setAttendees] = useState<string[]>([]);
   const [dadosNiveis, setDadosNiveis] = useState<NiveisDeReuniao | null>(null);
   const [notes, setNotes] = useState("");
@@ -167,6 +170,26 @@ export function RegisterDialog({
     return () => clearTimeout(t);
   }, [open, occurrenceId, gravado, notes, decisions, transcript, attendees, present, advance, aiDraft, aiActionsDraft, collected]);
 
+  // Ausente no dia (férias, atestado, licença...) não pode ter presença (LUIZ, 08/12/2026).
+  // Consulta só quem ainda não foi consultado nesta reunião.
+  useEffect(() => {
+    if (!open || !occurrenceId) return;
+    const conhecidos = fora.occ === occurrenceId ? fora.mapa : {};
+    const faltam = attendees.filter((id) => !(id in conhecidos));
+    if (faltam.length === 0) return;
+    let vivo = true;
+    ausentesDaReuniao(occurrenceId, faltam).then((lista) => {
+      if (!vivo) return;
+      setFora((prev) => {
+        const mapa = { ...(prev.occ === occurrenceId ? prev.mapa : {}) };
+        for (const id of faltam) mapa[id] = null;
+        for (const a of lista) mapa[a.userId] = a;
+        return { occ: occurrenceId, mapa };
+      });
+    });
+    return () => { vivo = false; };
+  }, [open, occurrenceId, attendees, fora]);
+
   useEffect(() => {
     if (!open) return;
     let vivo = true;
@@ -204,7 +227,11 @@ export function RegisterDialog({
     onAttendeesChange([...attendees, ...chegam]);
   };
 
-  const presentCount = attendees.filter((id) => present[id]).length;
+  const foraNoDia = fora.occ === occurrenceId ? fora.mapa : {};
+  /** presente de fato: marcado e sem ausência no dia */
+  const estaPresente = (id: string) => !!present[id] && !foraNoDia[id];
+  const ausentesNoDia = attendees.filter((id) => foraNoDia[id]).length;
+  const presentCount = attendees.filter(estaPresente).length;
 
   const submit = () => {
     setError("");
@@ -219,7 +246,7 @@ export function RegisterDialog({
           decisions,
           transcript,
           advance_next: advance,
-          attendance: attendees.map((id) => ({ user_id: id, present: !!present[id] })),
+          attendance: attendees.map((id) => ({ user_id: id, present: estaPresente(id) })),
         });
         if (res.error) { setError(res.error); return; }
         occId = res.occurrenceId ?? occurrenceId;
@@ -253,7 +280,7 @@ export function RegisterDialog({
     setAiError("");
     if (!aiDraft.trim()) { setAiError("Escreva ou cole um rascunho/transcrição da reunião."); return; }
     setAiLoading(true);
-    const presentes = attendees.filter((id) => present[id]).map((id) => byId.get(id)?.name ?? "—");
+    const presentes = attendees.filter(estaPresente).map((id) => byId.get(id)?.name ?? "—");
     const res = await generateMeetingAI({
       draft: aiDraft,
       objetivo: series.objetivo,
@@ -283,7 +310,7 @@ export function RegisterDialog({
       if (!ok) return;
     }
     setAiActionsLoading(true);
-    const presentIds = attendees.filter((id) => present[id]);
+    const presentIds = attendees.filter(estaPresente);
     const candidates = people.map((p) => ({ id: p.id, name: p.name }));
     // catálogo SDPO numerado: só itens ATIVOS com seção/pilar (ativos)
     // resolvidos, o mesmo filtro do ActionDialog. Sem ele, a IA da reunião
@@ -426,18 +453,26 @@ export function RegisterDialog({
           </details>
 
           <div>
-            <label className="label">Presença · {presentCount}/{attendees.length} presentes</label>
+            <label className="label">
+              Presença · {presentCount}/{attendees.length} presentes
+              {ausentesNoDia > 0 && <span className="soft" style={{ fontWeight: 400 }}> · {ausentesNoDia} {ausentesNoDia === 1 ? "ausente" : "ausentes"} no dia</span>}
+            </label>
             {attendees.length > 0 && (
               <div style={{ border: "1px solid var(--border)", borderRadius: 9, maxHeight: 220, overflowY: "auto", marginBottom: "0.5rem" }}>
                 {attendees.map((id) => {
                   const p = byId.get(id);
+                  const ausencia = foraNoDia[id];
+                  const motivo = ausencia ? motivoDaAusencia(ausencia) : "";
                   return (
                     <div key={id} style={{ display: "flex", alignItems: "center", gap: "0.25rem", paddingRight: "0.3rem", borderBottom: "1px solid var(--border)" }}>
-                      <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", flex: 1, minWidth: 0, padding: "0.4rem 0.3rem 0.4rem 0.6rem", cursor: "pointer", fontSize: "0.85rem" }}>
-                        <input type="checkbox" checked={!!present[id]} onChange={(e) => setPresent((prev) => ({ ...prev, [id]: e.target.checked }))} />
+                      <label
+                        title={ausencia ? `${motivo}. Quem está ausente no dia não pode ter presença; se o lançamento estiver errado, corrija em Absenteísmos ou Férias.` : undefined}
+                        style={{ display: "flex", alignItems: "center", gap: "0.5rem", flex: 1, minWidth: 0, padding: "0.4rem 0.3rem 0.4rem 0.6rem", cursor: ausencia ? "not-allowed" : "pointer", fontSize: "0.85rem" }}
+                      >
+                        <input type="checkbox" checked={estaPresente(id)} disabled={!!ausencia} onChange={(e) => setPresent((prev) => ({ ...prev, [id]: e.target.checked }))} />
                         <Avatar name={p?.name ?? "?"} userId={id} />
                         <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={p?.name}>{p?.name ?? "—"}</span>
-                        <span className="soft" style={{ fontSize: "0.75rem", flexShrink: 0 }}>{present[id] ? "Presente" : "Ausente"}</span>
+                        <span className="soft" style={{ fontSize: "0.75rem", flexShrink: 0 }}>{ausencia ? motivo : present[id] ? "Presente" : "Ausente"}</span>
                       </label>
                       {/* as pílulas saíram (LUIZ, 23/11/2026): repetiam esta lista; tirar da reunião é aqui */}
                       <button
@@ -661,4 +696,10 @@ export function RegisterDialog({
       />
     </div>
   );
+}
+
+/** "Férias até 12/12/2026", "Afastamento, sem data de retorno", "Ausente até 08/12/2026". */
+function motivoDaAusencia(a: AusenteNaReuniao): string {
+  const tipo = a.tipo === "ausente" || a.tipo === "a_definir" ? "Ausente" : rotuloDoTipo(a.tipo);
+  return a.ate ? `${tipo} até ${formatDate(a.ate)}` : `${tipo}, sem data de retorno`;
 }
