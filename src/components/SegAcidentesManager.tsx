@@ -18,7 +18,7 @@ import {
   SEG_ACIDENTE_TIPO, SEG_ACIDENTE_TIPO_TONE,
 } from "@/lib/constants";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
-import { formatValorComUnidade, normalizar, shortName } from "@/lib/format";
+import { formatValorComUnidade, hojeYmd, normalizar, shortName } from "@/lib/format";
 import { DetailModal } from "@/components/ui/DetailModal";
 import { DetailSection, Field, FieldGrid } from "@/components/ui/Field";
 import { SegAcidenteDialog } from "@/components/SegAcidenteDialog";
@@ -132,6 +132,11 @@ export function SegAcidentesManager({
   const [status, setStatus] = useState("");
   const [tipo, setTipo] = useState("");
   const [retorno, setRetorno] = useState("");
+  // Período (LUIZ, 08/12/2026): abre no ano atual; "ano:AAAA", "tudo" ou "personalizado"
+  const anoAtual = hojeYmd().slice(0, 4);
+  const [periodo, setPeriodo] = useState(`ano:${anoAtual}`);
+  const [de, setDe] = useState(`${anoAtual}-01-01`);
+  const [ate, setAte] = useState(`${anoAtual}-12-31`);
   const [acao, setAcao] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
   // url assinada por foto do caso aberto; o bucket e privado, entao a
@@ -145,9 +150,24 @@ export function SegAcidentesManager({
   const nomeArea = useMemo(() => new Map(areas.map((a) => [a.id, a.name])), [areas]);
   const nomeCausa = useMemo(() => new Map(causas.map((c) => [c.id, c.name])), [causas]);
 
+  // os anos com acidente, mais o atual, do mais recente ao mais antigo
+  const anos = useMemo(
+    () => [...new Set([anoAtual, ...rows.map((r) => r.occurredOn.slice(0, 4))])].sort((a, b) => b.localeCompare(a)),
+    [rows, anoAtual],
+  );
+  const noPeriodo = useMemo(() => {
+    if (periodo === "tudo") return rows;
+    if (periodo === "personalizado") return rows.filter((r) => (!de || r.occurredOn >= de) && (!ate || r.occurredOn <= ate));
+    const ano = periodo.slice(4);
+    return rows.filter((r) => r.occurredOn.startsWith(ano));
+  }, [rows, periodo, de, ate]);
+  const rotuloDoPeriodo = periodo === "tudo" ? "em todo o período"
+    : periodo === "personalizado" ? "no período escolhido"
+    : `em ${periodo.slice(4)}`;
+
   const lista = useMemo(() => {
     const q = normalizar(busca.trim());
-    return rows.filter((r) => {
+    return noPeriodo.filter((r) => {
       if (classe && r.classe !== classe) return false;
       if (tipo && r.tipo !== tipo) return false;
       if (status && r.status !== status) return false;
@@ -155,20 +175,23 @@ export function SegAcidentesManager({
       return [r.pessoa, r.descricao, r.setor, r.parteCorpo, r.agenteCausador, r.catNumero]
         .some((v) => v && normalizar(v).includes(q));
     });
-  }, [rows, busca, classe, tipo, status]);
+  }, [noPeriodo, busca, classe, tipo, status]);
 
+  // os cartões contam o período escolhido (os demais filtros só afinam a lista)
   const numeros = useMemo(() => ({
-    total: rows.length,
-    abertos: rows.filter((r) => r.status === "aberto").length,
-    comAfastamento: rows.filter((r) => r.classe === "lti").length,
-    diasPerdidos: rows.reduce((s, r) => s + (r.diasAfastamento ?? 0), 0),
-    sif: rows.filter((r) => r.classe === "sif").length,
-    comPerdas: rows.filter((r) => r.houvePerdas).length,
-    perdasValor: rows.reduce((s, r) => s + (r.perdasValor ?? 0), 0),
+    total: noPeriodo.length,
+    abertos: noPeriodo.filter((r) => r.status === "aberto").length,
+    comAfastamento: noPeriodo.filter((r) => r.classe === "lti").length,
+    // LTI ainda sem os dias anotados: o "dias perdidos" fica incompleto e o cartão diz
+    ltiSemDias: noPeriodo.filter((r) => r.classe === "lti" && r.diasAfastamento == null).length,
+    diasPerdidos: noPeriodo.reduce((s, r) => s + (r.diasAfastamento ?? 0), 0),
+    sif: noPeriodo.filter((r) => r.classe === "sif").length,
+    comPerdas: noPeriodo.filter((r) => r.houvePerdas).length,
+    perdasValor: noPeriodo.reduce((s, r) => s + (r.perdasValor ?? 0), 0),
     // quantos já se sabe que quebraram algo mas ninguém precificou ainda: sem
     // isto o total parece completo quando não é
-    perdasSemValor: rows.filter((r) => r.houvePerdas && r.perdasValor == null).length,
-  }), [rows]);
+    perdasSemValor: noPeriodo.filter((r) => r.houvePerdas && r.perdasValor == null).length,
+  }), [noPeriodo]);
 
   const detalhe = aberto ? rows.find((r) => r.id === aberto) ?? null : null;
 
@@ -323,10 +346,13 @@ export function SegAcidentesManager({
       />
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "0.8rem" }}>
-        <StatCard label="Acidentes registrados" value={numeros.total} />
+        <StatCard label="Acidentes registrados" value={numeros.total} hint={rotuloDoPeriodo} />
         <StatCard label="Em apuração" value={numeros.abertos} tone="amber" />
         <StatCard label="Com afastamento" value={numeros.comAfastamento} tone="red" hint="LTI" />
-        <StatCard label="Dias perdidos" value={numeros.diasPerdidos} tone="red" />
+        <StatCard
+          label="Dias perdidos" value={numeros.diasPerdidos} tone="red"
+          hint={numeros.ltiSemDias > 0 ? `${numeros.ltiSemDias} LTI com dias a confirmar` : undefined}
+        />
         <StatCard label="Graves ou fatais" value={numeros.sif} tone="dark" hint="SIF" />
         {numeros.comPerdas > 0 && (
           <StatCard
@@ -343,6 +369,21 @@ export function SegAcidentesManager({
       </div>
 
       <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
+        <select
+          className="select" value={periodo} aria-label="Período"
+          onChange={(e) => setPeriodo(e.target.value)} style={{ maxWidth: 190 }}
+        >
+          {anos.map((a) => <option key={a} value={`ano:${a}`}>{a === anoAtual ? `Este ano (${a})` : a}</option>)}
+          <option value="tudo">Todo o período</option>
+          <option value="personalizado">Personalizado</option>
+        </select>
+        {periodo === "personalizado" && (
+          <>
+            <input className="input" type="date" aria-label="De" value={de} max={ate || undefined} onChange={(e) => setDe(e.target.value)} style={{ maxWidth: 160 }} />
+            <span className="soft" style={{ fontSize: "0.82rem" }}>até</span>
+            <input className="input" type="date" aria-label="Até" value={ate} min={de || undefined} onChange={(e) => setAte(e.target.value)} style={{ maxWidth: 160 }} />
+          </>
+        )}
         <input
           className="input" placeholder="Buscar por pessoa, descrição, setor, CAT…"
           value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 320 }}
@@ -411,7 +452,7 @@ export function SegAcidentesManager({
                   {(r.areaId && nomeArea.get(r.areaId)) || "—"}
                 </td>
                 <td className="muted" style={{ fontSize: "0.82rem" }}>
-                  {r.diasAfastamento ? `${r.diasAfastamento} dia${r.diasAfastamento > 1 ? "s" : ""}` : "—"}
+                  {r.diasAfastamento ? `${r.diasAfastamento} dia${r.diasAfastamento > 1 ? "s" : ""}` : r.classe === "lti" ? "A confirmar" : "—"}
                 </td>
                 <td><Badge tone={SEG_ACIDENTE_STATUS_TONE[r.status]}>{SEG_ACIDENTE_STATUS[r.status]}</Badge></td>
               </tr>
