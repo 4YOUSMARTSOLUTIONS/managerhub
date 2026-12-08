@@ -4,6 +4,7 @@ import { getPlatformResend } from "@/lib/platform-integrations";
 import { sendMailBatch } from "@/lib/mailer";
 import { COR, FONTE, botao, escHtml, moldura, tituloDeSecao } from "@/lib/email-moldura";
 import { faixaDaAusencia } from "@/lib/absenteismo-horas";
+import { rotuloDoTipo } from "@/lib/ausentes";
 
 /**
  * O comunicado de absenteísmo.
@@ -616,13 +617,13 @@ export async function comunicarFaltasEncerradasNoDesligamento(
 }
 
 // ---------------------------------------------------------------------------
-// O resumo diário (LUIZ, 08/12/2026): às 12:00 e às 18:00, para quem tem a
-// etapa "resumo" na regra (Diretoria, Gerência, Sucessão, DP, Área de Gente,
-// Segurança, ponto). Um e-mail por pessoa, com os lançamentos que andaram no
-// período, cada um na situação em que está agora.
+// O resumo do dia (LUIZ, 08/12/2026): às 12:00 e às 18:00, para quem tem a
+// etapa "resumo" na regra. Mostra os absenteísmos SINALIZADOS no dia, cada um
+// na situação de agora, e a relação com o total dos colaboradores AUSENTES no
+// dia (a mesma conta de "Ausentes agora"). Um e-mail por pessoa.
 // ---------------------------------------------------------------------------
 
-/** Um lançamento no resumo, como `absenteismo_resumo_pegar` devolve. */
+/** Um absenteísmo sinalizado no dia, como `absenteismo_resumo_pegar` devolve. */
 export type ItemDoResumo = {
   id: string;
   nome: string | null;
@@ -638,32 +639,46 @@ export type ItemDoResumo = {
   horaInicio: string | null;
   horaFim: string | null;
   motivo: string | null;
+  /** quando foi lançado (instante) */
+  sinalizadoEm: string;
+};
+
+/** Um colaborador ausente no dia. `tipo`: ferias, atestado, falta, licenca, afastamento ou a_definir. */
+export type AusenteDoResumo = {
+  id: string;
+  nome: string | null;
+  matricula: string | null;
+  setor: string | null;
+  unidade: string | null;
+  tipo: string;
+  /** último dia fora (AAAA-MM-DD); nulo = sem data de retorno */
+  ate: string | null;
 };
 
 export type ResumoDoDia = {
   empresa: string;
-  /** início e fim da janela (instantes) */
-  de: string;
+  /** o dia do resumo (AAAA-MM-DD) e o horário do envio (instante) */
+  dia: string;
   ate: string;
   /** "por estar no nível Gerência", "por ser do Departamento Pessoal"... */
   motivo: string;
-  itens: ItemDoResumo[];
+  sinalizados: ItemDoResumo[];
+  ausentes: AusenteDoResumo[];
 };
 
 const FUSO = "America/Sao_Paulo";
 const hora = (iso: string) =>
   new Date(iso).toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" });
-const diaMes = (iso: string) =>
-  new Date(iso).toLocaleDateString("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit" });
 /** "07/12" de uma data pura (aaaa-mm-dd) */
 const ddmm = (iso: string | null) => (iso ? dataBr(iso).slice(0, 5) : "");
 
-const GRUPOS: { chave: string; situacoes: ItemDoResumo["situacao"][]; rotulo: string; cont: string; fundo: string; cor: string }[] = [
-  { chave: "gestor", situacoes: ["aberto"], rotulo: "Aguardando o gestor", cont: "Aguardando gestor", fundo: "#fff1cc", cor: "#7a5200" },
-  { chave: "dp", situacoes: ["pendente"], rotulo: "Aguardando o DP", cont: "Aguardando DP", fundo: "#e6f1fb", cor: "#0c447c" },
-  { chave: "aprovado", situacoes: ["aprovado"], rotulo: "Aprovado", cont: "Aprovados", fundo: "#e3f4e8", cor: "#1d6b35" },
-  { chave: "fim", situacoes: ["reprovado", "cancelado"], rotulo: "Reprovado ou cancelado", cont: "Reprovados ou cancelados", fundo: "#fcebeb", cor: "#a32d2d" },
-];
+const SITUACAO: Record<ItemDoResumo["situacao"], { rotulo: string; fundo: string; cor: string }> = {
+  aberto: { rotulo: "Aguardando o gestor", fundo: "#fff1cc", cor: "#7a5200" },
+  pendente: { rotulo: "Aguardando o DP", fundo: "#e6f1fb", cor: "#0c447c" },
+  aprovado: { rotulo: "Aprovado", fundo: "#e3f4e8", cor: "#1d6b35" },
+  reprovado: { rotulo: "Reprovado", fundo: "#fcebeb", cor: "#a32d2d" },
+  cancelado: { rotulo: "Cancelado", fundo: "#f1f0f5", cor: COR.suave },
+};
 
 /** "08/12, das 12:00 às 16:30", "08/12 a 12/12 (5 dias)", "desde 01/12, sem data de término" */
 function quandoDoItem(i: ItemDoResumo): string {
@@ -674,8 +689,7 @@ function quandoDoItem(i: ItemDoResumo): string {
   if (i.situacao !== "aberto" && i.inicio && i.fim) {
     if (i.fim === SEM_TERMINO) return `desde ${ddmm(i.inicio)}, sem data de término`;
     if (i.inicio === i.fim) return ddmm(i.inicio);
-    const dias = diasEntre(i.inicio, i.fim);
-    return `${ddmm(i.inicio)} a ${ddmm(i.fim)} (${dias} dias)`;
+    return `${ddmm(i.inicio)} a ${ddmm(i.fim)} (${diasEntre(i.inicio, i.fim)} dias)`;
   }
   if (i.ausenteAte && i.ausenteAte > i.ocorreu) {
     return `${ddmm(i.ocorreu)} a ${ddmm(i.ausenteAte)} (${diasEntre(i.ocorreu, i.ausenteAte)} dias sem comparecer)`;
@@ -684,61 +698,84 @@ function quandoDoItem(i: ItemDoResumo): string {
 }
 
 function motivoDoItem(i: ItemDoResumo): string {
-  const base = i.motivo ?? (i.parcial ? "Ausência parcial, motivo a confirmar" : "Não compareceu, motivo a confirmar");
-  if (i.situacao === "reprovado") return `${base}, reprovado pelo DP`;
-  if (i.situacao === "cancelado") return `${base}, cancelado`;
-  return base;
+  return i.motivo ?? (i.parcial ? "Ausência parcial, motivo a confirmar" : "Não compareceu, motivo a confirmar");
 }
 
 /** "na unidade MATRIZ" / "nas unidades FILIAL e MATRIZ" */
-function nasUnidades(itens: ItemDoResumo[]): string {
-  const us = [...new Set(itens.map((i) => i.unidade).filter((u): u is string => !!u))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+function nasUnidades(unidades: (string | null)[]): string {
+  const us = [...new Set(unidades.filter((u): u is string => !!u))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   if (us.length === 0) return "";
   if (us.length === 1) return ` na unidade ${us[0]}`;
   return ` nas unidades ${us.slice(0, -1).join(", ")} e ${us[us.length - 1]}`;
 }
 
+function ateQuando(a: AusenteDoResumo, dia: string): string {
+  if (!a.ate) return "sem data de retorno";
+  if (a.ate === dia) return "só hoje";
+  return `até ${ddmm(a.ate)}`;
+}
+
 export function montarResumoAbsenteismo(r: ResumoDoDia, appUrl: string): { assunto: string; html: string; texto: string } {
-  const n = r.itens.length;
-  const ateDia = diaMes(r.ate);
-  const ateHora = hora(r.ate);
-  const deDia = diaMes(r.de);
-  const periodo = deDia === ateDia
-    ? `das ${hora(r.de)} às ${ateHora} de ${ateDia}`
-    : `das ${hora(r.de)} de ${deDia} às ${ateHora} de ${ateDia}`;
-  const assunto = `📊 Resumo de absenteísmo: ${ateDia}, ${ateHora} (${n} lançamento${n === 1 ? "" : "s"})`;
-  const frase = `O que aconteceu ${periodo}${nasUnidades(r.itens)}.`;
+  const diaCurto = ddmm(r.dia);
+  const horaDoEnvio = hora(r.ate);
+  const ns = r.sinalizados.length;
+  const na = r.ausentes.length;
+  const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
+  const assunto = `📊 Absenteísmo de ${diaCurto}, ${horaDoEnvio}: ${plural(ns, "sinalizado", "sinalizados")}, ${plural(na, "ausente", "ausentes")}`;
+  const frase = `Situação de ${dataBr(r.dia)} até as ${horaDoEnvio}${nasUnidades([...r.sinalizados.map((i) => i.unidade), ...r.ausentes.map((a) => a.unidade)])}.`;
 
-  const porNome = (a: ItemDoResumo, b: ItemDoResumo) => (a.nome ?? "").localeCompare(b.nome ?? "", "pt-BR");
-  const grupos = GRUPOS.map((g) => ({ ...g, itens: r.itens.filter((i) => g.situacoes.includes(i.situacao)).sort(porNome) }));
+  const porNome = <T extends { nome: string | null }>(a: T, b: T) => (a.nome ?? "").localeCompare(b.nome ?? "", "pt-BR");
+  const sinalizados = [...r.sinalizados].sort((a, b) => a.sinalizadoEm.localeCompare(b.sinalizadoEm));
+  const porTipo = new Map<string, AusenteDoResumo[]>();
+  for (const a of r.ausentes) porTipo.set(a.tipo, [...(porTipo.get(a.tipo) ?? []), a]);
+  const tipos = [...porTipo.entries()]
+    .map(([tipo, lista]) => ({ tipo, rotulo: rotuloDoTipo(tipo), lista: lista.sort(porNome) }))
+    .sort((a, b) => b.lista.length - a.lista.length || a.rotulo.localeCompare(b.rotulo, "pt-BR"));
+  const totalizador = tipos.map((t) => `${t.rotulo} ${t.lista.length}`).join(" · ");
+
   const link = (i: ItemDoResumo) => `${appUrl}/absenteismos?lancamento=${encodeURIComponent(i.id)}`;
-  const linha2 = (i: ItemDoResumo) => [i.setor, quandoDoItem(i), motivoDoItem(i)].filter(Boolean).join(" · ");
+  const linhaSinal = (i: ItemDoResumo) => [i.setor, quandoDoItem(i), motivoDoItem(i), `sinalizado às ${hora(i.sinalizadoEm)}`].filter(Boolean).join(" · ");
+  const linhaAusente = (a: AusenteDoResumo) => [a.setor, ateQuando(a, r.dia)].filter(Boolean).join(" · ");
+  const conta = (s: ItemDoResumo["situacao"]) => r.sinalizados.filter((i) => i.situacao === s).length;
 
-  const contadores = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px"><tr>${grupos.map((g, k) =>
-    `<td valign="top" width="25%" style="padding:0 ${k < grupos.length - 1 ? "8px" : "0"} 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${COR.citacao}" style="background:${COR.citacao};border:1px solid ${COR.borda};border-radius:8px;padding:10px 12px;${FONTE}"><div style="font-size:12px;color:${COR.suave};line-height:1.3">${escHtml(g.cont)}</div><div style="font-size:20px;font-weight:bold;color:${COR.texto}">${g.itens.length}</div></td></tr></table></td>`).join("")}</tr></table>`;
+  const cartoes: [string, number][] = [
+    ["Sinalizados hoje", ns], ["Aguardando gestor", conta("aberto")], ["Aguardando DP", conta("pendente")], ["Ausentes hoje", na],
+  ];
+  const contadores = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px"><tr>${cartoes.map(([rot, n], k) =>
+    `<td valign="top" width="25%" style="padding:0 ${k < cartoes.length - 1 ? "8px" : "0"} 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${COR.citacao}" style="background:${COR.citacao};border:1px solid ${COR.borda};border-radius:8px;padding:10px 12px;${FONTE}"><div style="font-size:12px;color:${COR.suave};line-height:1.3">${escHtml(rot)}</div><div style="font-size:20px;font-weight:bold;color:${COR.texto}">${n}</div></td></tr></table></td>`).join("")}</tr></table>`;
 
-  const secoes = grupos.filter((g) => g.itens.length > 0).map((g) =>
-    `<p style="margin:16px 0 6px"><span style="display:inline-block;padding:2px 10px;border-radius:999px;background:${g.fundo};color:${g.cor};font-size:12px;font-weight:bold">${escHtml(g.rotulo)}</span></p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${g.itens.map((i) =>
-      `<tr><td style="padding:8px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.4;color:${COR.texto}"><a href="${escHtml(link(i))}" style="color:${COR.marca};font-weight:bold;text-decoration:none">${escHtml(i.nome ?? "Colaborador")}</a>${i.matricula ? ` <span style="font-size:12px;color:${COR.suave}">· ${escHtml(i.matricula)}</span>` : ""}<div style="font-size:12px;color:${COR.suave}">${escHtml(linha2(i))}</div></td></tr>`).join("")}</table>`).join("\n");
+  const secaoSinal = `${tituloDeSecao(`Sinalizados hoje (${ns})`)}${ns === 0
+    ? `<p style="margin:0;font-size:13px;color:${COR.suave}">Nenhum absenteísmo sinalizado hoje até as ${escHtml(horaDoEnvio)}.</p>`
+    : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${sinalizados.map((i) => {
+        const s = SITUACAO[i.situacao] ?? SITUACAO.aberto;
+        return `<tr><td style="padding:8px 8px 8px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.4;color:${COR.texto}"><a href="${escHtml(link(i))}" style="color:${COR.marca};font-weight:bold;text-decoration:none">${escHtml(i.nome ?? "Colaborador")}</a>${i.matricula ? ` <span style="font-size:12px;color:${COR.suave}">· ${escHtml(i.matricula)}</span>` : ""}<div style="font-size:12px;color:${COR.suave}">${escHtml(linhaSinal(i))}</div></td><td align="right" valign="middle" style="padding:8px 0;border-top:1px solid ${COR.borda};${FONTE};white-space:nowrap"><span style="display:inline-block;padding:2px 10px;border-radius:999px;background:${s.fundo};color:${s.cor};font-size:12px;font-weight:bold">${escHtml(s.rotulo)}</span></td></tr>`;
+      }).join("")}</table>`}`;
 
-  const corpo = `<p style="margin:0 0 6px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">📊&nbsp; Resumo de absenteísmo</p>
+  const secaoAusentes = `${tituloDeSecao(`Ausentes hoje (${na})`)}${na === 0
+    ? `<p style="margin:0;font-size:13px;color:${COR.suave}">Ninguém ausente hoje.</p>`
+    : `<p style="margin:0 0 8px;font-size:13px;color:${COR.texto}">${escHtml(totalizador)}</p>${tipos.map((t) =>
+        `<p style="margin:12px 0 4px;font-size:13px;font-weight:bold;color:${COR.texto}">${escHtml(t.rotulo)} (${t.lista.length})</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${t.lista.map((a) =>
+          `<tr><td style="padding:6px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.4;color:${COR.texto}">${escHtml(a.nome ?? "Colaborador")}${a.matricula ? ` <span style="font-size:12px;color:${COR.suave}">· ${escHtml(a.matricula)}</span>` : ""}<div style="font-size:12px;color:${COR.suave}">${escHtml(linhaAusente(a))}</div></td></tr>`).join("")}</table>`).join("\n")}`}`;
+
+  const corpo = `<p style="margin:0 0 6px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">📊&nbsp; Absenteísmo do dia</p>
 <p style="margin:0 0 16px;font-size:14px;color:${COR.suave}">${escHtml(frase)}</p>
 ${contadores}
-${secoes}
+${secaoSinal}
+${secaoAusentes}
 ${botao(`${appUrl}/absenteismos`, "Abrir Absenteísmos")}`;
 
-  const rodape = `Você recebe este resumo às 12:00 e às 18:00 ${escHtml(r.motivo)}. Quando não há nada no período, o resumo não é enviado. Dados de atestado ficam apenas no sistema.`;
+  const rodape = `Você recebe este resumo às 12:00 e às 18:00 ${escHtml(r.motivo)}. Quando não há sinalização nem ausência no dia, o resumo não é enviado. Dados de atestado ficam apenas no sistema.`;
 
   const texto = [
-    "📊 Resumo de absenteísmo", frase, "",
-    grupos.map((g) => `${g.cont}: ${g.itens.length}`).join(" | "),
-    ...grupos.filter((g) => g.itens.length > 0).flatMap((g) => [
-      "", `${g.rotulo}:`,
-      ...g.itens.map((i) => `- ${i.nome ?? "Colaborador"}${i.matricula ? ` (${i.matricula})` : ""}: ${linha2(i)} ${link(i)}`),
-    ]),
+    "📊 Absenteísmo do dia", frase, "",
+    cartoes.map(([rot, n]) => `${rot}: ${n}`).join(" | "),
+    "", `Sinalizados hoje (${ns}):`,
+    ...(ns === 0 ? ["Nenhum."] : sinalizados.map((i) => `- ${i.nome ?? "Colaborador"}${i.matricula ? ` (${i.matricula})` : ""}: ${linhaSinal(i)} [${(SITUACAO[i.situacao] ?? SITUACAO.aberto).rotulo}] ${link(i)}`)),
+    "", `Ausentes hoje (${na})${totalizador ? `: ${totalizador}` : ""}`,
+    ...tipos.flatMap((t) => [`${t.rotulo} (${t.lista.length}):`, ...t.lista.map((a) => `- ${a.nome ?? "Colaborador"}${a.matricula ? ` (${a.matricula})` : ""}: ${linhaAusente(a)}`)]),
     "", `Abrir Absenteísmos: ${appUrl}/absenteismos`,
-    "", `Você recebe este resumo às 12:00 e às 18:00 ${r.motivo}. Quando não há nada no período, o resumo não é enviado.`,
+    "", `Você recebe este resumo às 12:00 e às 18:00 ${r.motivo}. Quando não há sinalização nem ausência no dia, o resumo não é enviado.`,
   ].join("\n");
 
   return { assunto, html: moldura({ empresa: r.empresa, resumo: frase, corpo, rodape }), texto };

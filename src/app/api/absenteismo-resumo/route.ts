@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_URL } from "@/lib/app-url";
-import { montarResumoAbsenteismo, type ItemDoResumo } from "@/lib/absenteismo-email";
+import { montarResumoAbsenteismo, type AusenteDoResumo, type ItemDoResumo } from "@/lib/absenteismo-email";
 import { sendMail } from "@/lib/mailer";
 import { getPlatformResend } from "@/lib/platform-integrations";
 import { createServiceClient } from "@/lib/supabase/admin";
 
 /**
- * O resumo diário de absenteísmo (LUIZ, 08/12/2026): às 12:00 e às 18:00.
+ * O resumo diário de absenteísmo (LUIZ, 08/12/2026): às 12:00 e às 18:00, com os
+ * absenteísmos sinalizados no dia e a relação dos ausentes no dia.
  *
  * Quem chama é o banco (`absenteismo_resumo_disparar`, pg_cron), com o segredo
  * do Vault no cabeçalho. Fica fora do proxy de sessão (ver src/proxy.ts),
@@ -22,9 +23,10 @@ const PAUSA_MS = 200;
 type ResumoDoBanco = {
   id: string;
   empresa: string;
-  de: string;
+  /** o dia (AAAA-MM-DD) e o horário do envio */
+  dia: string;
   ate: string;
-  para: { email: string; nome: string | null; motivo: string; itens: ItemDoResumo[] }[];
+  para: { email: string; nome: string | null; motivo: string; sinalizados: ItemDoResumo[]; ausentes: AusenteDoResumo[] }[];
 };
 
 export async function POST(req: NextRequest) {
@@ -52,7 +54,9 @@ export async function POST(req: NextRequest) {
     let enviados = 0;
     const erros: string[] = [];
     for (const p of r.para) {
-      const m = montarResumoAbsenteismo({ empresa: r.empresa, de: r.de, ate: r.ate, motivo: p.motivo, itens: p.itens }, APP_URL);
+      const m = montarResumoAbsenteismo({
+        empresa: r.empresa, dia: r.dia, ate: r.ate, motivo: p.motivo, sinalizados: p.sinalizados, ausentes: p.ausentes,
+      }, APP_URL);
       const envio = await sendMail({
         apiKey, to: [p.email], subject: m.assunto, html: m.html, text: m.texto,
         idempotencyKey: `absenteismo-resumo-${r.id}-${p.email}`,
