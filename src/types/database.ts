@@ -2168,7 +2168,7 @@ export type Database = {
         Relationships: []
       }
       feed_regras_aceite: {
-        Row: { tenant_id: string; user_id: string; aceito_em: string }
+        Row: { tenant_id: string; user_id: string; versao: number; aceito_em: string }
         Insert: never
         Update: never
         Relationships: []
@@ -2599,6 +2599,9 @@ export type Database = {
         Args: { p_tenant: string; p_dias?: number }
         Returns: { user_id: string; nome: string | null; avatar: string | null; dia: string; tipo: string; anos: number | null }[]
       }
+      // Regras de uso do Feed (08/12/2026): versão em vigor e quando a pessoa a aceitou
+      feed_minhas_regras: { Args: { p_tenant: string }; Returns: Json }
+      feed_regras_versao: { Args: Record<string, never>; Returns: number }
       // quadro "Para você" do Início: { acoesAtrasadas, acoesNoPrazo, comunicadosNaoVistos }
       inicio_para_voce: { Args: { p_tenant: string }; Returns: Json }
       // Comunicados (04/12/2026).

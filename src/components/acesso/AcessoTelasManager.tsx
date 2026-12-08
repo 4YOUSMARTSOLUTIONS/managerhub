@@ -67,7 +67,7 @@ export function AcessoTelasManager({
       <p className="muted" style={{ fontSize: "0.85rem", margin: 0, lineHeight: 1.55, maxWidth: 820 }}>
         Escolha quais telas cada nível vê. Nível sem regra vê todas as telas contratadas. A exceção de uma
         pessoa vale mais que a regra do nível dela. Proprietário, Administrador e DP sempre veem todas as
-        telas contratadas. O Início e os Comunicados são de todos e não entram nesta regra.
+        telas contratadas. O Feed e os Comunicados são de todos e não entram nesta regra.
       </p>
 
       <section style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>

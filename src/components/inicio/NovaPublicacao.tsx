@@ -4,9 +4,9 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { Award, ImagePlus, Loader2, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
-import { DetailModal } from "@/components/ui/DetailModal";
 import { EmojiPicker } from "@/components/inicio/EmojiPicker";
-import { aceitarRegrasDoFeed, publicarNoFeed } from "@/lib/actions/feed";
+import { LinkRegrasDeUso, useRegrasDeUso } from "@/components/inicio/RegrasDeUso";
+import { publicarNoFeed } from "@/lib/actions/feed";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { prepararArquivos } from "@/lib/reduzir-imagem";
 import { shortName } from "@/lib/format";
@@ -23,14 +23,13 @@ const normalizar = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-
 /**
  * Caixa de publicar do Início (LUIZ, 07/12/2026): texto, até 4 fotos
  * (reduzidas no navegador antes de subir), "Reconhecer alguém" e emoji.
- * A primeira publicação pede o aceite das regras de convivência.
+ * A primeira publicação pede o aceite das Regras de uso do Feed.
  */
 export function NovaPublicacao({
-  eu, pessoas, regrasAceitas, onPublicada,
+  eu, pessoas, onPublicada,
 }: {
   eu: { id: string; nome: string; avatar: string | null };
   pessoas: PessoaParaReconhecer[];
-  regrasAceitas: boolean;
   onPublicada: () => void;
 }) {
   const [texto, setTexto] = useState("");
@@ -38,8 +37,7 @@ export function NovaPublicacao({
   const [preparando, setPreparando] = useState(false);
   const [reconhecendo, setReconhecendo] = useState(false);
   const [reconhecidos, setReconhecidos] = useState<PessoaParaReconhecer[]>([]);
-  const [aceitas, setAceitas] = useState(regrasAceitas);
-  const [regras, setRegras] = useState(false);
+  const { garantir } = useRegrasDeUso();
   const [enviando, start] = useTransition();
   const campo = useRef<HTMLTextAreaElement>(null);
   const seletor = useRef<HTMLInputElement>(null);
@@ -77,9 +75,9 @@ export function NovaPublicacao({
     });
   }
 
-  function publicar() {
+  async function publicar() {
     if (!pronto || ocupado) return;
-    if (!aceitas) { setRegras(true); return; }
+    if (!(await garantir("publicar"))) return;
     enviar();
   }
 
@@ -98,7 +96,7 @@ export function NovaPublicacao({
       setFotos([]);
       setReconhecidos([]);
       setReconhecendo(false);
-      toast.success(ehReconhecimento ? "Reconhecimento publicado. Quem você reconheceu foi avisado." : "Publicado no Início.");
+      toast.success(ehReconhecimento ? "Reconhecimento publicado. Quem você reconheceu foi avisado." : "Publicado no Feed.");
       onPublicada();
     });
   }
@@ -161,23 +159,14 @@ export function NovaPublicacao({
         </button>
         <EmojiPicker campoRef={campo} onChange={setTexto} desabilitado={enviando} />
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn btn-primary btn-sm" onClick={publicar} disabled={!pronto || ocupado || (reconhecendo && reconhecidos.length === 0)}>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => void publicar()} disabled={!pronto || ocupado || (reconhecendo && reconhecidos.length === 0)}>
           {enviando ? "Publicando…" : "Publicar"}
         </button>
       </div>
 
-      {regras && (
-        <RegrasDeConvivencia
-          onCancelar={() => setRegras(false)}
-          onAceitar={async () => {
-            const r = await aceitarRegrasDoFeed();
-            if (r.error) { toast.error(r.error); return; }
-            setAceitas(true);
-            setRegras(false);
-            enviar();
-          }}
-        />
-      )}
+      <div className="inicio-recuo" style={{ marginTop: "0.45rem" }}>
+        <LinkRegrasDeUso />
+      </div>
     </div>
   );
 }
@@ -244,36 +233,5 @@ function EscolherReconhecidos({
         </div>
       )}
     </div>
-  );
-}
-
-function RegrasDeConvivencia({ onAceitar, onCancelar }: { onAceitar: () => Promise<void>; onCancelar: () => void }) {
-  const [aceitando, start] = useTransition();
-  return (
-    <DetailModal
-      open onClose={onCancelar} title="Regras de convivência do Início" width="sm"
-      footer={
-        <>
-          <span />
-          <div style={{ display: "flex", gap: "0.4rem" }}>
-            <button type="button" className="btn btn-ghost" onClick={onCancelar} disabled={aceitando}>Cancelar</button>
-            <button type="button" className="btn btn-primary" disabled={aceitando} onClick={() => start(onAceitar)}>
-              {aceitando ? "Publicando…" : "Li e aceito, publicar"}
-            </button>
-          </div>
-        </>
-      }
-    >
-      <div style={{ fontSize: "0.88rem", lineHeight: 1.55 }}>
-        <p style={{ margin: "0 0 0.6rem" }}>O Início é o espaço da empresa toda. Antes da sua primeira publicação, combine com a gente:</p>
-        <ul style={{ margin: 0, paddingLeft: "1.1rem", listStyle: "disc", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
-          <li>Respeito sempre: nada de ofensa, preconceito, assédio ou exposição de colegas.</li>
-          <li>Foto de colega só com a concordância dele. Nada de documento, tela com dado pessoal, dado de cliente ou informação interna sigilosa.</li>
-          <li>Sem propaganda, política partidária ou corrente.</li>
-          <li>Tudo o que você publica sai com o seu nome e é visto por toda a empresa.</li>
-          <li>Qualquer pessoa pode denunciar uma publicação, e o proprietário e o administrador podem tirar do ar o que fugir destas regras.</li>
-        </ul>
-      </div>
-    </DetailModal>
   );
 }

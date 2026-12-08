@@ -9,18 +9,19 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { BannerComunicados } from "@/components/inicio/BannerComunicados";
 import { InicioFeed } from "@/components/inicio/InicioFeed";
 import { InicioLateral } from "@/components/inicio/InicioLateral";
+import type { SituacaoDasRegras } from "@/components/inicio/RegrasDeUso";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
 
-/** Banner no Início: comunicados com banner enviados nos últimos 30 dias. */
+/** Banner do Feed: comunicados com banner enviados nos últimos 30 dias. */
 const DIAS_DO_BANNER = 30;
 const MAX_BANNERS = 5;
 const MAX_COMUNICADOS = 4;
 const MAX_REUNIOES = 4;
 
 /**
- * Início (LUIZ, 07/12/2026): a rede social da empresa no lugar do Dashboard
- * vazio. Todos entram aqui, o Operacional inclusive (a tela saiu do acesso
+ * Feed (LUIZ, 07/12/2026; chamado "Início" até 08/12): a rede social da
+ * empresa no lugar do Dashboard vazio. Todos entram aqui, o Operacional inclusive (a tela saiu do acesso
  * por nível, FORA_DA_REGRA). Banner dos comunicados, saudação, feed e a
  * lateral com o que é da pessoa. `?publicacao=<id>` abre uma publicação no
  * topo (aviso do sino e do celular).
@@ -36,12 +37,12 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
   const verReunioes = state.reunioes !== "hidden";
 
   type RecebidoDb = { comunicado_id: string; visto_em: string | null; comunicados: { titulo: string; enviado_em: string | null; banner_path: string | null } };
-  const [pagina, aberta, membros, { data: perfil }, { data: aceite }, { data: paraVoceDb }, reunioes, { data: recebidosDb }, { data: datasDb }] = await Promise.all([
+  const [pagina, aberta, membros, { data: perfil }, { data: regrasDb }, { data: paraVoceDb }, reunioes, { data: recebidosDb }, { data: datasDb }] = await Promise.all([
     paginaDoFeed(null),
     abrir ? publicacaoDoFeed(abrir) : Promise.resolve(null),
     getMembers(tenant.id),
     supabase.from("profiles").select("full_name, avatar_url").eq("id", user.id).maybeSingle(),
-    supabase.from("feed_regras_aceite").select("user_id").eq("tenant_id", tenant.id).eq("user_id", user.id).maybeSingle(),
+    supabase.rpc("feed_minhas_regras", { p_tenant: tenant.id }),
     supabase.rpc("inicio_para_voce", { p_tenant: tenant.id }),
     verReunioes ? proximasReunioes(supabase, tenant.id, user.id, hoje) : Promise.resolve(null),
     supabase.from("comunicado_destinatarios")
@@ -100,14 +101,15 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
               Não foi possível carregar as publicações: {pagina.error}
             </div>
           )}
-          {/* key: o sino, com o Início já aberto, só troca o ?publicacao=; o feed remonta para abrir a nova */}
+          {/* key: o sino, com o Feed já aberto, só troca o ?publicacao=; o feed remonta para abrir a nova */}
           <InicioFeed
             key={aberta?.id ?? "feed"}
             inicial={inicial}
             carregadoEm={carregadoEm}
             eu={eu}
             pessoas={pessoas}
-            regrasAceitas={!!aceite}
+            empresa={tenant.name}
+            regras={(regrasDb as SituacaoDasRegras | null) ?? { versao: 1, aceitoEm: null }}
             destaque={aberta}
           />
         </div>

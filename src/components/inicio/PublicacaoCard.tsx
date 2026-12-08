@@ -8,6 +8,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { DetailModal } from "@/components/ui/DetailModal";
 import { confirmDialog } from "@/components/ui/confirm";
 import { EmojiPicker } from "@/components/inicio/EmojiPicker";
+import { useRegrasDeUso } from "@/components/inicio/RegrasDeUso";
 import { TextoComLinks } from "@/components/inicio/TextoComLinks";
 import {
   comentarPublicacao, comentariosDaPublicacao, curtidasDaPublicacao, curtirPublicacao, denunciarNoFeed,
@@ -19,7 +20,7 @@ import { MAX_COMENTARIO, plural, tempoRelativo, type ComentarioDoFeed, type Pess
 const LIMITE_TEXTO = 420;
 
 /**
- * Uma publicação do Início (LUIZ, 07/12/2026), no molde do feed da extranet
+ * Uma publicação do Feed (LUIZ, 07/12/2026), no molde do feed da extranet
  * Berry's: autor e tempo, texto com links, fotos, contadores, Curtir e
  * Comentar, comentários abertos na própria publicação. Reconhecimento ganha a
  * faixa de destaque com quem foi reconhecido.
@@ -90,7 +91,7 @@ export function PublicacaoCard({
     setMenu(false);
     const ok = await confirmDialog({
       title: "Excluir publicação",
-      message: pub.autor.id === meuId ? "A publicação sai do Início para todos." : `A publicação de ${shortName(pub.autor.nome)} sai do Início para todos.`,
+      message: pub.autor.id === meuId ? "A publicação sai do Feed para todos." : `A publicação de ${shortName(pub.autor.nome)} sai do Feed para todos.`,
       confirmLabel: "Excluir", tone: "danger",
     });
     if (!ok) return;
@@ -220,7 +221,7 @@ export function PublicacaoCard({
           onEnviar={async (motivo) => {
             const r = await denunciarNoFeed(pub.id, denunciando.comentarioId, motivo);
             if (r.error) return r.error;
-            toast.success("Denúncia enviada a quem modera o Início.");
+            toast.success("Denúncia enviada a quem modera o Feed.");
             setDenunciando(null);
             return null;
           }}
@@ -268,6 +269,7 @@ function Comentarios({ postId, onTotal, onDenunciar }: { postId: string; onTotal
   const [texto, setTexto] = useState("");
   const [enviando, start] = useTransition();
   const campo = useRef<HTMLInputElement>(null);
+  const { garantir } = useRegrasDeUso();
 
   const carregar = () => comentariosDaPublicacao(postId).then((r) => {
     if ("error" in r) { setErro(r.error); return; }
@@ -286,9 +288,11 @@ function Comentarios({ postId, onTotal, onDenunciar }: { postId: string; onTotal
     return () => { vivo = false; };
   }, [postId]);
 
-  function enviar() {
+  async function enviar() {
     const t = texto.trim();
     if (!t) return;
+    // o primeiro comentário pede o aceite das Regras de uso, como a primeira publicação
+    if (!(await garantir("comentar"))) return;
     start(async () => {
       const r = await comentarPublicacao(postId, t);
       if (r.error) { toast.error(r.error); return; }
@@ -330,11 +334,11 @@ function Comentarios({ postId, onTotal, onDenunciar }: { postId: string; onTotal
         <input
           ref={campo} className="input" placeholder="Escreva um comentário" value={texto} maxLength={MAX_COMENTARIO}
           onChange={(e) => setTexto(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); enviar(); } }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); } }}
           disabled={enviando}
         />
         <EmojiPicker campoRef={campo} onChange={setTexto} desabilitado={enviando} />
-        <button type="button" className="btn btn-primary btn-sm" onClick={enviar} disabled={enviando || !texto.trim()} aria-label="Enviar comentário" style={{ padding: "0.35rem 0.5rem" }}>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => void enviar()} disabled={enviando || !texto.trim()} aria-label="Enviar comentário" style={{ padding: "0.35rem 0.5rem" }}>
           <Send size={15} />
         </button>
       </div>

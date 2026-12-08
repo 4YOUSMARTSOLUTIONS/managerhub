@@ -7,27 +7,30 @@ import { ArrowUp, Bell, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { NovaPublicacao, type PessoaParaReconhecer } from "@/components/inicio/NovaPublicacao";
 import { PublicacaoCard } from "@/components/inicio/PublicacaoCard";
+import { RegrasDeUsoProvider, type SituacaoDasRegras } from "@/components/inicio/RegrasDeUso";
 import { novasNoFeed, paginaDoFeed } from "@/lib/actions/feed";
 import { plural, type PaginaDoFeed, type Publicacao } from "@/lib/feed";
 
-/** De quanto em quanto tempo o Início pergunta se chegou publicação nova. */
+/** De quanto em quanto tempo o Feed pergunta se chegou publicação nova. */
 const CONFERIR_A_CADA = 60_000;
 
 /**
- * O feed do Início (LUIZ, 07/12/2026): a caixa de publicar, as fixadas e as
+ * O Feed (LUIZ, 07/12/2026; era "Início" até 08/12): a caixa de publicar, as fixadas e as
  * publicações da mais nova para a mais antiga, em páginas. Não atualiza
  * sozinho (a página não pula enquanto a pessoa lê): avisa "N novas
  * publicações" e carrega quando ela pede. `destaque` é a publicação aberta
  * pelo aviso do sino (`?publicacao=`), mostrada no topo com os comentários.
  */
 export function InicioFeed({
-  inicial, carregadoEm, eu, pessoas, regrasAceitas, destaque,
+  inicial, carregadoEm, eu, empresa, pessoas, regras, destaque,
 }: {
   inicial: PaginaDoFeed;
   carregadoEm: string;
   eu: { id: string; nome: string; avatar: string | null };
   pessoas: PessoaParaReconhecer[];
-  regrasAceitas: boolean;
+  /** nome da empresa, citado nas Regras de uso */
+  empresa: string;
+  regras: SituacaoDasRegras;
   destaque: Publicacao | null;
 }) {
   const router = useRouter();
@@ -105,8 +108,9 @@ export function InicioFeed({
   const lista = [...fixadas.filter(fora), ...itens.filter(fora)];
 
   return (
+    <RegrasDeUsoProvider empresa={empresa} inicial={regras}>
     <div ref={topo} style={{ display: "flex", flexDirection: "column", gap: "0.85rem", scrollMarginTop: 80 }}>
-      <NovaPublicacao eu={eu} pessoas={pessoas} regrasAceitas={regrasAceitas} onPublicada={() => void recarregar()} />
+      <NovaPublicacao eu={eu} pessoas={pessoas} onPublicada={() => void recarregar()} />
 
       {novas > 0 && (
         <button type="button" className="btn btn-primary btn-sm" onClick={() => void verNovas()}
@@ -146,8 +150,9 @@ export function InicioFeed({
         </button>
       )}
       {!haMais && lista.length > 3 && (
-        <p className="soft" style={{ textAlign: "center", fontSize: "0.8rem", margin: "0.3rem 0 1rem" }}>Você chegou ao começo do Início.</p>
+        <p className="soft" style={{ textAlign: "center", fontSize: "0.8rem", margin: "0.3rem 0 1rem" }}>Você chegou ao começo do Feed.</p>
       )}
     </div>
+    </RegrasDeUsoProvider>
   );
 }
