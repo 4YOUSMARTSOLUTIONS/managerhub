@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { BriefcaseBusiness, Cake, CalendarDays, ChevronRight, Megaphone, Sparkles, Video } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import { Badge } from "@/components/ui/Badge";
 import { ComunicadoModal } from "@/components/comunicados/ComunicadoModal";
 import { shortName } from "@/lib/format";
 import type { ComunicadoRecente, DataProxima, ParaVoce, ReuniaoProxima } from "@/lib/inicio";
@@ -27,9 +28,6 @@ export function InicioLateral({
 }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const [vistos, setVistos] = useState<Set<string>>(new Set());
-  // aniversário (nascimento) e tempo de casa (admissão) em quadros separados (LUIZ, 08/12/2026)
-  const aniversarios = datas.filter((d) => d.tipo === "aniversario");
-  const tempoDeCasa = datas.filter((d) => d.tipo === "empresa");
 
   const pendencias = paraVoce
     ? [
@@ -87,12 +85,8 @@ export function InicioLateral({
         </Bloco>
       )}
 
-      {aniversarios.length > 0 && (
-        <ListaDeDatas icone={<Cake size={15} />} titulo="Aniversariantes da semana" datas={aniversarios} />
-      )}
-
-      {tempoDeCasa.length > 0 && (
-        <ListaDeDatas icone={<BriefcaseBusiness size={15} />} titulo="Tempo de casa" datas={tempoDeCasa} />
+      {datas.length > 0 && (
+        <ListaDeDatas icone={<Cake size={15} />} titulo="Aniversários da semana" datas={datas} />
       )}
 
       {aberto && <ComunicadoModal id={aberto} onClose={() => setAberto(null)} />}
@@ -101,8 +95,10 @@ export function InicioLateral({
 }
 
 /**
- * Uma lista de datas da semana (aniversariantes ou tempo de casa). Os de hoje
- * sempre aparecem; dos outros dias, até completar a lista curta, com "Ver mais".
+ * Aniversários da semana: o de nascimento e o de empresa (tempo de casa) na
+ * mesma lista, cada linha com o tipo à vista (LUIZ, 08/12/2026): ícone no canto
+ * da foto (bolo ou maleta) e a etiqueta "Aniversário" ou "N anos de casa".
+ * Os de hoje sempre aparecem; dos outros dias, até completar a lista curta.
  */
 function ListaDeDatas({ icone, titulo, datas }: { icone: React.ReactNode; titulo: string; datas: DataProxima[] }) {
   const [todas, setTodas] = useState(false);
@@ -112,10 +108,20 @@ function ListaDeDatas({ icone, titulo, datas }: { icone: React.ReactNode; titulo
     <Bloco icone={icone} titulo={titulo}>
       {visiveis.map((d) => (
         <div key={d.userId} className="inicio-linha" style={{ cursor: "default" }} title={d.nome}>
-          <Avatar name={d.nome} userId={d.userId} path={d.avatar} size={30} />
-          <span style={{ flex: 1, minWidth: 0 }}>
-            <span className="cell-trunc" style={{ display: "block", fontWeight: 600 }}>{shortName(d.nome)}</span>
-            {d.tipo === "empresa" && <span className="soft" style={{ fontSize: "0.76rem" }}>{d.motivo}</span>}
+          <span style={{ position: "relative", display: "inline-flex", flexShrink: 0 }}>
+            <Avatar name={d.nome} userId={d.userId} path={d.avatar} size={32} />
+            {/* a classe do tom só define --badge-c (a mesma cor do ponto da etiqueta) */}
+            <span aria-hidden className={d.tipo === "aniversario" ? "badge-pink" : "badge-blue"} style={{
+              position: "absolute", right: -4, bottom: -3, width: 17, height: 17, borderRadius: 999,
+              background: "var(--mh-surface-1)", border: "1px solid var(--mh-border)",
+              display: "inline-flex", alignItems: "center", justifyContent: "center", color: "var(--badge-c)",
+            }}>
+              {d.tipo === "aniversario" ? <Cake size={10} /> : <BriefcaseBusiness size={10} />}
+            </span>
+          </span>
+          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
+            <span className="cell-trunc" style={{ display: "block", maxWidth: "100%", fontWeight: 600 }}>{shortName(d.nome)}</span>
+            <Badge variant="quiet" tone={d.tipo === "aniversario" ? "pink" : "blue"}>{d.motivo}</Badge>
           </span>
           <span style={{ fontSize: "0.76rem", fontWeight: d.hoje ? 700 : 500, color: d.hoje ? "var(--mh-primary-500)" : "var(--mh-text-2)", whiteSpace: "nowrap" }}>{d.quando}</span>
         </div>
