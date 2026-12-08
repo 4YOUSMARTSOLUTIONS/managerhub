@@ -921,10 +921,12 @@ export type Database = {
       absenteismo_email_recipients: {
         // Desde 16/11/2026 cada linha é uma regra: `email` (avulso), `hierarquia`
         // (nível + alcance cadeia/unidade) ou `cargo`. Quem recebe de fato é
-        // resolvido no envio pela RPC `absenteismo_destinatarios`.
-        Row: { id: string; tenant_id: string; unit_id: string | null; tipo: "email" | "hierarquia" | "cargo"; email: string | null; name: string | null; hierarchy_level_id: string | null; alcance: "cadeia" | "unidade" | null; position_id: string | null; active: boolean; created_at: string; updated_at: string }
-        Insert: { id?: string; tenant_id: string; unit_id?: string | null; tipo?: "email" | "hierarquia" | "cargo"; email?: string | null; name?: string | null; hierarchy_level_id?: string | null; alcance?: "cadeia" | "unidade" | null; position_id?: string | null; active?: boolean; created_at?: string; updated_at?: string }
-        Update: { id?: string; tenant_id?: string; unit_id?: string | null; tipo?: "email" | "hierarquia" | "cargo"; email?: string | null; name?: string | null; hierarchy_level_id?: string | null; alcance?: "cadeia" | "unidade" | null; position_id?: string | null; active?: boolean; created_at?: string; updated_at?: string }
+        // resolvido no envio pela RPC `absenteismo_destinatarios`. Desde 08/12/2026
+        // também `marca` (DP, Área de Gente, Segurança) e `pessoa`, e cada regra
+        // diz as etapas: aviso da ausência, decisão do DP e resumo diário.
+        Row: { id: string; tenant_id: string; unit_id: string | null; tipo: "email" | "hierarquia" | "cargo" | "marca" | "pessoa"; email: string | null; name: string | null; hierarchy_level_id: string | null; alcance: "cadeia" | "unidade" | null; position_id: string | null; marca: "dp" | "gente" | "seguranca" | null; user_id: string | null; recebe_aviso: boolean; recebe_decisao: boolean; recebe_resumo: boolean; active: boolean; created_at: string; updated_at: string }
+        Insert: { id?: string; tenant_id: string; unit_id?: string | null; tipo?: "email" | "hierarquia" | "cargo" | "marca" | "pessoa"; email?: string | null; name?: string | null; hierarchy_level_id?: string | null; alcance?: "cadeia" | "unidade" | null; position_id?: string | null; marca?: "dp" | "gente" | "seguranca" | null; user_id?: string | null; recebe_aviso?: boolean; recebe_decisao?: boolean; recebe_resumo?: boolean; active?: boolean; created_at?: string; updated_at?: string }
+        Update: { id?: string; tenant_id?: string; unit_id?: string | null; tipo?: "email" | "hierarquia" | "cargo" | "marca" | "pessoa"; email?: string | null; name?: string | null; hierarchy_level_id?: string | null; alcance?: "cadeia" | "unidade" | null; position_id?: string | null; marca?: "dp" | "gente" | "seguranca" | null; user_id?: string | null; recebe_aviso?: boolean; recebe_decisao?: boolean; recebe_resumo?: boolean; active?: boolean; created_at?: string; updated_at?: string }
         Relationships: []
       }
       // O PROCESSO do absenteísmo, separado do fato acima. `employee_absences`
@@ -961,6 +963,14 @@ export type Database = {
         Row: { id: string; tenant_id: string; lancamento_id: string; event: string; to_emails: string[]; status: string; error: string | null; sent_by: string | null; sent_at: string }
         Insert: { id?: string; tenant_id: string; lancamento_id: string; event: string; to_emails?: string[]; status: string; error?: string | null; sent_by?: string | null; sent_at?: string }
         Update: { id?: string; tenant_id?: string; lancamento_id?: string; event?: string; to_emails?: string[]; status?: string; error?: string | null; sent_by?: string | null; sent_at?: string }
+        Relationships: []
+      }
+      // Um resumo diário por empresa e horário (12:00, 18:00): trava contra
+      // repetir e histórico do envio. Só o servidor (service role) mexe.
+      absenteismo_resumos: {
+        Row: { id: string; tenant_id: string; slot: string; de: string; criado_em: string; itens: number; destinatarios: number; enviados: number; erro: string | null }
+        Insert: never
+        Update: { enviados?: number; erro?: string | null }
         Relationships: []
       }
       // "Lançado no ponto" da falta abonada e aprovada (aba Abonos no ponto).
@@ -2414,7 +2424,10 @@ export type Database = {
       // CPF do colaborador do lançamento, para o "Ver" (mesma guarda de quem vê o lançamento)
       absenteismo_cpf: { Args: { p_id: string }; Returns: string | null }
       // quem recebe o comunicado deste lançamento: só o service role (traz e-mail pessoal)
-      absenteismo_destinatarios: { Args: { p_lancamento: string }; Returns: { email: string; nome: string | null; origem: string }[] }
+      // `p_etapa`: aviso da ausência, decisão do DP ou as duas (08/12/2026)
+      absenteismo_destinatarios: { Args: { p_lancamento: string; p_etapa?: "aviso" | "decisao" | "ambas" }; Returns: { email: string; nome: string | null; origem: string }[] }
+      // o resumo do horário (12:00 ou 18:00): só o servidor, com o segredo do Vault
+      absenteismo_resumo_pegar: { Args: { p_segredo: string; p_agora?: string }; Returns: Json }
       // quem cada regra alcança hoje, sem o e-mail (regra_id nulo = os gestores); owner/admin/RH
       absenteismo_alcance_das_regras: { Args: { p_tenant: string }; Returns: { regra_id: string | null; user_id: string; nome: string; tem_email: boolean }[] }
       // Importação do histórico (só o proprietário). As linhas chegam já resolvidas

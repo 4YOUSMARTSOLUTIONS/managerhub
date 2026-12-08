@@ -411,6 +411,13 @@ ${botao(url, "Abrir o lançamento")}`;
 
 export type LinhaDoComunicado = Linha;
 
+/** De que etapa é o comunicado: decide quem o recebe (cada regra marca as suas). */
+function etapaDoComunicado(evento: EventoComunicado): "aviso" | "decisao" | "ambas" {
+  if (evento === "aprovado" || evento === "reprovado" || evento === "encerrada") return "decisao";
+  if (evento === "cancelado_aprovado") return "ambas";
+  return "aviso";
+}
+
 /** Assunto, HTML e texto do comunicado: o que o envio usa e o que a prévia mostra. */
 export function montarComunicado(
   evento: EventoComunicado, l: Linha, empresa: string, autor: string, appUrl: string,
@@ -480,7 +487,9 @@ export async function dispatchComunicadoAbsenteismo(
       // Quem recebe (LUIZ, 16/11/2026): o gestor do cadastro, o carimbado no
       // lançamento e quem lançou, sempre; mais as regras de Configurações
       // (e-mail avulso, hierarquia, cargo), resolvidas pelo cadastro de agora.
-      admin.rpc("absenteismo_destinatarios", { p_lancamento: lancamentoId }),
+      // Cada etapa tem o seu público (LUIZ, 08/12/2026): o aviso da ausência, a
+      // decisão do DP, e o cancelamento do já aprovado vai a quem recebeu qualquer um.
+      admin.rpc("absenteismo_destinatarios", { p_lancamento: lancamentoId, p_etapa: etapaDoComunicado(modelo) }),
       admin.from("tenants").select("name").eq("id", linha.tenant_id).maybeSingle(),
       admin.from("profiles").select("full_name, email").eq("id", linha.created_by).maybeSingle(),
       getPlatformResend(),
@@ -604,4 +613,133 @@ export async function comunicarFaltasEncerradasNoDesligamento(
   for (const f of faltas ?? []) {
     await dispatchComunicadoAbsenteismo(f.id, "encerrada", atorId);
   }
+}
+
+// ---------------------------------------------------------------------------
+// O resumo diário (LUIZ, 08/12/2026): às 12:00 e às 18:00, para quem tem a
+// etapa "resumo" na regra (Diretoria, Gerência, Sucessão, DP, Área de Gente,
+// Segurança, ponto). Um e-mail por pessoa, com os lançamentos que andaram no
+// período, cada um na situação em que está agora.
+// ---------------------------------------------------------------------------
+
+/** Um lançamento no resumo, como `absenteismo_resumo_pegar` devolve. */
+export type ItemDoResumo = {
+  id: string;
+  nome: string | null;
+  matricula: string | null;
+  setor: string | null;
+  unidade: string | null;
+  situacao: "aberto" | "pendente" | "aprovado" | "reprovado" | "cancelado";
+  ocorreu: string;
+  inicio: string | null;
+  fim: string | null;
+  ausenteAte: string | null;
+  parcial: boolean;
+  horaInicio: string | null;
+  horaFim: string | null;
+  motivo: string | null;
+};
+
+export type ResumoDoDia = {
+  empresa: string;
+  /** início e fim da janela (instantes) */
+  de: string;
+  ate: string;
+  /** "por estar no nível Gerência", "por ser do Departamento Pessoal"... */
+  motivo: string;
+  itens: ItemDoResumo[];
+};
+
+const FUSO = "America/Sao_Paulo";
+const hora = (iso: string) =>
+  new Date(iso).toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" });
+const diaMes = (iso: string) =>
+  new Date(iso).toLocaleDateString("pt-BR", { timeZone: FUSO, day: "2-digit", month: "2-digit" });
+/** "07/12" de uma data pura (aaaa-mm-dd) */
+const ddmm = (iso: string | null) => (iso ? dataBr(iso).slice(0, 5) : "");
+
+const GRUPOS: { chave: string; situacoes: ItemDoResumo["situacao"][]; rotulo: string; cont: string; fundo: string; cor: string }[] = [
+  { chave: "gestor", situacoes: ["aberto"], rotulo: "Aguardando o gestor", cont: "Aguardando gestor", fundo: "#fff1cc", cor: "#7a5200" },
+  { chave: "dp", situacoes: ["pendente"], rotulo: "Aguardando o DP", cont: "Aguardando DP", fundo: "#e6f1fb", cor: "#0c447c" },
+  { chave: "aprovado", situacoes: ["aprovado"], rotulo: "Aprovado", cont: "Aprovados", fundo: "#e3f4e8", cor: "#1d6b35" },
+  { chave: "fim", situacoes: ["reprovado", "cancelado"], rotulo: "Reprovado ou cancelado", cont: "Reprovados ou cancelados", fundo: "#fcebeb", cor: "#a32d2d" },
+];
+
+/** "08/12, das 12:00 às 16:30", "08/12 a 12/12 (5 dias)", "desde 01/12, sem data de término" */
+function quandoDoItem(i: ItemDoResumo): string {
+  if (i.parcial) {
+    const faixa = i.horaInicio ? `, das ${faixaDaAusencia(i.horaInicio, i.horaFim)}` : ", horário a confirmar";
+    return `${ddmm(i.ocorreu)}${faixa}`;
+  }
+  if (i.situacao !== "aberto" && i.inicio && i.fim) {
+    if (i.fim === SEM_TERMINO) return `desde ${ddmm(i.inicio)}, sem data de término`;
+    if (i.inicio === i.fim) return ddmm(i.inicio);
+    const dias = diasEntre(i.inicio, i.fim);
+    return `${ddmm(i.inicio)} a ${ddmm(i.fim)} (${dias} dias)`;
+  }
+  if (i.ausenteAte && i.ausenteAte > i.ocorreu) {
+    return `${ddmm(i.ocorreu)} a ${ddmm(i.ausenteAte)} (${diasEntre(i.ocorreu, i.ausenteAte)} dias sem comparecer)`;
+  }
+  return ddmm(i.ocorreu);
+}
+
+function motivoDoItem(i: ItemDoResumo): string {
+  const base = i.motivo ?? (i.parcial ? "Ausência parcial, motivo a confirmar" : "Não compareceu, motivo a confirmar");
+  if (i.situacao === "reprovado") return `${base}, reprovado pelo DP`;
+  if (i.situacao === "cancelado") return `${base}, cancelado`;
+  return base;
+}
+
+/** "na unidade MATRIZ" / "nas unidades FILIAL e MATRIZ" */
+function nasUnidades(itens: ItemDoResumo[]): string {
+  const us = [...new Set(itens.map((i) => i.unidade).filter((u): u is string => !!u))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  if (us.length === 0) return "";
+  if (us.length === 1) return ` na unidade ${us[0]}`;
+  return ` nas unidades ${us.slice(0, -1).join(", ")} e ${us[us.length - 1]}`;
+}
+
+export function montarResumoAbsenteismo(r: ResumoDoDia, appUrl: string): { assunto: string; html: string; texto: string } {
+  const n = r.itens.length;
+  const ateDia = diaMes(r.ate);
+  const ateHora = hora(r.ate);
+  const deDia = diaMes(r.de);
+  const periodo = deDia === ateDia
+    ? `das ${hora(r.de)} às ${ateHora} de ${ateDia}`
+    : `das ${hora(r.de)} de ${deDia} às ${ateHora} de ${ateDia}`;
+  const assunto = `📊 Resumo de absenteísmo: ${ateDia}, ${ateHora} (${n} lançamento${n === 1 ? "" : "s"})`;
+  const frase = `O que aconteceu ${periodo}${nasUnidades(r.itens)}.`;
+
+  const porNome = (a: ItemDoResumo, b: ItemDoResumo) => (a.nome ?? "").localeCompare(b.nome ?? "", "pt-BR");
+  const grupos = GRUPOS.map((g) => ({ ...g, itens: r.itens.filter((i) => g.situacoes.includes(i.situacao)).sort(porNome) }));
+  const link = (i: ItemDoResumo) => `${appUrl}/absenteismos?lancamento=${encodeURIComponent(i.id)}`;
+  const linha2 = (i: ItemDoResumo) => [i.setor, quandoDoItem(i), motivoDoItem(i)].filter(Boolean).join(" · ");
+
+  const contadores = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px"><tr>${grupos.map((g, k) =>
+    `<td valign="top" width="25%" style="padding:0 ${k < grupos.length - 1 ? "8px" : "0"} 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${COR.citacao}" style="background:${COR.citacao};border:1px solid ${COR.borda};border-radius:8px;padding:10px 12px;${FONTE}"><div style="font-size:12px;color:${COR.suave};line-height:1.3">${escHtml(g.cont)}</div><div style="font-size:20px;font-weight:bold;color:${COR.texto}">${g.itens.length}</div></td></tr></table></td>`).join("")}</tr></table>`;
+
+  const secoes = grupos.filter((g) => g.itens.length > 0).map((g) =>
+    `<p style="margin:16px 0 6px"><span style="display:inline-block;padding:2px 10px;border-radius:999px;background:${g.fundo};color:${g.cor};font-size:12px;font-weight:bold">${escHtml(g.rotulo)}</span></p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${g.itens.map((i) =>
+      `<tr><td style="padding:8px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.4;color:${COR.texto}"><a href="${escHtml(link(i))}" style="color:${COR.marca};font-weight:bold;text-decoration:none">${escHtml(i.nome ?? "Colaborador")}</a>${i.matricula ? ` <span style="font-size:12px;color:${COR.suave}">· ${escHtml(i.matricula)}</span>` : ""}<div style="font-size:12px;color:${COR.suave}">${escHtml(linha2(i))}</div></td></tr>`).join("")}</table>`).join("\n");
+
+  const corpo = `<p style="margin:0 0 6px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">📊&nbsp; Resumo de absenteísmo</p>
+<p style="margin:0 0 16px;font-size:14px;color:${COR.suave}">${escHtml(frase)}</p>
+${contadores}
+${secoes}
+${botao(`${appUrl}/absenteismos`, "Abrir Absenteísmos")}`;
+
+  const rodape = `Você recebe este resumo às 12:00 e às 18:00 ${escHtml(r.motivo)}. Quando não há nada no período, o resumo não é enviado. Dados de atestado ficam apenas no sistema.`;
+
+  const texto = [
+    "📊 Resumo de absenteísmo", frase, "",
+    grupos.map((g) => `${g.cont}: ${g.itens.length}`).join(" | "),
+    ...grupos.filter((g) => g.itens.length > 0).flatMap((g) => [
+      "", `${g.rotulo}:`,
+      ...g.itens.map((i) => `- ${i.nome ?? "Colaborador"}${i.matricula ? ` (${i.matricula})` : ""}: ${linha2(i)} ${link(i)}`),
+    ]),
+    "", `Abrir Absenteísmos: ${appUrl}/absenteismos`,
+    "", `Você recebe este resumo às 12:00 e às 18:00 ${r.motivo}. Quando não há nada no período, o resumo não é enviado.`,
+  ].join("\n");
+
+  return { assunto, html: moldura({ empresa: r.empresa, resumo: frase, corpo, rodape }), texto };
 }

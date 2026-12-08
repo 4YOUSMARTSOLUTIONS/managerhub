@@ -230,7 +230,7 @@ export default async function SettingsPage({
     { data: importacaoConfigData }, { data: regrasFuncaoData }, { data: regrasSubsetorData },
     { data: equipeConfigData },
   ] = await Promise.all([
-    em("estrutura", "usuarios", "chamados", "rv", "punicoes", "ferias", "seguranca") ? fetchAll(() => supabase.from("memberships").select("*").eq("tenant_id", tenant.id).order("id")) : nada,
+    em("estrutura", "usuarios", "chamados", "rv", "punicoes", "ferias", "seguranca", "absenteismos") ? fetchAll(() => supabase.from("memberships").select("*").eq("tenant_id", tenant.id).order("id")) : nada,
     em("empresa", "usuarios", "rv", "punicoes", "ferias", "absenteismos", "seguranca", "salas") ? supabase.from("units").select("*").eq("tenant_id", tenant.id).order("name") : nada,
     em("estrutura", "usuarios", "feedbacks") ? supabase.from("departments").select("*").eq("tenant_id", tenant.id).order("name") : nada,
     em("estrutura", "usuarios") ? supabase.from("subdepartments").select("*").eq("tenant_id", tenant.id).order("name") : nada,
@@ -256,7 +256,8 @@ export default async function SettingsPage({
     em("feedbacks") ? supabase.from("feedback_cadence_rules").select("id, department_id, position_id, cadence_days").eq("tenant_id", tenant.id) : nada,
     em("estrutura", "sdpo", "chamados", "feedbacks") ? supabase.rpc("catalog_usage", { p_tenant: tenant.id }) : nada,
     // RLS já limita ao tenant — evita .in() com centenas de ids (estoura a URL do PostgREST)
-    em("usuarios", "chamados", "rv", "punicoes", "ferias", "seguranca") ? fetchAll(() => supabase.from("profiles").select("id, full_name, email").order("id")) : nada,
+    // absenteísmos: o seletor de pessoa das regras do comunicado (08/12/2026)
+    em("usuarios", "chamados", "rv", "punicoes", "ferias", "seguranca", "absenteismos") ? fetchAll(() => supabase.from("profiles").select("id, full_name, email").order("id")) : nada,
     // CPF, telefone, nascimento e sexo saíram do alcance da chave pública: a RLS
     // libera a LINHA do colega e não tem granularidade de coluna, então qualquer
     // funcionário lia a base inteira pelo PostgREST. Vêm por RPC: a da empresa
@@ -309,7 +310,7 @@ export default async function SettingsPage({
     // Gerencial esta consulta volta vazia em vez de erro
     em("absenteismos") ? supabase
       .from("absenteismo_email_recipients")
-      .select("id, tipo, email, name, hierarchy_level_id, alcance, position_id, unit_id, active")
+      .select("id, tipo, email, name, hierarchy_level_id, alcance, position_id, marca, user_id, unit_id, active, recebe_aviso, recebe_decisao, recebe_resumo")
       .eq("tenant_id", tenant.id)
       .order("created_at") : nada,
     // quais ausências nasceram de um lançamento aprovado: essas não se editam
@@ -629,9 +630,20 @@ export default async function SettingsPage({
     positionName: d.position_id ? nomeCargo.get(d.position_id) ?? null : null,
     unitId: d.unit_id,
     unitName: d.unit_id ? nomeUnidade.get(d.unit_id) ?? null : null,
+    marca: d.marca,
+    userId: d.user_id,
+    userName: d.user_id ? profById.get(d.user_id)?.full_name ?? null : null,
+    recebeAviso: d.recebe_aviso,
+    recebeDecisao: d.recebe_decisao,
+    recebeResumo: d.recebe_resumo,
     active: d.active,
     pessoas: alcancePorRegra.get(d.id) ?? [],
   }));
+  // quem pode virar "pessoa" numa regra do comunicado: os ativos da empresa
+  const pessoasDoComunicado = (memberships ?? [])
+    .filter((m) => m.is_active)
+    .map((m) => ({ id: m.user_id, name: profById.get(m.user_id)?.full_name ?? "Sem nome" }))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   const sanctionTypeName = new Map(sanctionTypeOpts.map((t) => [t.id, t.name]));
   const vindasDeLancamento = new Set((sancoesDeLancamento ?? []).map((l) => l.sanction_id).filter(Boolean) as string[]);
   const sanctionRows: SanctionRow[] = (sanctionsData ?? []).map((s2) => ({
@@ -1812,6 +1824,7 @@ export default async function SettingsPage({
                   hierarquias={(hierarchies ?? []).filter((h) => h.active).map((h) => ({ id: h.id, name: h.name }))}
                   cargos={(positions ?? []).filter((p) => p.active).map((p) => ({ id: p.id, name: p.name }))}
                   unidades={(units ?? []).map((u) => ({ id: u.id, name: u.name }))}
+                  pessoas={pessoasDoComunicado}
                   canEdit={canEditDP}
                   temChaveDeEmail={integrationFlags?.hasResend ?? false}
                 />

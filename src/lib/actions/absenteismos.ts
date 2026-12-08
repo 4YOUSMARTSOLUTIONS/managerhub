@@ -176,18 +176,26 @@ export async function deleteAbsenceType(formData: FormData): Promise<void> {
 /**
  * Uma regra do comunicado (LUIZ, 16/11/2026): um e-mail avulso, um nível de
  * hierarquia (só o superior do colaborador ou todos da unidade do lançamento)
- * ou um cargo. O gestor e quem lançou recebem sempre, fora das regras.
+ * ou um cargo; desde 08/12/2026 também uma marca (DP, Área de Gente, Equipe de
+ * Segurança) ou uma pessoa do cadastro. Cada regra escolhe as etapas: o aviso
+ * da ausência, a decisão do DP e o resumo diário. Quem lançou, o gestor e toda
+ * a cadeia acima recebem sempre, fora das regras.
  */
 export type DestinatarioInput = {
   id?: string;
-  tipo: "email" | "hierarquia" | "cargo";
+  tipo: "email" | "hierarquia" | "cargo" | "marca" | "pessoa";
   email: string;
   name: string;
   hierarchyLevelId: string;
   alcance: "cadeia" | "unidade";
   positionId: string;
+  marca: "" | "dp" | "gente" | "seguranca";
+  userId: string;
   /** vazio = vale para os lançamentos de todas as unidades */
   unitId: string;
+  recebeAviso: boolean;
+  recebeDecisao: boolean;
+  recebeResumo: boolean;
 };
 
 export async function saveEmailRecipient(input: DestinatarioInput): Promise<ActionState> {
@@ -198,6 +206,11 @@ export async function saveEmailRecipient(input: DestinatarioInput): Promise<Acti
     if (input.tipo === "email" && !email) return { error: "Informe o e-mail." };
     if (input.tipo === "hierarquia" && !input.hierarchyLevelId) return { error: "Escolha a hierarquia." };
     if (input.tipo === "cargo" && !input.positionId) return { error: "Escolha o cargo." };
+    if (input.tipo === "marca" && !["dp", "gente", "seguranca"].includes(input.marca)) return { error: "Escolha o grupo." };
+    if (input.tipo === "pessoa" && !input.userId) return { error: "Escolha a pessoa." };
+    if (!input.recebeAviso && !input.recebeDecisao && !input.recebeResumo) {
+      return { error: "Marque pelo menos uma etapa: aviso da ausência, decisão do DP ou resumo diário." };
+    }
     if (input.tipo === "hierarquia" && input.alcance !== "cadeia" && input.alcance !== "unidade") {
       return { error: "Escolha quem da hierarquia recebe." };
     }
@@ -211,6 +224,10 @@ export async function saveEmailRecipient(input: DestinatarioInput): Promise<Acti
       const { data } = await supabase.from("positions").select("id").eq("id", input.positionId).eq("tenant_id", tenantId).maybeSingle();
       if (!data) return { error: "Cargo não encontrado." };
     }
+    if (input.tipo === "pessoa") {
+      const { data } = await supabase.from("memberships").select("user_id").eq("user_id", input.userId).eq("tenant_id", tenantId).maybeSingle();
+      if (!data) return { error: "Pessoa não encontrada nesta empresa." };
+    }
 
     const campos = {
       tenant_id: tenantId,
@@ -220,7 +237,12 @@ export async function saveEmailRecipient(input: DestinatarioInput): Promise<Acti
       hierarchy_level_id: input.tipo === "hierarquia" ? input.hierarchyLevelId : null,
       alcance: input.tipo === "hierarquia" ? input.alcance : null,
       position_id: input.tipo === "cargo" ? input.positionId : null,
+      marca: input.tipo === "marca" ? (input.marca || null) : null,
+      user_id: input.tipo === "pessoa" ? input.userId : null,
       unit_id: input.unitId || null,
+      recebe_aviso: input.recebeAviso,
+      recebe_decisao: input.recebeDecisao,
+      recebe_resumo: input.recebeResumo,
       updated_at: new Date().toISOString(),
     };
 
