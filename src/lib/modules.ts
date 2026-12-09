@@ -13,7 +13,7 @@
 
 export type ModuleKey =
   // base: sempre liberados, fora da venda
-  | "dashboard" | "auditoria" | "configuracoes" | "admin" | "minha_equipe" | "conhecimento" | "sugestoes" | "comunicados"
+  | "dashboard" | "auditoria" | "configuracoes" | "admin" | "minha_equipe" | "conhecimento" | "sugestoes" | "comunicados" | "pessoas"
   // vendáveis
   | "reunioes" | "acoes" | "salas"
   | "agenda_diario" | "agendas" | "agenda_equipe" | "agenda_historico" | "tempos_movimentos" | "planner"
@@ -57,6 +57,10 @@ export const MODULE_GROUPS: { key: GroupKey; label: string }[] = [
 export const MODULES: ModuleDef[] = [
   // Feed (LUIZ, 07/12/2026; "Início" até 08/12): a rede social da empresa; todos veem, fora do acesso por nível
   { key: "dashboard", label: "Feed", href: "/dashboard", group: null, core: true },
+  // Pessoas (LUIZ, 09/12/2026): o diretório de quem é quem e o perfil de cada
+  // colaborador (/pessoas/<id>), abertos pelo nome no Feed. Todos veem, a
+  // empresa toda, fora do acesso por nível (FORA_DA_REGRA), como o Feed.
+  { key: "pessoas", label: "Pessoas", href: "/pessoas", group: null, core: true },
 
   { key: "reunioes", label: "Reuniões", href: "/reunioes", group: "g_reunioes" },
   // Item de topo, e não mais filho de "Gestão de reuniões": ação nasce de

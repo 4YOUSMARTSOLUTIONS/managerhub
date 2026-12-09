@@ -2210,6 +2210,9 @@ a.tab {
 }
 .inicio-feed { width: 100%; max-width: 680px; margin: 0 auto; }
 /* o que fica embaixo do texto da caixa de publicar alinha com ele (depois do avatar) */
+/* nome ou foto que leva ao perfil (Pessoas, 09/12/2026): herda a cor, sublinha ao passar */
+.link-pessoa { color: inherit; text-decoration: none; }
+.link-pessoa:hover { text-decoration: underline; }
 .inicio-recuo { padding-left: 50px; }
 .inicio-recuo-m { margin-left: 50px; }
 @media (max-width: 719px) {

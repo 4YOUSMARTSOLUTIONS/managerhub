@@ -2602,6 +2602,11 @@ export type Database = {
       feed_publicar: { Args: { p_tenant: string; p_texto: string; p_tipo: string; p_midias: string[]; p_reconhecidos: string[]; p_marcados: string[]; p_mencoes: string[] }; Returns: string }
       feed_editar: { Args: { p_post: string; p_texto: string; p_marcados: string[]; p_mencoes: string[] }; Returns: undefined }
       feed_desmarcar: { Args: { p_post: string }; Returns: undefined }
+      // Perfil do colaborador e diretório "Pessoas" (09/12/2026)
+      pessoa_perfil: { Args: { p_tenant: string; p_user: string }; Returns: Json }
+      pessoas_diretorio: { Args: { p_tenant: string }; Returns: Json }
+      perfil_publico_salvar: { Args: { p_tenant: string; p_ramal: string; p_sobre: string }; Returns: undefined }
+      feed_pagina_da_pessoa: { Args: { p_tenant: string; p_user: string; p_filtro: string; p_antes: string | null; p_limite: number }; Returns: Json }
       feed_excluir: { Args: { p_post: string }; Returns: undefined }
       feed_fixar: { Args: { p_post: string; p_fixar: boolean }; Returns: undefined }
       feed_curtir: { Args: { p_post: string; p_curtir: boolean }; Returns: number }

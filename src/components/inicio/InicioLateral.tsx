@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/Badge";
 import { ComunicadoModal } from "@/components/comunicados/ComunicadoModal";
 import { shortName } from "@/lib/format";
 import type { ComunicadoRecente, DataProxima, ParaVoce, ReuniaoProxima } from "@/lib/inicio";
+import { linkDoPerfil } from "@/lib/pessoas";
 
 const DATAS_NA_LISTA = 6;
 
@@ -107,14 +108,14 @@ function ListaDeDatas({ icone, titulo, datas }: { icone: React.ReactNode; titulo
   return (
     <Bloco icone={icone} titulo={titulo}>
       {visiveis.map((d) => (
-        <div key={d.userId} className="inicio-linha" style={{ cursor: "default" }} title={d.nome}>
+        <Link key={d.userId} href={linkDoPerfil(d.userId)} className="inicio-linha" title={`Ver o perfil de ${d.nome}`}>
           <Avatar name={d.nome} userId={d.userId} path={d.avatar} size={32} />
           <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 3 }}>
             <span className="cell-trunc" style={{ display: "block", maxWidth: "100%", fontWeight: 600 }}>{shortName(d.nome)}</span>
             <Badge variant="quiet" tone={d.tipo === "aniversario" ? "pink" : "blue"}>{d.motivo}</Badge>
           </span>
           <span style={{ fontSize: "0.76rem", fontWeight: d.hoje ? 700 : 500, color: d.hoje ? "var(--mh-primary-500)" : "var(--mh-text-2)", whiteSpace: "nowrap" }}>{d.quando}</span>
-        </div>
+        </Link>
       ))}
       {datas.length > curtas.length && (
         <button type="button" className="inicio-linha soft" onClick={() => setTodas((v) => !v)} style={{ justifyContent: "center", fontSize: "0.78rem" }}>

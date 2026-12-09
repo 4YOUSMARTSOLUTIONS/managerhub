@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import {
   ClipboardList,
   AlertTriangle, CalendarCheck, ChevronDown, ClipboardCheck, DoorOpen, Lock,
-  House, LayoutGrid, Layers, MessageCircle, NotebookPen, Settings, ShieldCheck, Headset, Users, Wrench,
+  Contact, House, LayoutGrid, Layers, MessageCircle, NotebookPen, Settings, ShieldCheck, Headset, Users, Wrench,
   Boxes, BookMarked, Presentation, Store, MessageSquareWarning, HeartPulse, Triangle,
 } from "lucide-react";
 import { BrandLogo, BrandWordmark, BrandOwnerSignature, SHOW_BRAND_OWNER } from "./BrandLogo";
@@ -33,6 +33,7 @@ const GROUP_ICONS: Record<GroupKey, React.ReactNode> = {
 const MODULE_ICONS: Partial<Record<ModuleKey, React.ReactNode>> = {
   acoes: <ClipboardList size={SZ} />,
   dashboard: <House size={SZ} />,
+  pessoas: <Contact size={SZ} />,
   chamados: <Headset size={SZ} />,
   chat: <MessageCircle size={SZ} />,
   venda_interna: <Store size={SZ} />,

@@ -1,4 +1,6 @@
 import { Fragment } from "react";
+import Link from "next/link";
+import { linkDoPerfil } from "@/lib/pessoas";
 import { quebrarTextoEmLinks } from "@/lib/texto-links";
 import { quebrarEmMencoes, type Mencionado } from "@/lib/feed";
 
@@ -11,7 +13,7 @@ export function TextoComLinks({ texto, mencionados = [] }: { texto: string; menc
   return (
     <span style={{ whiteSpace: "pre-wrap", wordBreak: "break-word" }}>
       {quebrarEmMencoes(texto, mencionados).map((m, i) => m.tipo === "mencao"
-        ? <span key={i} title={m.pessoa.nome} style={{ color: "var(--mh-primary-500)", fontWeight: 600 }}>{m.texto}</span>
+        ? <Link key={i} href={linkDoPerfil(m.pessoa.id)} className="link-pessoa" title={`Ver o perfil de ${m.pessoa.nome}`} style={{ color: "var(--mh-primary-500)", fontWeight: 600 }}>{m.texto}</Link>
         : (
           <Fragment key={i}>
             {quebrarTextoEmLinks(m.texto).map((p, j) => p.tipo === "link"

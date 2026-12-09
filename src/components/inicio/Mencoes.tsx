@@ -7,6 +7,7 @@ import {
 import { X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { DetailModal } from "@/components/ui/DetailModal";
+import { LinkDaPessoa } from "@/components/pessoas/LinkDaPessoa";
 import { nomesSemHomonimo, shortName } from "@/lib/format";
 import { plural, type Mencionado, type PessoaDoFeed } from "@/lib/feed";
 
@@ -265,7 +266,9 @@ export function ComQuem({ pessoas }: { pessoas: PessoaDoFeed[] }) {
   if (pessoas.length === 0) return null;
   const visiveis = pessoas.length <= 3 ? pessoas : pessoas.slice(0, 2);
   const resto = pessoas.length - visiveis.length;
-  const nome = (p: PessoaDoFeed) => <strong key={p.id} title={p.nome} style={{ color: "var(--mh-text-1)", fontWeight: 600 }}>{shortName(p.nome)}</strong>;
+  const nome = (p: PessoaDoFeed) => (
+    <LinkDaPessoa key={p.id} id={p.id} title={`Ver o perfil de ${p.nome}`} style={{ color: "var(--mh-text-1)", fontWeight: 600 }}>{shortName(p.nome)}</LinkDaPessoa>
+  );
   const partes: ReactNode[] = [];
   visiveis.forEach((p, i) => {
     if (i > 0) partes.push(i === visiveis.length - 1 && resto === 0 ? " e " : ", ");
@@ -305,10 +308,10 @@ export function ListaDePessoas({ titulo, pessoas, onFechar }: { titulo: string; 
     <DetailModal open onClose={onFechar} title={titulo} width="sm">
       <div style={{ maxHeight: 360, overflowY: "auto", margin: "-0.4rem 0" }}>
         {pessoas.map((p) => (
-          <div key={p.id} style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0.35rem 0" }}>
+          <LinkDaPessoa key={p.id} id={p.id} title={`Ver o perfil de ${p.nome}`} style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0.35rem 0" }}>
             <Avatar name={p.nome} userId={p.id} path={p.avatar} size={30} />
-            <span style={{ fontSize: "0.88rem" }} title={p.nome}>{shortName(p.nome)}</span>
-          </div>
+            <span style={{ fontSize: "0.88rem" }}>{shortName(p.nome)}</span>
+          </LinkDaPessoa>
         ))}
       </div>
     </DetailModal>

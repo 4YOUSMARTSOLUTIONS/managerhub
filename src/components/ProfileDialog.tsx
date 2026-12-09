@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Camera, Shirt, Trash2 } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
@@ -10,6 +11,8 @@ import { PasswordInput } from "@/components/ui/PasswordInput";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { confirmDialog } from "@/components/ui/confirm";
 import { TamanhosDialog } from "@/components/TamanhosDialog";
+import { EditorDoPerfilPublico } from "@/components/pessoas/EditorDoPerfilPublico";
+import { linkDoPerfil } from "@/lib/pessoas";
 import { changeOwnPassword, getOwnProfile, removeOwnAvatar, updateOwnAvatar, type OwnProfile } from "@/lib/actions/profile";
 import { initialActionState } from "@/lib/actions/types";
 import { AVATAR_MIMES } from "@/lib/avatar";
@@ -115,6 +118,21 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
                   <Field label="Função">{p.position}</Field>
                   <Field label="Gestor">{p.manager}</Field>
                 </div>
+              </section>
+
+              <section style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+                  <p style={sectionTitle}>Para os colegas</p>
+                  <span style={{ flex: 1 }} />
+                  <Link href={linkDoPerfil(p.userId)} onClick={onClose} style={{ fontSize: "0.8rem", color: "var(--mh-primary-500)" }}>
+                    Ver meu perfil
+                  </Link>
+                </div>
+                <EditorDoPerfilPublico
+                  key={`${p.ramal ?? ""}|${p.sobreMim ?? ""}`}
+                  ramal={p.ramal} sobreMim={p.sobreMim}
+                  onSalvo={(v) => setP((atual) => (atual ? { ...atual, ...v } : atual))}
+                />
               </section>
 
               <PasswordBlock />

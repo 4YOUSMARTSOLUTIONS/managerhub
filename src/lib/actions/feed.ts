@@ -66,6 +66,27 @@ export async function paginaDoFeed(antes: string | null): Promise<PaginaDoFeed |
   }
 }
 
+/**
+ * As publicações de uma pessoa, para o perfil dela (09/12/2026): as que ela
+ * publicou ("autor") ou as que a reconhecem ("reconhecido").
+ */
+export async function paginaDaPessoaNoFeed(
+  userId: string, filtro: "autor" | "reconhecido", antes: string | null,
+): Promise<PaginaDoFeed | { error: string }> {
+  try {
+    if (!/^[0-9a-f-]{36}$/i.test(userId)) return { error: "Pessoa inválida." };
+    const { supabase, tenantId } = await actionContext();
+    const { data, error } = await supabase.rpc("feed_pagina_da_pessoa", {
+      p_tenant: tenantId, p_user: userId, p_filtro: filtro, p_antes: antes, p_limite: 10,
+    });
+    if (error) return { error: error.message };
+    const r = data as unknown as { itens: PublicacaoDb[]; cursor: string | null; haMais: boolean };
+    return { fixadas: [], itens: await comFotos(r.itens ?? []), cursor: r.cursor, haMais: !!r.haMais };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
 /** Uma publicação só (o aviso do sino abre ela no topo do Início). */
 export async function publicacaoDoFeed(id: string): Promise<Publicacao | null> {
   try {

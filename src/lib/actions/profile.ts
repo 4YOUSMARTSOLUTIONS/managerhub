@@ -29,13 +29,18 @@ export type OwnProfile = {
   subdepartment: string | null;
   position: string | null;
   manager: string | null;
+  /** o link do próprio perfil em /pessoas */
+  userId: string;
+  /** preenchidos pelo próprio colaborador (09/12/2026) */
+  ramal: string | null;
+  sobreMim: string | null;
 };
 
 /** Ficha do próprio usuário. Só leitura: quem mantém esses dados é a administração. */
 export async function getOwnProfile(): Promise<OwnProfile | null> {
   const { supabase, userId, tenantId, role } = await actionContext();
 
-  const [{ data: p }, { data: pessoais }, { data: m }, { data: t }] = await Promise.all([
+  const [{ data: p }, { data: pessoais }, { data: m }, { data: t }, { data: publico }] = await Promise.all([
     supabase.from("profiles").select("full_name, email, avatar_url").eq("id", userId).maybeSingle(),
     // CPF, telefone, nascimento e sexo não são mais legíveis pela chave pública:
     // a RLS libera a LINHA do colega e não tem granularidade de coluna, então
@@ -47,7 +52,10 @@ export async function getOwnProfile(): Promise<OwnProfile | null> {
       .select("employee_code, admission_date, manager_id, departments(name), subdepartments(name), positions(name)")
       .eq("user_id", userId).eq("tenant_id", tenantId).maybeSingle(),
     supabase.from("tenants").select("name").eq("id", tenantId).maybeSingle(),
+    // ramal e "Sobre mim" (o que os colegas veem no perfil)
+    supabase.rpc("pessoa_perfil", { p_tenant: tenantId, p_user: userId }),
   ]);
+  const pub = (publico ?? null) as { ramal?: string | null; sobreMim?: string | null } | null;
   if (!p) return null;
 
   // o gestor é outra pessoa: busca à parte para não depender de embed ambíguo
@@ -68,6 +76,7 @@ export async function getOwnProfile(): Promise<OwnProfile | null> {
     admissionDate: m?.admission_date ?? null,
     department: nome(m?.departments), subdepartment: nome(m?.subdepartments),
     position: nome(m?.positions), manager,
+    userId, ramal: pub?.ramal ?? null, sobreMim: pub?.sobreMim ?? null,
   };
 }
 

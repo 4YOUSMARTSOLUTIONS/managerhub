@@ -19,7 +19,7 @@ import {
  */
 // Comunicados (LUIZ, 04/12/2026) também: quem recebe um comunicado precisa poder relê-lo.
 // E o Feed (LUIZ, 07/12/2026): a rede social é de todos, o Operacional inclusive.
-export const FORA_DA_REGRA = new Set<ModuleKey>(["admin", "auditoria", "sugestoes", "comunicados", "dashboard"]);
+export const FORA_DA_REGRA = new Set<ModuleKey>(["admin", "auditoria", "sugestoes", "comunicados", "dashboard", "pessoas"]);
 
 /** As telas na ordem do menu, e por fim as que moram fora dele. */
 export const ORDEM_DAS_TELAS: ModuleKey[] = [

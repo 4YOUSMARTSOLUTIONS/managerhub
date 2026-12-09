@@ -11,6 +11,7 @@ import { EmojiPicker } from "@/components/inicio/EmojiPicker";
 import { useRegrasDeUso } from "@/components/inicio/RegrasDeUso";
 import { TextoComLinks } from "@/components/inicio/TextoComLinks";
 import { CampoComMencao, ComQuem, EscolherPessoas, ListaDePessoas } from "@/components/inicio/Mencoes";
+import { LinkDaPessoa } from "@/components/pessoas/LinkDaPessoa";
 import {
   comentarPublicacao, comentariosDaPublicacao, curtidasDaPublicacao, curtirPublicacao, denunciarNoFeed,
   desmarcarDaPublicacao, editarPublicacao, excluirComentarioDoFeed, excluirPublicacao, fixarPublicacao,
@@ -179,14 +180,21 @@ export function PublicacaoCard({
     <article className="card" style={{ padding: "0.9rem 1rem 0.6rem" }}>
       {/* cabeçalho */}
       <div style={{ display: "flex", gap: "0.65rem", alignItems: "flex-start" }}>
-        <Avatar name={pub.autor.nome} userId={pub.autor.id} path={pub.autor.avatar} size={40} />
+        <LinkDaPessoa id={pub.autor.id} title={`Ver o perfil de ${pub.autor.nome}`} style={{ display: "inline-flex", flexShrink: 0 }}>
+          <Avatar name={pub.autor.nome} userId={pub.autor.id} path={pub.autor.avatar} size={40} />
+        </LinkDaPessoa>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: "0.9rem", lineHeight: 1.35 }}>
-            <strong title={pub.autor.nome}>{shortName(pub.autor.nome)}</strong>
+            <LinkDaPessoa id={pub.autor.id} title={`Ver o perfil de ${pub.autor.nome}`} style={{ fontWeight: 700 }}>{shortName(pub.autor.nome)}</LinkDaPessoa>
             {ehReconhecimento && pub.reconhecidos.length > 0 && (
               <>
                 <span className="soft"> reconheceu </span>
-                <strong>{pub.reconhecidos.map((r) => shortName(r.nome)).join(", ")}</strong>
+                {pub.reconhecidos.map((r, i) => (
+                  <span key={r.id}>
+                    {i > 0 && ", "}
+                    <LinkDaPessoa id={r.id} title={`Ver o perfil de ${r.nome}`} style={{ fontWeight: 700 }}>{shortName(r.nome)}</LinkDaPessoa>
+                  </span>
+                ))}
               </>
             )}
           </div>
@@ -454,10 +462,12 @@ function Comentarios({
       )}
       {lista.map((c) => (
         <div key={c.id} style={{ display: "flex", gap: "0.5rem", alignItems: "flex-start" }}>
-          <Avatar name={c.autor.nome} userId={c.autor.id} path={c.autor.avatar} size={30} />
+          <LinkDaPessoa id={c.autor.id} title={`Ver o perfil de ${c.autor.nome}`} style={{ display: "inline-flex", flexShrink: 0 }}>
+            <Avatar name={c.autor.nome} userId={c.autor.id} path={c.autor.avatar} size={30} />
+          </LinkDaPessoa>
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ background: "var(--mh-surface-2)", borderRadius: 12, padding: "0.4rem 0.65rem", fontSize: "0.85rem", lineHeight: 1.45 }}>
-              <strong style={{ fontSize: "0.8rem" }} title={c.autor.nome}>{shortName(c.autor.nome)}</strong>
+              <LinkDaPessoa id={c.autor.id} title={`Ver o perfil de ${c.autor.nome}`} style={{ fontSize: "0.8rem", fontWeight: 700 }}>{shortName(c.autor.nome)}</LinkDaPessoa>
               <div><TextoComLinks texto={c.texto} mencionados={c.mencionados} /></div>
             </div>
             <div className="soft" style={{ fontSize: "0.7rem", marginTop: 2, display: "flex", gap: "0.6rem" }}>
