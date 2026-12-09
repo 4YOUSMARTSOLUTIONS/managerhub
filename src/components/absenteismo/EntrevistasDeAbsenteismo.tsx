@@ -23,8 +23,9 @@ const pct = (n: number | null) => (n === null ? "—" : `${n}%`);
  * é feita no sistema da AMBEV; aqui o gestor abre o formulário pelo link e
  * marca como realizada, e todos acompanham a aderência.
  *
+ * - Os indicadores do mês (pelo dia do retorno) sempre no topo (LUIZ, 09/12/2026).
  * - "Para fazer": as pendentes que a pessoa pode marcar (as atrasadas primeiro).
- * - Indicadores do mês (pelo dia do retorno), por gestor e por setor.
+ * - Por gestor e por setor.
  * - A lista do mês, com quem marcou e quando.
  */
 export function EntrevistasDeAbsenteismo({
@@ -79,6 +80,29 @@ export function EntrevistasDeAbsenteismo({
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+      {/* indicadores do mês */}
+      <section style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+          <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700 }}>Indicadores</h3>
+          <MonthInput value={mes} onChange={(m) => { if (m) { setMes(m); recarregar(m); } }} title="Mês do retorno" style={{ maxWidth: 180 }} />
+          {carregando && <span className="soft" style={{ fontSize: "0.8rem" }}>Carregando…</span>}
+        </div>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))", gap: "0.6rem" }}>
+          <StatCard label="Devidas" value={ind.devidas} hint="retornos no mês" tone="gray" />
+          <StatCard label="Realizadas" value={ind.realizadas} tone="green" />
+          <StatCard label="Pendentes no prazo" value={ind.pendentes} tone="amber" />
+          <StatCard label="Atrasadas" value={ind.atrasadas} tone="red" />
+          <StatCard label="Aderência" value={pct(ind.aderencia)} hint="realizadas ÷ devidas" tone="blue" />
+          <StatCard label="No prazo" value={pct(ind.noPrazo)} hint="realizadas até o prazo" tone="blue" />
+          <StatCard label="Tempo médio" value={ind.tempoMedio === null ? "—" : `${ind.tempoMedio} d`} hint="do retorno à entrevista" tone="gray" />
+        </div>
+        {ind.dispensadas > 0 && (
+          <p className="soft" style={{ margin: 0, fontSize: "0.76rem" }}>
+            {ind.dispensadas === 1 ? "1 entrevista dispensada fica" : `${ind.dispensadas} entrevistas dispensadas ficam`} fora das contas.
+          </p>
+        )}
+      </section>
+
       <p className="soft" style={{ fontSize: "0.8rem", margin: 0 }}>
         No retorno do colaborador de um atestado, falta ou afastamento, o gestor faz a <strong>Entrevista de absenteísmo</strong> no
         sistema da AMBEV e marca aqui como realizada. O prazo é de 2 dias úteis depois do retorno; depois disso ela fica atrasada,
@@ -152,29 +176,6 @@ export function EntrevistasDeAbsenteismo({
               </tbody>
             </table>
           </div>
-        )}
-      </section>
-
-      {/* indicadores do mês */}
-      <section style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-          <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700 }}>Indicadores</h3>
-          <MonthInput value={mes} onChange={(m) => { if (m) { setMes(m); recarregar(m); } }} title="Mês do retorno" style={{ maxWidth: 180 }} />
-          {carregando && <span className="soft" style={{ fontSize: "0.8rem" }}>Carregando…</span>}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: "0.6rem" }}>
-          <StatCard label="Devidas" value={ind.devidas} hint="retornos no mês" tone="gray" />
-          <StatCard label="Realizadas" value={ind.realizadas} tone="green" />
-          <StatCard label="Pendentes no prazo" value={ind.pendentes} tone="amber" />
-          <StatCard label="Atrasadas" value={ind.atrasadas} tone="red" />
-          <StatCard label="Aderência" value={pct(ind.aderencia)} hint="realizadas ÷ devidas" tone="blue" />
-          <StatCard label="No prazo" value={pct(ind.noPrazo)} hint="realizadas até o prazo" tone="blue" />
-          <StatCard label="Tempo médio" value={ind.tempoMedio === null ? "—" : `${ind.tempoMedio} d`} hint="do retorno à entrevista" tone="gray" />
-        </div>
-        {ind.dispensadas > 0 && (
-          <p className="soft" style={{ margin: 0, fontSize: "0.76rem" }}>
-            {ind.dispensadas === 1 ? "1 entrevista dispensada fica" : `${ind.dispensadas} entrevistas dispensadas ficam`} fora das contas.
-          </p>
         )}
       </section>
 
