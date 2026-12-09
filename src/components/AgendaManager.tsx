@@ -20,6 +20,7 @@ import { AgendaViewDialog } from "./AgendaViewDialog";
 import { AgendaLogDetail, type LogDetailCtx } from "./AgendaLogDetail";
 import { DemandaNaoPrevistaDialog } from "./DemandaNaoPrevistaDialog";
 import { AgendaTransferDialog } from "./AgendaTransferDialog";
+import { SearchSelect } from "./SearchSelect";
 import { agendaAtivaEm, tarefaVigenteEm, tarefasAtuais } from "@/lib/agenda-vigencia";
 import { responsavelEm, responsaveisDaAgenda } from "@/lib/agenda-responsavel";
 import { AGENDA_STATUS_LABEL, AGENDA_STATUS_TONE } from "@/lib/constants";
@@ -616,6 +617,11 @@ export function AgendaManager(props: {
   const [hPerson, setHPerson] = useState("");
   const [hFrom, setHFrom] = useState("");
   const [hTo, setHTo] = useState("");
+  // paginado e com busca do responsável pelo nome (LUIZ, 09/12/2026); trocar um
+  // filtro volta para a primeira página
+  const [hPage, setHPage] = useState(1);
+  const filtroH = <T,>(set: (v: T) => void) => (v: T) => { set(v); setHPage(1); };
+  const pessoasDoFiltro = useMemo(() => people.map((p) => ({ id: p.id, name: p.name })), [people]);
   const historyRows = useMemo(() => {
     return logs
       .filter((l) => l.status !== "pendente")
@@ -627,19 +633,29 @@ export function AgendaManager(props: {
       .filter((r) => !hTo || r.log.logDate <= hTo)
       .sort((a, b) => (a.log.logDate < b.log.logDate ? 1 : -1));
   }, [logs, taskInfo, hStatus, hPerson, hFrom, hTo]);
+  const H_POR_PAGINA = 50;
+  const hTotalPages = Math.max(1, Math.ceil(historyRows.length / H_POR_PAGINA));
+  const hPageClamped = Math.min(hPage, hTotalPages);
+  const hStart = (hPageClamped - 1) * H_POR_PAGINA;
+  const historyPage = historyRows.slice(hStart, hStart + H_POR_PAGINA);
   const historyTab = (
     <Section title={`${historyRows.length} ${historyRows.length === 1 ? "registro" : "registros"}`} padded={false}>
       <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", padding: "0.85rem 1.1rem", borderBottom: "1px solid var(--mh-border)" }}>
-        <select className="select" value={hStatus} onChange={(e) => setHStatus(e.target.value)} style={{ width: "auto" }}>
+        <select className="select" value={hStatus} onChange={(e) => filtroH(setHStatus)(e.target.value)} style={{ width: "auto" }}>
           <option value="">Todo status</option>
           {(["feito", "parcial", "nao_feito"] as Enums<"agenda_log_status">[]).map((s) => <option key={s} value={s}>{AGENDA_STATUS_LABEL[s]}</option>)}
         </select>
-        <select className="select" value={hPerson} onChange={(e) => setHPerson(e.target.value)} style={{ width: "auto", maxWidth: 220 }}>
-          <option value="">Todos os responsáveis</option>
-          {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-        <input type="date" className="input" value={hFrom} onChange={(e) => setHFrom(e.target.value)} style={{ width: 160 }} />
-        <input type="date" className="input" value={hTo} onChange={(e) => setHTo(e.target.value)} style={{ width: 160 }} />
+        <div style={{ width: 280 }}>
+          <SearchSelect
+            options={pessoasDoFiltro}
+            value={hPerson}
+            onChange={filtroH(setHPerson)}
+            placeholder="Todos os responsáveis (digite o nome)"
+            emptyHint="Ninguém com esse nome"
+          />
+        </div>
+        <input type="date" className="input" value={hFrom} onChange={(e) => filtroH(setHFrom)(e.target.value)} style={{ width: 160 }} aria-label="De" title="De" />
+        <input type="date" className="input" value={hTo} onChange={(e) => filtroH(setHTo)(e.target.value)} style={{ width: 160 }} aria-label="Até" title="Até" />
       </div>
       {historyRows.length === 0 ? (
         <EmptyState title="Sem registros" description="As execuções marcadas aparecerão aqui." />
@@ -648,7 +664,7 @@ export function AgendaManager(props: {
           <table className="table">
             <thead><tr><th>Data</th><th>Responsável</th><th>Agenda</th><th>Tarefa</th><th>Status</th><th>Observação</th></tr></thead>
             <tbody>
-              {historyRows.map(({ log, info }) => (
+              {historyPage.map(({ log, info }) => (
                 <tr key={log.id}>
                   <td className="muted" style={{ whiteSpace: "nowrap" }}>{formatDate(log.logDate)}</td>
                   <td className="muted">{shortName(nameById[responsavelEm(info!.agenda, log.logDate)] ?? "—")}</td>
@@ -660,6 +676,16 @@ export function AgendaManager(props: {
               ))}
             </tbody>
           </table>
+        </div>
+      )}
+      {historyRows.length > H_POR_PAGINA && (
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "0.75rem", padding: "0.75rem 1.1rem", fontSize: "0.82rem", borderTop: "1px solid var(--border)", flexWrap: "wrap" }}>
+          <span className="soft">{hStart + 1}–{Math.min(hStart + H_POR_PAGINA, historyRows.length)} de {historyRows.length}</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "0.5rem" }}>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={hPageClamped <= 1} onClick={() => setHPage(hPageClamped - 1)}>Anterior</button>
+            <span className="muted">Página {hPageClamped} de {hTotalPages}</span>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={hPageClamped >= hTotalPages} onClick={() => setHPage(hPageClamped + 1)}>Próxima</button>
+          </div>
         </div>
       )}
     </Section>
