@@ -22,11 +22,13 @@ export const STATUS_SUGESTAO: Record<SugestaoStatus, string> = {
   duplicada: "Duplicada",
 };
 
+// Em desenvolvimento em azul (LUIZ, 09/12/2026): o rosa lia como recusa. A
+// nova, que só chegou e ainda não foi triada, fica neutra.
 export const STATUS_SUGESTAO_TONE: Record<SugestaoStatus, Tone> = {
-  nova: "blue",
+  nova: "gray",
   em_analise: "amber",
   planejada: "purple",
-  em_desenvolvimento: "pink",
+  em_desenvolvimento: "blue",
   entregue: "green",
   recusada: "red",
   duplicada: "gray",
