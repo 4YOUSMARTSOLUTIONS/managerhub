@@ -2599,12 +2599,13 @@ export type Database = {
       acoes_da_pagina: { Args: { p_ids: string[] }; Returns: Json }
       // Rede social do Início (07/12/2026).
       feed_aceitar_regras: { Args: { p_tenant: string }; Returns: undefined }
-      feed_publicar: { Args: { p_tenant: string; p_texto: string; p_tipo: string; p_midias: string[]; p_reconhecidos: string[] }; Returns: string }
-      feed_editar: { Args: { p_post: string; p_texto: string }; Returns: undefined }
+      feed_publicar: { Args: { p_tenant: string; p_texto: string; p_tipo: string; p_midias: string[]; p_reconhecidos: string[]; p_marcados: string[]; p_mencoes: string[] }; Returns: string }
+      feed_editar: { Args: { p_post: string; p_texto: string; p_marcados: string[]; p_mencoes: string[] }; Returns: undefined }
+      feed_desmarcar: { Args: { p_post: string }; Returns: undefined }
       feed_excluir: { Args: { p_post: string }; Returns: undefined }
       feed_fixar: { Args: { p_post: string; p_fixar: boolean }; Returns: undefined }
       feed_curtir: { Args: { p_post: string; p_curtir: boolean }; Returns: number }
-      feed_comentar: { Args: { p_post: string; p_texto: string }; Returns: string }
+      feed_comentar: { Args: { p_post: string; p_texto: string; p_mencoes: string[] }; Returns: string }
       feed_excluir_comentario: { Args: { p_comentario: string }; Returns: undefined }
       feed_denunciar: { Args: { p_post: string; p_comentario: string | null; p_motivo: string | null }; Returns: undefined }
       feed_pagina: { Args: { p_tenant: string; p_antes?: string | null; p_limite?: number }; Returns: Json }

@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { Award, ImagePlus, Loader2, X } from "lucide-react";
+import { Award, ImagePlus, Loader2, UserPlus, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { EmojiPicker } from "@/components/inicio/EmojiPicker";
+import { CampoComMencao, EscolherPessoas } from "@/components/inicio/Mencoes";
 import { LinkRegrasDeUso, useRegrasDeUso } from "@/components/inicio/RegrasDeUso";
 import { publicarNoFeed } from "@/lib/actions/feed";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { prepararArquivos } from "@/lib/reduzir-imagem";
 import { shortName } from "@/lib/format";
-import { MAX_FOTOS, MAX_TEXTO } from "@/lib/feed";
+import { MAX_FOTOS, MAX_MARCADOS, MAX_TEXTO, mencoesNoTexto, type Mencionado } from "@/lib/feed";
 
 const MIMES_FOTO = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const TAMANHO_FOTO = 10 * 1024 * 1024;
@@ -18,18 +19,17 @@ const MAX_RECONHECIDOS = 10;
 
 export type PessoaParaReconhecer = { id: string; nome: string };
 
-const normalizar = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
 /**
  * Caixa de publicar do Início (LUIZ, 07/12/2026): texto, até 4 fotos
  * (reduzidas no navegador antes de subir), "Reconhecer alguém" e emoji.
- * A primeira publicação pede o aceite das Regras de uso do Feed.
+ * Desde 09/12/2026, "Marcar pessoas" (até 20) e "@" no texto para mencionar.
+ * A primeira publicação pede o aceite das Regras de uso do Feed. As pessoas
+ * das sugestões vêm de PessoasDoFeedProvider.
  */
 export function NovaPublicacao({
-  eu, pessoas, onPublicada,
+  eu, onPublicada,
 }: {
   eu: { id: string; nome: string; avatar: string | null };
-  pessoas: PessoaParaReconhecer[];
   onPublicada: () => void;
 }) {
   const [texto, setTexto] = useState("");
@@ -37,6 +37,9 @@ export function NovaPublicacao({
   const [preparando, setPreparando] = useState(false);
   const [reconhecendo, setReconhecendo] = useState(false);
   const [reconhecidos, setReconhecidos] = useState<PessoaParaReconhecer[]>([]);
+  const [marcando, setMarcando] = useState(false);
+  const [marcados, setMarcados] = useState<Mencionado[]>([]);
+  const [mencionados, setMencionados] = useState<Mencionado[]>([]);
   const { garantir } = useRegrasDeUso();
   const [enviando, start] = useTransition();
   const campo = useRef<HTMLTextAreaElement>(null);
@@ -49,7 +52,7 @@ export function NovaPublicacao({
 
   const ocupado = enviando || preparando;
   const ehReconhecimento = reconhecendo && reconhecidos.length > 0;
-  const temAlgo = texto.trim().length > 0 || fotos.length > 0 || reconhecidos.length > 0;
+  const temAlgo = texto.trim().length > 0 || fotos.length > 0 || reconhecidos.length > 0 || marcados.length > 0;
   // o que falta para publicar, dito na tela ao clicar (o botão apagado sem
   // explicação confundia: LUIZ, 07/12/2026)
   const [falta, setFalta] = useState<string | null>(null);
@@ -105,6 +108,10 @@ export function NovaPublicacao({
       fd.set("texto", texto);
       fd.set("tipo", ehReconhecimento ? "reconhecimento" : "post");
       fd.set("reconhecidos", JSON.stringify(ehReconhecimento ? reconhecidos.map((p) => p.id) : []));
+      const mencoes = mencoesNoTexto(texto, mencionados);
+      fd.set("marcados", JSON.stringify(marcando ? marcados.map((p) => p.id) : []));
+      fd.set("mencoes", JSON.stringify(mencoes.map((p) => p.id)));
+      const avisou = (marcando && marcados.length > 0) || mencoes.length > 0;
       const naoFoi = await juntarArquivos(fd, [{ campo: "fotos", arquivos: fotos.map((f) => f.arquivo) }]);
       if (naoFoi) { toast.error(naoFoi); return; }
       const r = await publicarNoFeed(fd);
@@ -114,7 +121,12 @@ export function NovaPublicacao({
       setFotos([]);
       setReconhecidos([]);
       setReconhecendo(false);
-      toast.success(ehReconhecimento ? "Reconhecimento publicado. Quem você reconheceu foi avisado." : "Publicado no Feed.");
+      setMarcados([]);
+      setMarcando(false);
+      setMencionados([]);
+      toast.success(ehReconhecimento
+        ? "Reconhecimento publicado. Quem você reconheceu foi avisado."
+        : avisou ? "Publicado no Feed. Quem você marcou ou mencionou foi avisado." : "Publicado no Feed.");
       onPublicada();
     });
   }
@@ -124,29 +136,47 @@ export function NovaPublicacao({
       <div style={{ display: "flex", gap: "0.65rem", alignItems: "flex-start" }}>
         <Avatar name={eu.nome} userId={eu.id} path={eu.avatar} size={40} />
         <div style={{ flex: 1, minWidth: 0 }}>
-          <textarea
-            ref={campo}
-            className="input"
+          <CampoComMencao
+            como="textarea"
+            campoRef={campo}
             rows={texto ? 4 : 2}
             maxLength={MAX_TEXTO}
-            value={texto}
-            onChange={(e) => { setTexto(e.target.value); setFalta(null); }}
+            valor={texto}
+            onValor={(v) => { setTexto(v); setFalta(null); }}
+            mencionados={mencionados}
+            onMencionados={setMencionados}
             disabled={enviando}
             placeholder={ehReconhecimento
               ? `Conte por que ${reconhecidos.length === 1 ? shortName(reconhecidos[0].nome) : "essas pessoas"} merece${reconhecidos.length === 1 ? "" : "m"} o reconhecimento`
-              : `Compartilhe algo com a equipe, ${shortName(eu.nome).split(" ")[0]}`}
-            style={{ resize: "vertical", minHeight: 56 }}
+              : `Compartilhe algo com a equipe, ${shortName(eu.nome).split(" ")[0]}. Use @ para mencionar alguém`}
+            style={{ resize: "vertical", minHeight: 56, width: "100%" }}
           />
         </div>
       </div>
 
       {reconhecendo && (
-        <EscolherReconhecidos
-          pessoas={pessoas}
-          meuId={eu.id}
+        <EscolherPessoas
+          titulo="Quem você quer reconhecer?"
+          icone={<Award size={15} style={{ color: "var(--mh-warning)" }} aria-hidden />}
+          tom="destaque"
+          max={MAX_RECONHECIDOS}
           escolhidos={reconhecidos}
           onMudar={(p) => { setReconhecidos(p); setFalta(null); }}
           onFechar={() => { setReconhecendo(false); setReconhecidos([]); setFalta(null); }}
+          rotuloFechar="Desistir do reconhecimento"
+        />
+      )}
+
+      {marcando && (
+        <EscolherPessoas
+          titulo="Quem está com você?"
+          icone={<UserPlus size={15} style={{ color: "var(--mh-primary-500)" }} aria-hidden />}
+          tom="neutro"
+          max={MAX_MARCADOS}
+          escolhidos={marcados}
+          onMudar={(p) => { setMarcados(p); setFalta(null); }}
+          onFechar={() => { setMarcando(false); setMarcados([]); }}
+          rotuloFechar="Desistir de marcar pessoas"
         />
       )}
 
@@ -175,6 +205,10 @@ export function NovaPublicacao({
           aria-pressed={reconhecendo} style={{ gap: "0.35rem", color: reconhecendo ? "var(--mh-warning)" : undefined }}>
           <Award size={15} /> <span>Reconhecer<span className="so-desktop"> alguém</span></span>
         </button>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setMarcando((v) => !v)} disabled={enviando}
+          aria-pressed={marcando} style={{ gap: "0.35rem", color: marcando ? "var(--mh-primary-500)" : undefined }}>
+          <UserPlus size={15} /> <span>Marcar<span className="so-desktop"> pessoas</span></span>
+        </button>
         <EmojiPicker campoRef={campo} onChange={setTexto} desabilitado={enviando} />
         <span style={{ flex: 1 }} />
         <button type="button" className="btn btn-primary btn-sm" onClick={() => void publicar()} disabled={ocupado || !temAlgo}>
@@ -192,67 +226,3 @@ export function NovaPublicacao({
   );
 }
 
-function EscolherReconhecidos({
-  pessoas, meuId, escolhidos, onMudar, onFechar,
-}: {
-  pessoas: PessoaParaReconhecer[];
-  meuId: string;
-  escolhidos: PessoaParaReconhecer[];
-  onMudar: (p: PessoaParaReconhecer[]) => void;
-  onFechar: () => void;
-}) {
-  const [busca, setBusca] = useState("");
-  const termo = normalizar(busca.trim());
-  const ja = useMemo(() => new Set(escolhidos.map((p) => p.id)), [escolhidos]);
-  const achados = useMemo(() => {
-    if (termo.length < 2) return [];
-    return pessoas.filter((p) => p.id !== meuId && !ja.has(p.id) && normalizar(p.nome).includes(termo)).slice(0, 8);
-  }, [pessoas, termo, meuId, ja]);
-  const cheio = escolhidos.length >= MAX_RECONHECIDOS;
-
-  return (
-    <div className="inicio-recuo-m" style={{ marginTop: "0.6rem", background: "var(--mh-warning-soft)", borderRadius: 10, padding: "0.6rem 0.7rem" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", fontWeight: 600 }}>
-        <Award size={15} style={{ color: "var(--mh-warning)" }} aria-hidden />
-        Quem você quer reconhecer?
-        <span style={{ flex: 1 }} />
-        <button type="button" onClick={onFechar} aria-label="Desistir do reconhecimento"
-          style={{ background: "none", border: "none", cursor: "pointer", color: "var(--mh-text-2)", display: "inline-flex" }}><X size={15} /></button>
-      </div>
-      {escolhidos.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: "0.45rem" }}>
-          {escolhidos.map((p) => (
-            <span key={p.id} title={p.nome} style={{ display: "inline-flex", alignItems: "center", gap: 4, background: "var(--mh-surface-1)", border: "1px solid var(--mh-border)", borderRadius: 999, padding: "0.15rem 0.3rem 0.15rem 0.2rem", fontSize: "0.8rem" }}>
-              <Avatar name={p.nome} userId={p.id} size={20} />
-              {shortName(p.nome)}
-              <button type="button" onClick={() => onMudar(escolhidos.filter((x) => x.id !== p.id))} aria-label={`Tirar ${shortName(p.nome)}`}
-                style={{ background: "none", border: "none", cursor: "pointer", color: "var(--mh-text-2)", display: "inline-flex", padding: 0 }}><X size={13} /></button>
-            </span>
-          ))}
-        </div>
-      )}
-      {!cheio && (
-        <div style={{ position: "relative", marginTop: "0.45rem" }}>
-          <input className="input" placeholder="Digite o nome" value={busca} onChange={(e) => setBusca(e.target.value)} autoFocus />
-          {achados.length > 0 && (
-            <div className="card" role="listbox" style={{ position: "absolute", left: 0, right: 0, top: "calc(100% + 4px)", zIndex: 30, padding: "0.25rem", boxShadow: "var(--mh-shadow-e3)", maxHeight: 280, overflowY: "auto" }}>
-              {achados.map((p) => (
-                <button key={p.id} type="button" role="option" aria-selected={false}
-                  onClick={() => { onMudar([...escolhidos, p]); setBusca(""); }}
-                  style={{ display: "flex", alignItems: "center", gap: "0.5rem", width: "100%", padding: "0.35rem 0.5rem", background: "none", border: "none", borderRadius: 6, cursor: "pointer", font: "inherit", fontSize: "0.85rem", textAlign: "left", color: "var(--mh-text-1)" }}
-                  onMouseEnter={(e) => (e.currentTarget.style.background = "var(--mh-surface-2)")}
-                  onMouseLeave={(e) => (e.currentTarget.style.background = "none")}>
-                  <Avatar name={p.nome} userId={p.id} size={24} />
-                  {p.nome}
-                </button>
-              ))}
-            </div>
-          )}
-          {termo.length >= 2 && achados.length === 0 && (
-            <p className="soft" style={{ margin: "0.3rem 0 0", fontSize: "0.78rem" }}>Ninguém com esse nome entre os colaboradores ativos.</p>
-          )}
-        </div>
-      )}
-    </div>
-  );
-}

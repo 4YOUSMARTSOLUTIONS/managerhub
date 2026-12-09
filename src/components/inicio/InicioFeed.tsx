@@ -7,6 +7,7 @@ import { ArrowUp, Bell, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { NovaPublicacao, type PessoaParaReconhecer } from "@/components/inicio/NovaPublicacao";
 import { PublicacaoCard } from "@/components/inicio/PublicacaoCard";
+import { PessoasDoFeedProvider } from "@/components/inicio/Mencoes";
 import { RegrasDeUsoProvider, type SituacaoDasRegras } from "@/components/inicio/RegrasDeUso";
 import { novasNoFeed, paginaDoFeed } from "@/lib/actions/feed";
 import { plural, type PaginaDoFeed, type Publicacao } from "@/lib/feed";
@@ -27,6 +28,7 @@ export function InicioFeed({
   inicial: PaginaDoFeed;
   carregadoEm: string;
   eu: { id: string; nome: string; avatar: string | null };
+  /** os ativos da empresa: reconhecer, marcar e mencionar */
   pessoas: PessoaParaReconhecer[];
   /** nome da empresa, citado nas Regras de uso */
   empresa: string;
@@ -109,8 +111,9 @@ export function InicioFeed({
 
   return (
     <RegrasDeUsoProvider empresa={empresa} inicial={regras}>
+    <PessoasDoFeedProvider pessoas={pessoas} meuId={eu.id}>
     <div ref={topo} style={{ display: "flex", flexDirection: "column", gap: "0.85rem", scrollMarginTop: 80 }}>
-      <NovaPublicacao eu={eu} pessoas={pessoas} onPublicada={() => void recarregar()} />
+      <NovaPublicacao eu={eu} onPublicada={() => void recarregar()} />
 
       {novas > 0 && (
         <button type="button" className="btn btn-primary btn-sm" onClick={() => void verNovas()}
@@ -153,6 +156,7 @@ export function InicioFeed({
         <p className="soft" style={{ textAlign: "center", fontSize: "0.8rem", margin: "0.3rem 0 1rem" }}>Você chegou ao começo do Feed.</p>
       )}
     </div>
+    </PessoasDoFeedProvider>
     </RegrasDeUsoProvider>
   );
 }

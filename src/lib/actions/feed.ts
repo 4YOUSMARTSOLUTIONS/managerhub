@@ -16,6 +16,18 @@ const BUCKET = "feed";
 const MIMES_FOTO = ["image/jpeg", "image/png", "image/webp", "image/gif"];
 const TAMANHO_FOTO = 10 * 1024 * 1024;
 
+/** Lista de ids vinda do formulário (JSON); qualquer coisa estranha vira lista vazia. */
+function ids(valor: FormDataEntryValue | null): string[] {
+  try {
+    const v = JSON.parse(String(valor ?? "[]"));
+    return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^[0-9a-f-]{36}$/i.test(x)) : [];
+  } catch {
+    return [];
+  }
+}
+
+const soIds = (lista: string[]) => lista.filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+
 const mensagem = (e: unknown) => (e instanceof Error ? e.message : "Algo deu errado. Tente de novo.");
 
 type PublicacaoDb = Omit<Publicacao, "fotos"> & { midias: string[] | null };
@@ -32,7 +44,10 @@ async function comFotos(lista: PublicacaoDb[]): Promise<Publicacao[]> {
     ...p,
     curtidas: Number(p.curtidas ?? 0),
     comentarios: Number(p.comentarios ?? 0),
-    ultimosComentarios: p.ultimosComentarios ?? [],
+    ultimosComentarios: (p.ultimosComentarios ?? []).map((c) => ({ ...c, mencionados: c.mencionados ?? [] })),
+    marcados: p.marcados ?? [],
+    mencionados: p.mencionados ?? [],
+    souMarcado: !!p.souMarcado,
     fotos: (midias ?? []).map((m) => link.get(m)).filter((u): u is string => !!u),
   }));
 }
@@ -85,8 +100,9 @@ export async function publicarNoFeed(formData: FormData): Promise<{ id?: string;
     const { supabase, tenantId, userId } = await actionContext();
     const texto = String(formData.get("texto") ?? "");
     const tipo = String(formData.get("tipo") ?? "post");
-    let reconhecidos: string[] = [];
-    try { reconhecidos = JSON.parse(String(formData.get("reconhecidos") ?? "[]")); } catch { reconhecidos = []; }
+    const reconhecidos = ids(formData.get("reconhecidos"));
+    const marcados = ids(formData.get("marcados"));
+    const mencoes = ids(formData.get("mencoes"));
     const fotos = await arquivosDoFormulario(formData, "fotos", userId);
     if (fotos.length > MAX_FOTOS) return { error: `Uma publicação leva no máximo ${MAX_FOTOS} fotos.` };
     for (const f of fotos) {
@@ -102,6 +118,7 @@ export async function publicarNoFeed(formData: FormData): Promise<{ id?: string;
     }
     const { data, error } = await supabase.rpc("feed_publicar", {
       p_tenant: tenantId, p_texto: texto, p_tipo: tipo, p_midias: subidas, p_reconhecidos: reconhecidos,
+      p_marcados: marcados, p_mencoes: mencoes,
     });
     if (error) throw new Error(error.message);
     return { id: data as string };
@@ -121,10 +138,10 @@ export async function curtirPublicacao(id: string, curtir: boolean): Promise<{ t
   }
 }
 
-export async function comentarPublicacao(id: string, texto: string): Promise<{ ok?: true; error?: string }> {
+export async function comentarPublicacao(id: string, texto: string, mencoes: string[]): Promise<{ ok?: true; error?: string }> {
   try {
     const { supabase } = await actionContext();
-    const { error } = await supabase.rpc("feed_comentar", { p_post: id, p_texto: texto });
+    const { error } = await supabase.rpc("feed_comentar", { p_post: id, p_texto: texto, p_mencoes: soIds(mencoes) });
     return error ? { error: error.message } : { ok: true };
   } catch (e) {
     return { error: mensagem(e) };
@@ -151,10 +168,21 @@ export async function curtidasDaPublicacao(id: string): Promise<PessoaDoFeed[] |
   }
 }
 
-export async function editarPublicacao(id: string, texto: string): Promise<{ ok?: true; error?: string }> {
+export async function editarPublicacao(id: string, texto: string, marcados: string[], mencoes: string[]): Promise<{ ok?: true; error?: string }> {
   try {
     const { supabase } = await actionContext();
-    const { error } = await supabase.rpc("feed_editar", { p_post: id, p_texto: texto });
+    const { error } = await supabase.rpc("feed_editar", { p_post: id, p_texto: texto, p_marcados: soIds(marcados), p_mencoes: soIds(mencoes) });
+    return error ? { error: error.message } : { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+/** Quem foi marcado ou mencionado tira a própria marcação da publicação. */
+export async function desmarcarDaPublicacao(id: string): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase } = await actionContext();
+    const { error } = await supabase.rpc("feed_desmarcar", { p_post: id });
     return error ? { error: error.message } : { ok: true };
   } catch (e) {
     return { error: mensagem(e) };

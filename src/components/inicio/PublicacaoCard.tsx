@@ -3,19 +3,23 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
-import { Award, ChevronLeft, ChevronRight, Flag, Heart, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Send, Trash2, X } from "lucide-react";
+import { Award, ChevronLeft, ChevronRight, Flag, Heart, MessageCircle, MoreHorizontal, Pencil, Pin, PinOff, Send, Trash2, UserMinus, UserPlus, X } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { DetailModal } from "@/components/ui/DetailModal";
 import { confirmDialog } from "@/components/ui/confirm";
 import { EmojiPicker } from "@/components/inicio/EmojiPicker";
 import { useRegrasDeUso } from "@/components/inicio/RegrasDeUso";
 import { TextoComLinks } from "@/components/inicio/TextoComLinks";
+import { CampoComMencao, ComQuem, EscolherPessoas, ListaDePessoas } from "@/components/inicio/Mencoes";
 import {
   comentarPublicacao, comentariosDaPublicacao, curtidasDaPublicacao, curtirPublicacao, denunciarNoFeed,
-  editarPublicacao, excluirComentarioDoFeed, excluirPublicacao, fixarPublicacao,
+  desmarcarDaPublicacao, editarPublicacao, excluirComentarioDoFeed, excluirPublicacao, fixarPublicacao,
 } from "@/lib/actions/feed";
 import { shortName } from "@/lib/format";
-import { COMENTARIOS_VISIVEIS, MAX_COMENTARIO, plural, tempoRelativo, type ComentarioDoFeed, type PessoaDoFeed, type Publicacao } from "@/lib/feed";
+import {
+  COMENTARIOS_VISIVEIS, MAX_COMENTARIO, MAX_MARCADOS, mencoesNoTexto, plural, tempoRelativo,
+  type ComentarioDoFeed, type Mencionado, type PessoaDoFeed, type Publicacao,
+} from "@/lib/feed";
 
 const LIMITE_TEXTO = 420;
 
@@ -24,7 +28,9 @@ const LIMITE_TEXTO = 420;
  * Berry's: autor e tempo, texto com links, fotos, contadores, Curtir e
  * Comentar, os 3 últimos comentários sempre à vista (08/12/2026) e o resto em
  * "Ver anteriores", na própria publicação. Reconhecimento ganha a
- * faixa de destaque com quem foi reconhecido.
+ * faixa de destaque com quem foi reconhecido. Desde 09/12/2026: "com Ana,
+ * Pedro e mais 3" (marcados), "@Nome" em destaque (mencionados) e "Tirar
+ * minha marcação" para quem foi marcado ou mencionado.
  */
 export function PublicacaoCard({
   pub, meuId, comentariosAbertos = false, onMudou, onRemovida,
@@ -46,6 +52,14 @@ export function PublicacaoCard({
   const [texto, setTexto] = useState(pub.texto);
   const [editando, setEditando] = useState(false);
   const [rascunho, setRascunho] = useState(pub.texto);
+  const [marcados, setMarcados] = useState<PessoaDoFeed[]>(pub.marcados);
+  const [mencionados, setMencionados] = useState<Mencionado[]>(pub.mencionados);
+  const [souMarcado, setSouMarcado] = useState(pub.souMarcado);
+  const [rascunhoMarcados, setRascunhoMarcados] = useState<Mencionado[]>([]);
+  const [rascunhoMencionados, setRascunhoMencionados] = useState<Mencionado[]>([]);
+  const [marcandoNaEdicao, setMarcandoNaEdicao] = useState(false);
+  /** o painel de marcar abriu pelo botão (leva o cursor); aberto ao editar, o cursor fica no texto */
+  const [focarMarcacao, setFocarMarcacao] = useState(false);
   const [verTudo, setVerTudo] = useState(false);
   const [menu, setMenu] = useState(false);
   const [quemCurtiu, setQuemCurtiu] = useState<PessoaDoFeed[] | null>(null);
@@ -53,6 +67,7 @@ export function PublicacaoCard({
   const [denunciando, setDenunciando] = useState<{ comentarioId: string | null } | null>(null);
   const [pendente, start] = useTransition();
   const menuRef = useRef<HTMLDivElement>(null);
+  const campoEdicao = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!menu) return;
@@ -60,6 +75,18 @@ export function PublicacaoCard({
     document.addEventListener("mousedown", fora);
     return () => document.removeEventListener("mousedown", fora);
   }, [menu]);
+
+  // editar abre com o cursor no fim do texto
+  useEffect(() => {
+    if (!editando) return;
+    const id = requestAnimationFrame(() => {
+      const el = campoEdicao.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(el.value.length, el.value.length);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [editando]);
 
   async function alternarCurtida() {
     const antes = curtido;
@@ -81,14 +108,45 @@ export function PublicacaoCard({
     else setQuemCurtiu(r);
   }
 
+  function abrirEdicao() {
+    setMenu(false);
+    setRascunho(texto);
+    setRascunhoMarcados(marcados.map((p) => ({ id: p.id, nome: p.nome })));
+    setRascunhoMencionados(mencionados);
+    setMarcandoNaEdicao(marcados.length > 0);
+    setFocarMarcacao(false);
+    setEditando(true);
+  }
+
   function salvarEdicao() {
     start(async () => {
-      const r = await editarPublicacao(pub.id, rascunho);
+      const novosMarcados = marcandoNaEdicao ? rascunhoMarcados : [];
+      const novasMencoes = mencoesNoTexto(rascunho, rascunhoMencionados);
+      const r = await editarPublicacao(pub.id, rascunho, novosMarcados.map((p) => p.id), novasMencoes.map((p) => p.id));
       if (r.error) { toast.error(r.error); return; }
+      const avatar = new Map(marcados.map((p) => [p.id, p.avatar]));
       setTexto(rascunho.trim());
+      setMarcados(novosMarcados.map((p) => ({ ...p, avatar: avatar.get(p.id) ?? null })).sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR")));
+      setMencionados(novasMencoes);
       setEditando(false);
       toast.success("Publicação editada.");
     });
+  }
+
+  async function desmarcar() {
+    setMenu(false);
+    const ok = await confirmDialog({
+      title: "Tirar minha marcação",
+      message: "Você sai da lista de pessoas marcadas nesta publicação e o seu nome no texto deixa de ser uma menção. A publicação continua no Feed.",
+      confirmLabel: "Tirar marcação", tone: "primary",
+    });
+    if (!ok) return;
+    const r = await desmarcarDaPublicacao(pub.id);
+    if (r.error) { toast.error(r.error); return; }
+    setMarcados((xs) => xs.filter((p) => p.id !== meuId));
+    setMencionados((xs) => xs.filter((p) => p.id !== meuId));
+    setSouMarcado(false);
+    toast.success("Sua marcação foi retirada.");
   }
 
   async function excluir() {
@@ -145,7 +203,8 @@ export function PublicacaoCard({
           </button>
           {menu && (
             <div className="card" role="menu" style={{ position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 30, minWidth: 190, padding: "0.3rem", boxShadow: "var(--mh-shadow-e3)" }}>
-              {pub.podeEditar && <ItemMenu icone={<Pencil size={14} />} rotulo="Editar" onClick={() => { setMenu(false); setRascunho(texto); setEditando(true); }} />}
+              {pub.podeEditar && <ItemMenu icone={<Pencil size={14} />} rotulo="Editar" onClick={abrirEdicao} />}
+              {souMarcado && !minha && <ItemMenu icone={<UserMinus size={14} />} rotulo="Tirar minha marcação" onClick={() => void desmarcar()} />}
               {pub.podeFixar && <ItemMenu icone={pub.fixado ? <PinOff size={14} /> : <Pin size={14} />} rotulo={pub.fixado ? "Soltar do topo" : "Fixar no topo"} onClick={() => void fixar()} />}
               {!minha && <ItemMenu icone={<Flag size={14} />} rotulo="Denunciar" onClick={() => { setMenu(false); setDenunciando({ comentarioId: null }); }} />}
               {pub.podeExcluir && <ItemMenu icone={<Trash2 size={14} />} rotulo="Excluir" perigo onClick={() => void excluir()} />}
@@ -157,8 +216,33 @@ export function PublicacaoCard({
       {/* texto */}
       {editando ? (
         <div style={{ marginTop: "0.6rem", display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-          <textarea className="input" rows={4} value={rascunho} onChange={(e) => setRascunho(e.target.value)} maxLength={5000} />
-          <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.4rem" }}>
+          <CampoComMencao
+            como="textarea" campoRef={campoEdicao} rows={4} maxLength={5000}
+            valor={rascunho} onValor={setRascunho}
+            mencionados={rascunhoMencionados} onMencionados={setRascunhoMencionados}
+            style={{ width: "100%" }}
+          />
+          {marcandoNaEdicao && (
+            <EscolherPessoas
+              titulo="Pessoas marcadas"
+              icone={<UserPlus size={15} style={{ color: "var(--mh-primary-500)" }} aria-hidden />}
+              tom="neutro"
+              max={MAX_MARCADOS}
+              escolhidos={rascunhoMarcados}
+              onMudar={setRascunhoMarcados}
+              onFechar={() => { setMarcandoNaEdicao(false); setRascunhoMarcados([]); }}
+              rotuloFechar="Tirar todas as marcações"
+              recuo={false}
+              focar={focarMarcacao}
+            />
+          )}
+          <div style={{ display: "flex", alignItems: "center", gap: "0.4rem" }}>
+            {!marcandoNaEdicao && (
+              <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setFocarMarcacao(true); setMarcandoNaEdicao(true); }} disabled={pendente} style={{ gap: "0.35rem" }}>
+                <UserPlus size={15} /> Marcar pessoas
+              </button>
+            )}
+            <span style={{ flex: 1 }} />
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditando(false)} disabled={pendente}>Cancelar</button>
             <button type="button" className="btn btn-primary btn-sm" onClick={salvarEdicao} disabled={pendente}>Salvar</button>
           </div>
@@ -173,13 +257,16 @@ export function PublicacaoCard({
         }}>
           {ehReconhecimento && <Award size={18} style={{ color: "var(--mh-warning)", flexShrink: 0, marginTop: 2 }} aria-hidden />}
           <div style={{ minWidth: 0 }}>
-            <TextoComLinks texto={longo ? `${texto.slice(0, LIMITE_TEXTO).trimEnd()}…` : texto} />
+            <TextoComLinks texto={longo ? `${texto.slice(0, LIMITE_TEXTO).trimEnd()}…` : texto} mencionados={mencionados} />
             {longo && (
               <button type="button" onClick={() => setVerTudo(true)} style={{ background: "none", border: "none", padding: 0, marginLeft: 4, color: "var(--mh-primary-500)", cursor: "pointer", font: "inherit" }}>ver mais</button>
             )}
           </div>
         </div>
       )}
+
+      {/* quem está junto */}
+      {!editando && <ComQuem pessoas={marcados} />}
 
       {/* fotos */}
       {pub.fotos.length > 0 && <GradeDeFotos fotos={pub.fotos} onAbrir={setFoto} />}
@@ -219,7 +306,7 @@ export function PublicacaoCard({
         onTotal={setTotalComentarios} onDenunciar={(id) => setDenunciando({ comentarioId: id })}
       />
 
-      {quemCurtiu && <QuemCurtiu pessoas={quemCurtiu} onFechar={() => setQuemCurtiu(null)} />}
+      {quemCurtiu && <ListaDePessoas titulo={plural(quemCurtiu.length, "curtida", "curtidas")} pessoas={quemCurtiu} onFechar={() => setQuemCurtiu(null)} />}
       {foto !== null && <FotoAmpliada fotos={pub.fotos} indice={foto} onIndice={setFoto} onFechar={() => setFoto(null)} />}
       {denunciando && (
         <DenunciaDialog
@@ -292,6 +379,7 @@ function Comentarios({
   const [completa, setCompleta] = useState(iniciais.length >= total);
   const [erro, setErro] = useState<string | null>(null);
   const [texto, setTexto] = useState("");
+  const [mencionados, setMencionados] = useState<Mencionado[]>([]);
   const [enviando, start] = useTransition();
   const campo = useRef<HTMLInputElement>(null);
   const montado = useRef(false);
@@ -334,9 +422,10 @@ function Comentarios({
     // o primeiro comentário pede o aceite das Regras de uso, como a primeira publicação
     if (!(await garantir("comentar"))) return;
     start(async () => {
-      const r = await comentarPublicacao(postId, t);
+      const r = await comentarPublicacao(postId, t, mencoesNoTexto(t, mencionados).map((p) => p.id));
       if (r.error) { toast.error(r.error); return; }
       setTexto("");
+      setMencionados([]);
       await recarregar();
     });
   }
@@ -369,7 +458,7 @@ function Comentarios({
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ background: "var(--mh-surface-2)", borderRadius: 12, padding: "0.4rem 0.65rem", fontSize: "0.85rem", lineHeight: 1.45 }}>
               <strong style={{ fontSize: "0.8rem" }} title={c.autor.nome}>{shortName(c.autor.nome)}</strong>
-              <div><TextoComLinks texto={c.texto} /></div>
+              <div><TextoComLinks texto={c.texto} mencionados={c.mencionados} /></div>
             </div>
             <div className="soft" style={{ fontSize: "0.7rem", marginTop: 2, display: "flex", gap: "0.6rem" }}>
               <span>{tempoRelativo(c.criadoEm)}</span>
@@ -382,9 +471,9 @@ function Comentarios({
       ))}
       {campoAberto && (
         <div style={{ display: "flex", gap: "0.35rem", alignItems: "center" }}>
-          <input
-            ref={campo} className="input" placeholder="Escreva um comentário" value={texto} maxLength={MAX_COMENTARIO}
-            onChange={(e) => setTexto(e.target.value)}
+          <CampoComMencao
+            como="input" campoRef={campo} placeholder="Escreva um comentário (@ para mencionar)" maxLength={MAX_COMENTARIO}
+            valor={texto} onValor={setTexto} mencionados={mencionados} onMencionados={setMencionados}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); void enviar(); } }}
             disabled={enviando}
           />
@@ -395,21 +484,6 @@ function Comentarios({
         </div>
       )}
     </div>
-  );
-}
-
-function QuemCurtiu({ pessoas, onFechar }: { pessoas: PessoaDoFeed[]; onFechar: () => void }) {
-  return (
-    <DetailModal open onClose={onFechar} title={plural(pessoas.length, "curtida", "curtidas")} width="sm">
-      <div style={{ maxHeight: 360, overflowY: "auto", margin: "-0.4rem 0" }}>
-        {pessoas.map((p) => (
-          <div key={p.id} style={{ display: "flex", alignItems: "center", gap: "0.6rem", padding: "0.35rem 0" }}>
-            <Avatar name={p.nome} userId={p.id} path={p.avatar} size={30} />
-            <span style={{ fontSize: "0.88rem" }} title={p.nome}>{shortName(p.nome)}</span>
-          </div>
-        ))}
-      </div>
-    </DetailModal>
   );
 }
 
