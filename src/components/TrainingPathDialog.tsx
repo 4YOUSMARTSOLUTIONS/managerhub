@@ -155,7 +155,7 @@ export function TrainingPathDialog({
                 <span className="soft" style={{ fontSize: "0.85rem" }}>dias</span>
               </div>
               <label style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.74rem", marginTop: "0.3rem" }} className="soft">
-                <input type="checkbox" checked={semPrazo} onChange={(e) => setSemPrazo(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={semPrazo} onChange={(e) => setSemPrazo(e.target.checked)} />
                 Usar o prazo de cada treinamento
               </label>
               <p className="soft" style={{ fontSize: "0.72rem", margin: "0.3rem 0 0" }}>
@@ -185,7 +185,7 @@ export function TrainingPathDialog({
                   </span>
                   <label style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.8rem" }}>
                     <input
-                      type="checkbox"
+                      type="checkbox" className="mh-switch" role="switch"
                       checked={p.required}
                       onChange={(e) => setPassos(passos.map((x, j) => j === i ? { ...x, required: e.target.checked } : x))}
                     />
@@ -288,7 +288,7 @@ export function TrainingPathDialog({
                   <span style={{ fontSize: "0.86rem", fontWeight: 600, flex: 1 }}>{nomeDaRegra(r)}</span>
                   <label style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.8rem" }}>
                     <input
-                      type="checkbox"
+                      type="checkbox" className="mh-switch" role="switch"
                       checked={r.mandatory}
                       onChange={(e) => setRegras(regras.map((x, j) => j === i ? { ...x, mandatory: e.target.checked } : x))}
                     />
@@ -303,7 +303,7 @@ export function TrainingPathDialog({
           )}
 
           <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem" }}>
-            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={active} onChange={(e) => setActive(e.target.checked)} />
             Trilha ativa
           </label>
 

@@ -2231,3 +2231,67 @@ a.tab {
   position: relative; border-radius: var(--mh-radius-lg); overflow: hidden;
   background: var(--mh-surface-2); aspect-ratio: 3 / 1; width: 100%;
 }
+
+/* ── caixa de marcar e interruptor (LUIZ, 09/12/2026) ─────────────────────
+   A caixa do navegador saía cinza e miúda. Toda caixa ganha o desenho da
+   marca aqui, sem mexer nas telas. O interruptor (`.mh-switch`, com
+   role="switch") é para a opção única de ligar e desligar; a caixa fica para
+   escolher itens de uma lista. Os desenhos são camadas de fundo, e não
+   ::before/::after, que o Firefox não desenha em input. */
+input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex-shrink: 0;
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 5px;
+  background: var(--mh-surface-1, transparent) center / 12px 12px no-repeat;
+  cursor: pointer;
+  vertical-align: middle;
+  transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+input[type="checkbox"]:hover:not(:disabled) { border-color: var(--mh-primary-500); }
+input[type="checkbox"]:checked {
+  border-color: transparent;
+  background-color: var(--mh-primary-500);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:indeterminate {
+  border-color: transparent;
+  background-color: var(--mh-primary-500);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.4' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
+}
+input[type="checkbox"]:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mh-primary-500) 30%, transparent);
+}
+input[type="checkbox"]:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* interruptor: a bolinha é uma camada de fundo que desliza (background-position) */
+input[type="checkbox"].mh-switch {
+  width: 34px;
+  height: 20px;
+  margin-top: 0 !important;
+  border: none;
+  border-radius: 999px;
+  background-color: color-mix(in srgb, var(--text-soft) 38%, transparent);
+  background-image: radial-gradient(circle, #fff 0 7px, transparent 7.5px);
+  background-size: 20px 20px;
+  background-position: 0 50%;
+  background-repeat: no-repeat;
+  transition: background-position 0.2s cubic-bezier(0.3, 1.4, 0.6, 1), background-color 0.2s ease, box-shadow 0.15s ease;
+}
+input[type="checkbox"].mh-switch:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--text-soft) 52%, transparent);
+}
+input[type="checkbox"].mh-switch:checked {
+  background-image: radial-gradient(circle, #fff 0 7px, transparent 7.5px), var(--mh-brand-gradient);
+  background-size: 20px 20px, 100% 100%;
+  background-position: 100% 50%, 0 0;
+  box-shadow: 0 2px 10px -4px rgba(124, 92, 255, 0.65);
+}
+input[type="checkbox"].mh-switch:focus-visible {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mh-primary-500) 30%, transparent);
+}

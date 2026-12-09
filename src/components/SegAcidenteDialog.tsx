@@ -351,7 +351,7 @@ export function SegAcidenteDialog({
             </div>
             <div style={{ display: "flex", alignItems: "flex-end" }}>
               <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.84rem", cursor: "pointer", minHeight: 36 }}>
-                <input type="checkbox" checked={comVeiculo} onChange={(e) => setComVeiculo(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={comVeiculo} onChange={(e) => setComVeiculo(e.target.checked)} />
                 Envolveu veículo
               </label>
             </div>
@@ -480,7 +480,7 @@ export function SegAcidenteDialog({
           <div style={{ borderTop: "1px solid var(--border)", paddingTop: "0.9rem" }}>
             <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", cursor: "pointer", fontSize: "0.86rem", fontWeight: 600 }}>
               <input
-                type="checkbox"
+                type="checkbox" className="mh-switch" role="switch"
                 checked={houvePerdas}
                 onChange={(e) => setHouvePerdas(e.target.checked)}
               />

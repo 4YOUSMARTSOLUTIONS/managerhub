@@ -434,7 +434,7 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
           </div>
 
           <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.88rem" }}>
-            <input type="checkbox" checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} disabled={ocupado} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={onlyActive} onChange={(e) => setOnlyActive(e.target.checked)} disabled={ocupado} />
             Não criar cadastro para quem já saiu
           </label>
           <p className="soft" style={{ fontSize: "0.78rem", margin: "-0.6rem 0 0 1.6rem" }}>

@@ -15,7 +15,7 @@ function Check({ checked, onChange, children, disabled }: {
 }) {
   return (
     <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.55 : 1 }}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="mh-switch" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       {children}
     </label>
   );

@@ -384,7 +384,7 @@ export function AbsenteismoRecipientsManager({
             {ETAPAS.map((e) => (
               <label key={e.campo} style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.84rem", cursor: "pointer" }}>
                 <input
-                  type="checkbox" checked={rascunho[e.campo]}
+                  type="checkbox" className="mh-switch" role="switch" checked={rascunho[e.campo]}
                   onChange={(ev) => muda({ [e.campo]: ev.target.checked } as Partial<Rascunho>)}
                 />
                 <span><strong style={{ fontWeight: 600 }}>{e.rotulo}</strong> <span className="soft">({e.ajuda})</span></span>

@@ -489,7 +489,7 @@ export function SeriesDialog({
                 />
               </div>
               <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.85rem", whiteSpace: "nowrap" }}>
-                <input type="checkbox" checked={isOnline} onChange={(e) => setIsOnline(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={isOnline} onChange={(e) => setIsOnline(e.target.checked)} />
                 {roomIds.length > 0 ? "Também online" : "Online"}
               </label>
             </div>
@@ -531,7 +531,7 @@ export function SeriesDialog({
           <div style={{ background: "var(--surface-2)", borderRadius: 9, padding: "0.7rem 1rem" }}>
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.8rem" }}>
               <label style={{ display: "flex", alignItems: "center", gap: "0.55rem", cursor: "pointer" }}>
-                <input type="checkbox" checked={autoBook} onChange={(e) => setAutoBook(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={autoBook} onChange={(e) => setAutoBook(e.target.checked)} />
                 <strong>Reservar sala e enviar convites automaticamente (Outlook)</strong>
               </label>
               <InfoHint label="Sobre a reserva e os convites automáticos">

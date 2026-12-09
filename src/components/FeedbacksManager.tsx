@@ -179,7 +179,7 @@ export function FeedbacksManager({ feedbacks, sessions, subjectOptions, allSubje
       {isAdmin && canManage && (
         <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: "0.6rem" }}>
           <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", cursor: "pointer" }}>
-            <input type="checkbox" checked={scopeAll} onChange={(e) => setScopeAll(e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={scopeAll} onChange={(e) => setScopeAll(e.target.checked)} />
             Ver toda a empresa {scopeAll ? "" : `(mostrando a minha equipe · ${subjectOptions.length})`}
           </label>
         </div>

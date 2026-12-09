@@ -214,7 +214,7 @@ export function AbsenceTypesManager({
           <div style={{ display: "flex", gap: "1.2rem", flexWrap: "wrap", marginTop: "0.9rem" }}>
             <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}>
               <input
-                type="checkbox" checked={rascunho.requiresDocument}
+                type="checkbox" className="mh-switch" role="switch" checked={rascunho.requiresDocument}
                 disabled={rascunho.requiresMedical}
                 onChange={(e) => setRascunho((r) => (r ? { ...r, requiresDocument: e.target.checked } : r))}
               />
@@ -222,7 +222,7 @@ export function AbsenceTypesManager({
             </label>
             <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}>
               <input
-                type="checkbox" checked={rascunho.requiresMedical}
+                type="checkbox" className="mh-switch" role="switch" checked={rascunho.requiresMedical}
                 onChange={(e) => setRascunho((r) => (r ? {
                   ...r, requiresMedical: e.target.checked,
                   // quem pede CID pede o papel junto: sem o atestado anexado o
@@ -234,28 +234,28 @@ export function AbsenceTypesManager({
             </label>
             <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}>
               <input
-                type="checkbox" checked={rascunho.requiresCompanion}
+                type="checkbox" className="mh-switch" role="switch" checked={rascunho.requiresCompanion}
                 onChange={(e) => setRascunho((r) => (r ? { ...r, requiresCompanion: e.target.checked } : r))}
               />
               Pede quem foi o acompanhado (atestado de acompanhamento)
             </label>
             <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}>
               <input
-                type="checkbox" checked={rascunho.requiresKinship}
+                type="checkbox" className="mh-switch" role="switch" checked={rascunho.requiresKinship}
                 onChange={(e) => setRascunho((r) => (r ? { ...r, requiresKinship: e.target.checked } : r))}
               />
               Pede o grau de parentesco do falecido (licença nojo)
             </label>
             <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}>
               <input
-                type="checkbox" checked={rascunho.discountsRvDefault}
+                type="checkbox" className="mh-switch" role="switch" checked={rascunho.discountsRvDefault}
                 onChange={(e) => setRascunho((r) => (r ? { ...r, discountsRvDefault: e.target.checked } : r))}
               />
               Desconta remuneração variável por dia
             </label>
             <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}>
               <input
-                type="checkbox" checked={rascunho.countsAsAbsenteeism}
+                type="checkbox" className="mh-switch" role="switch" checked={rascunho.countsAsAbsenteeism}
                 onChange={(e) => setRascunho((r) => (r ? { ...r, countsAsAbsenteeism: e.target.checked } : r))}
               />
               Conta como absenteísmo no indicador
@@ -263,7 +263,7 @@ export function AbsenceTypesManager({
             <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}
               title="No retorno do colaborador, o gestor faz a Entrevista de absenteísmo no sistema da AMBEV e marca no Manager HUB">
               <input
-                type="checkbox" checked={rascunho.exigeEntrevista}
+                type="checkbox" className="mh-switch" role="switch" checked={rascunho.exigeEntrevista}
                 onChange={(e) => setRascunho((r) => (r ? { ...r, exigeEntrevista: e.target.checked } : r))}
               />
               Exige entrevista de absenteísmo no retorno

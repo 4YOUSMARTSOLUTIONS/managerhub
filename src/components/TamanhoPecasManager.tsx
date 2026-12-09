@@ -58,7 +58,7 @@ export function TamanhoPecasManager({ pecas, podeEditar }: { pecas: PecaDeTamanh
       </div>
       {p && (
         <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.86rem" }}>
-          <input type="checkbox" name="ativo" defaultChecked={p.ativo} />
+          <input type="checkbox" className="mh-switch" role="switch" name="ativo" defaultChecked={p.ativo} />
           Em uso (aparece em Meu perfil e na relação)
         </label>
       )}

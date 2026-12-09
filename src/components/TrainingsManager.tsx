@@ -546,7 +546,7 @@ function Acompanhamento({
             {departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
           <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem" }}>
-            <input type="checkbox" checked={somentePendentes} onChange={(e) => setSomentePendentes(e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={somentePendentes} onChange={(e) => setSomentePendentes(e.target.checked)} />
             Só obrigatórios pendentes
           </label>
           <span className="soft" style={{ fontSize: "0.8rem", marginLeft: "auto" }}>{visiveis.length} registros</span>

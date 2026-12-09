@@ -362,7 +362,7 @@ function SessionDialog({
             {cargaDoCurso > 0 && (
               <label style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.74rem", marginTop: "0.3rem" }} className="soft">
                 <input
-                  type="checkbox"
+                  type="checkbox" className="mh-switch" role="switch"
                   checked={fimManual}
                   onChange={(e) => { setFimManual(e.target.checked); if (e.target.checked) setFim(fimEfetivo); }}
                 />

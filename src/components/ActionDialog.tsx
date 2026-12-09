@@ -457,7 +457,7 @@ export function ActionDialog({
 
           {/* SDPO */}
           <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.9rem", fontWeight: 600 }}>
-            <input type="checkbox" checked={isSdpo} onChange={(e) => setIsSdpo(e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={isSdpo} onChange={(e) => setIsSdpo(e.target.checked)} />
             Ação relacionada ao Programa de Excelência (SDPO)
           </label>
 
@@ -649,7 +649,7 @@ export function ActionDialog({
           {/* Manter dados para criar outra (só na criação direta) */}
           {!onCollect && (
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.88rem", borderTop: "1px solid var(--border)", paddingTop: "0.9rem" }}>
-              <input type="checkbox" checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} />
+              <input type="checkbox" className="mh-switch" role="switch" checked={keepOpen} onChange={(e) => setKeepOpen(e.target.checked)} />
               Criar e manter os parâmetros para abrir outra ação em seguida
             </label>
           )}

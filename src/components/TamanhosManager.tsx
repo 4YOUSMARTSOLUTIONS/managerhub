@@ -91,7 +91,7 @@ export function TamanhosManager({
       <MultiSelect inline searchable label="Setor" options={opcoesSetor} selected={setores} onChange={setSetores} />
       <MultiSelect inline searchable label="Função" options={opcoesFuncao} selected={funcoes} onChange={setFuncoes} />
       <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.82rem", cursor: "pointer" }}>
-        <input type="checkbox" checked={soFaltando} onChange={(e) => setSoFaltando(e.target.checked)} />
+        <input type="checkbox" className="mh-switch" role="switch" checked={soFaltando} onChange={(e) => setSoFaltando(e.target.checked)} />
         Só quem falta preencher
       </label>
       <span style={{ flex: 1 }} />

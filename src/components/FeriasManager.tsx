@@ -2085,7 +2085,7 @@ function EfetivarDialog({
 
       <DetailSection title="Efetivação">
         <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem", cursor: "pointer" }}>
-          <input type="checkbox" checked={descontaRv} onChange={(e) => setDescontaRv(e.target.checked)} />
+          <input type="checkbox" className="mh-switch" role="switch" checked={descontaRv} onChange={(e) => setDescontaRv(e.target.checked)} />
           Os dias contam na proporcionalidade da remuneração variável
         </label>
         <div style={{ marginTop: "0.6rem" }}>

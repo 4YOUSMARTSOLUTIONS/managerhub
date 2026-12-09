@@ -1414,7 +1414,7 @@ export function AbsenteismosManager({
 
           <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", cursor: "pointer" }}>
             <input
-              type="checkbox" checked={novo.emHoras}
+              type="checkbox" className="mh-switch" role="switch" checked={novo.emHoras}
               onChange={(e) => {
                 const emHoras = e.target.checked;
                 setNovo((n) => (n ? { ...n, emHoras, horaInicio: emHoras ? n.horaInicio : "", horaFim: emHoras ? n.horaFim : "" } : n));
@@ -2363,7 +2363,7 @@ function PainelConfirmacao({
       {tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao && !c.emHoras && (
         <label style={{ display: "flex", alignItems: "flex-start", gap: "0.45rem", fontSize: "0.84rem", cursor: "pointer" }}>
           <input
-            type="checkbox" checked={c.semTermino} style={{ marginTop: 3 }}
+            type="checkbox" className="mh-switch" role="switch" checked={c.semTermino} style={{ marginTop: 3 }}
             onChange={(e) => {
               const liga = e.target.checked;
               setC((x) => ({ ...x, semTermino: liga, primeiroDia: liga ? "integral" : x.primeiroDia }));
@@ -2486,7 +2486,7 @@ function PainelConfirmacao({
         <div style={{ border: "1px solid var(--border)", borderRadius: "var(--mh-radius-lg)", padding: "0.7rem 0.8rem", display: "flex", flexDirection: "column", gap: "0.55rem" }}>
           <label style={{ display: "flex", alignItems: "flex-start", gap: "0.45rem", fontSize: "0.84rem", cursor: "pointer" }}>
             <input
-              type="checkbox" checked={c.abonoParcial} style={{ marginTop: 3 }}
+              type="checkbox" className="mh-switch" role="switch" checked={c.abonoParcial} style={{ marginTop: 3 }}
               // os dias começam em branco (LUIZ, 26/11/2026): vindo preenchidos, a
               // pessoa podia enviar sem conferir quais dias estava abonando
               onChange={(e) => {
@@ -2564,7 +2564,7 @@ function PainelConfirmacao({
         {!semTermino && (c.emHoras || (diasNoDocumento ?? 1) <= 1) && (
           <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", cursor: "pointer", gridColumn: "span 2" }}>
             <input
-              type="checkbox" checked={c.emHoras}
+              type="checkbox" className="mh-switch" role="switch" checked={c.emHoras}
               onChange={(e) => {
                 const emHoras = e.target.checked;
                 // o horário fica guardado ao desmarcar: se o atestado tiver mais
@@ -2733,7 +2733,7 @@ function PainelConfirmacao({
                 porque é fato trabalhista: sai no relatório e no indicador. */}
             <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.82rem", cursor: "pointer", alignSelf: "end", height: 34 }}>
               <input
-                type="checkbox" checked={c.acidenteTrabalho}
+                type="checkbox" className="mh-switch" role="switch" checked={c.acidenteTrabalho}
                 onChange={(e) => setC((x) => ({ ...x, acidenteTrabalho: e.target.checked }))}
               />
               Acidente de trabalho ou de trajeto

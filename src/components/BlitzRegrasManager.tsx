@@ -52,7 +52,7 @@ export function BlitzRegrasManager({ regras, canEdit }: { regras: BlitzRegras; c
         <label className="label" style={{ marginBottom: 0 }}>Primeira blitz educativa</label>
         <label style={{ ...opcao(r.educativaAtiva), alignItems: "center" }}>
           <input
-            type="checkbox" checked={r.educativaAtiva} disabled={!canEdit}
+            type="checkbox" className="mh-switch" role="switch" checked={r.educativaAtiva} disabled={!canEdit}
             onChange={(e) => setR({ ...r, educativaAtiva: e.target.checked })}
           />
           <span>A primeira blitz de quem foi contratado a partir de uma data é educativa</span>
@@ -118,7 +118,7 @@ export function BlitzRegrasManager({ regras, canEdit }: { regras: BlitzRegras; c
             </div>
             <label style={{ display: "flex", gap: "0.55rem", alignItems: "center", fontSize: "0.86rem", cursor: canEdit ? "pointer" : "default" }}>
               <input
-                type="checkbox" checked={r.bloqueioImediato} disabled={!canEdit}
+                type="checkbox" className="mh-switch" role="switch" checked={r.bloqueioImediato} disabled={!canEdit}
                 onChange={(e) => setR({ ...r, bloqueioImediato: e.target.checked })}
               />
               <span>Bloqueio abre tratativa na hora, sem esperar a recorrência</span>

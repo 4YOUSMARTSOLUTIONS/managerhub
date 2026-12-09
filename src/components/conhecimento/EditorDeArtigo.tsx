@@ -180,7 +180,7 @@ export function EditorDeArtigo({ inicial, imagens: imagensIniciais }: {
           />
         </div>
         <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.84rem", cursor: "pointer", alignSelf: "end", minHeight: 36 }}>
-          <input type="checkbox" checked={a.publicado} onChange={(e) => muda({ publicado: e.target.checked })} />
+          <input type="checkbox" className="mh-switch" role="switch" checked={a.publicado} onChange={(e) => muda({ publicado: e.target.checked })} />
           Publicado (aparece para quem acessa o módulo)
         </label>
       </div>

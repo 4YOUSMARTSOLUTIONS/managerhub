@@ -641,7 +641,7 @@ export function RegisterDialog({
           {/* quando o sistema encerra, a próxima data já é definida */}
           {series.periodicity !== "sob_demanda" && !encerrada && (
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem" }}>
-              <input type="checkbox" checked={advance} onChange={(e) => setAdvance(e.target.checked)} />
+              <input type="checkbox" className="mh-switch" role="switch" checked={advance} onChange={(e) => setAdvance(e.target.checked)} />
               Avançar automaticamente a próxima reunião ({PERIODICITY[series.periodicity as keyof typeof PERIODICITY].toLowerCase()})
             </label>
           )}

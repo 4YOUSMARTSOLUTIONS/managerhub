@@ -236,11 +236,11 @@ function RegrasPorFuncao({ canEdit, funcoes, hierarquias, valores, setValores }:
         <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
           <input className="input" placeholder="Buscar função…" value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 280 }} />
           <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", cursor: "pointer" }}>
-            <input type="checkbox" checked={!comAtivos} onChange={(e) => setComAtivos(!e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={!comAtivos} onChange={(e) => setComAtivos(!e.target.checked)} />
             Mostrar também as {historicas} sem ninguém ativo
           </label>
           <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem", cursor: "pointer" }}>
-            <input type="checkbox" checked={soSemRegra} onChange={(e) => setSoSemRegra(e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={soSemRegra} onChange={(e) => setSoSemRegra(e.target.checked)} />
             Só as sem regra
           </label>
         </div>

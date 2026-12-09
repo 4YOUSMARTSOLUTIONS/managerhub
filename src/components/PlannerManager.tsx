@@ -560,7 +560,7 @@ export function PlannerManager({
           <label className="label">Nome do novo quadro</label>
           <input className="input" autoFocus value={copiaDialog.name} onChange={(e) => setCopiaDialog((d) => (d ? { ...d, name: e.target.value } : d))} />
           <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", marginTop: "0.8rem", fontSize: "0.87rem", cursor: "pointer" }}>
-            <input type="checkbox" checked={copiaDialog.withTasks} onChange={(e) => setCopiaDialog((d) => (d ? { ...d, withTasks: e.target.checked } : d))} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={copiaDialog.withTasks} onChange={(e) => setCopiaDialog((d) => (d ? { ...d, withTasks: e.target.checked } : d))} />
             Copiar também as tarefas (progresso zerado, checklist desmarcado)
           </label>
           <p className="muted" style={{ fontSize: "0.78rem", margin: "0.5rem 0 0" }}>

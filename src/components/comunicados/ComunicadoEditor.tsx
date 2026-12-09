@@ -214,7 +214,7 @@ export function ComunicadoEditor({
                 <div style={{ marginTop: "0.6rem", display: "flex", flexDirection: "column", gap: "0.5rem", background: "var(--surface-2)", borderRadius: 9, padding: "0.7rem 0.85rem" }}>
                   <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem" }}>
                     <input
-                      type="checkbox" checked={noFeed}
+                      type="checkbox" className="mh-switch" role="switch" checked={noFeed}
                       onChange={(e) => { setNoFeed(e.target.checked); if (e.target.checked && !bannerAte) setBannerAte(somarDias(hoje, 7)); }}
                     />
                     Mostrar no banner do Feed
@@ -226,7 +226,7 @@ export function ComunicadoEditor({
                         <input id="com-banner-ate" type="date" className="input" value={bannerAte} min={hoje} onChange={(e) => setBannerAte(e.target.value)} style={{ maxWidth: 180 }} />
                       </div>
                       <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem", paddingLeft: "1.5rem" }}>
-                        <input type="checkbox" checked={someVisto} onChange={(e) => setSomeVisto(e.target.checked)} />
+                        <input type="checkbox" className="mh-switch" role="switch" checked={someVisto} onChange={(e) => setSomeVisto(e.target.checked)} />
                         Tirar do banner de quem já abriu o comunicado
                       </label>
                       <p className="soft" style={{ margin: 0, fontSize: "0.74rem", paddingLeft: "1.5rem" }}>
@@ -250,7 +250,7 @@ export function ComunicadoEditor({
             <div style={secao}>
               <p style={tituloSecao}>Botão</p>
               <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem" }}>
-                <input type="checkbox" checked={comBotao} onChange={(e) => setComBotao(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={comBotao} onChange={(e) => setComBotao(e.target.checked)} />
                 Incluir um botão de ação no comunicado
               </label>
               {comBotao && (
@@ -273,7 +273,7 @@ export function ComunicadoEditor({
             <div style={secao}>
               <p style={tituloSecao}>Quem recebe</p>
               <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem", opacity: enviado ? 0.6 : 1 }}>
-                <input type="checkbox" checked={todos} disabled={enviado} onChange={(e) => setTodos(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={todos} disabled={enviado} onChange={(e) => setTodos(e.target.checked)} />
                 Todos da empresa (respeitando as unidades escolhidas abaixo)
               </label>
               <fieldset disabled={enviado} style={{ border: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.8rem", opacity: enviado ? 0.6 : 1 }}>
@@ -317,11 +317,11 @@ export function ComunicadoEditor({
             <div style={secao}>
               <p style={tituloSecao}>Envio</p>
               <label style={{ display: "inline-flex", alignItems: "flex-start", gap: "0.45rem", fontSize: "0.86rem", opacity: enviado ? 0.6 : 1 }}>
-                <input type="checkbox" checked={destaque} disabled={enviado} onChange={(e) => setDestaque(e.target.checked)} style={{ marginTop: 3 }} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={destaque} disabled={enviado} onChange={(e) => setDestaque(e.target.checked)} style={{ marginTop: 3 }} />
                 <span>Destaque: abre sozinho na próxima vez que a pessoa entrar no sistema (uma vez por pessoa)</span>
               </label>
               <label style={{ display: "inline-flex", alignItems: "flex-start", gap: "0.45rem", fontSize: "0.86rem", opacity: enviado ? 0.6 : 1 }}>
-                <input type="checkbox" checked={porEmail} disabled={enviado} onChange={(e) => setPorEmail(e.target.checked)} style={{ marginTop: 3 }} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={porEmail} disabled={enviado} onChange={(e) => setPorEmail(e.target.checked)} style={{ marginTop: 3 }} />
                 <span>Enviar também por e-mail (para quem tem e-mail cadastrado; a imagem do banner não vai no e-mail)</span>
               </label>
             </div>

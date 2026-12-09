@@ -376,7 +376,7 @@ export function FeriasSolicitarDialog({
           {modo === "lancar" && ehDp && (
             <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "0.7rem 0.8rem" }}>
               <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem", cursor: "pointer" }}>
-                <input type="checkbox" checked={dobro} onChange={(e) => setDobro(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={dobro} onChange={(e) => setDobro(e.target.checked)} />
                 Férias em dobro (o gozo termina depois do prazo de concessão)
               </label>
               {dobro && (
@@ -399,7 +399,7 @@ export function FeriasSolicitarDialog({
           {modo === "lancar" && ehDp && (
             <div style={{ border: "1px solid var(--border)", borderRadius: 10, padding: "0.7rem 0.8rem" }}>
               <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem", cursor: "pointer" }}>
-                <input type="checkbox" checked={excecao} onChange={(e) => setExcecao(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={excecao} onChange={(e) => setExcecao(e.target.checked)} />
                 Exceção à regra: férias antes de completar o período aquisitivo
               </label>
               {excecao && (
@@ -526,7 +526,7 @@ export function FeriasSolicitarDialog({
                 }}
               >
                 <input
-                  type="checkbox" checked={p.decimo} disabled={decimoTravado}
+                  type="checkbox" className="mh-switch" role="switch" checked={p.decimo} disabled={decimoTravado}
                   onChange={(e) => mudar(i, { decimo: e.target.checked })}
                 />
                 Adiantar a 1ª parcela do 13º junto destas férias

@@ -313,7 +313,7 @@ function MaterialForm({
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: "0.8rem" }}>
         <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem" }}>
-          <input type="checkbox" checked={obrigatorio} onChange={(e) => setObrigatorio(e.target.checked)} />
+          <input type="checkbox" className="mh-switch" role="switch" checked={obrigatorio} onChange={(e) => setObrigatorio(e.target.checked)} />
           Obrigatório para concluir
         </label>
         {ehVideo && (

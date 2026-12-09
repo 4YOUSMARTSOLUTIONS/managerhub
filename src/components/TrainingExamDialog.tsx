@@ -237,7 +237,7 @@ function ExamForm({
             onChange={(e) => setTentativas(e.target.value)}
           />
           <label style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.74rem", marginTop: "0.3rem" }} className="soft">
-            <input type="checkbox" checked={semLimiteTentativas} onChange={(e) => setSemLimite(e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={semLimiteTentativas} onChange={(e) => setSemLimite(e.target.checked)} />
             Sem limite
           </label>
         </div>
@@ -464,7 +464,7 @@ function Marcador({
 }) {
   return (
     <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem" }}>
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" className="mh-switch" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
       {label}
     </label>
   );

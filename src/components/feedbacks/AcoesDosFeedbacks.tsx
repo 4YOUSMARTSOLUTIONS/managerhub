@@ -320,7 +320,7 @@ export function AcoesView({ actions, sessions, feedbacks, roster, currentUserId,
         )}
         {(visao === "minhas" || pessoa) && (
           <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem", cursor: "pointer" }}>
-            <input type="checkbox" checked={soAbertas} onChange={(e) => setSoAbertas(e.target.checked)} /> Só as em aberto
+            <input type="checkbox" className="mh-switch" role="switch" checked={soAbertas} onChange={(e) => setSoAbertas(e.target.checked)} /> Só as em aberto
           </label>
         )}
         {canManage && (

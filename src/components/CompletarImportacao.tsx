@@ -186,7 +186,7 @@ export function CompletarImportacao({
           equipe precisa ainda do perfil de acesso, definido por um administrador na ficha.
         </p>
         <label style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontSize: "0.8rem", marginTop: "0.5rem", cursor: "pointer" }}>
-          <input type="checkbox" checked={lembrar} disabled={disabled} onChange={(e) => onLembrar(e.target.checked)} />
+          <input type="checkbox" className="mh-switch" role="switch" checked={lembrar} disabled={disabled} onChange={(e) => onLembrar(e.target.checked)} />
           Guardar como regra o que eu escolher para função ou subsetor que ainda não tem regra
         </label>
       </div>

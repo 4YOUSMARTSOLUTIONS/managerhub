@@ -224,7 +224,7 @@ export function ImportarChamadosDialog() {
             {comSenha > 0 && (
               <div style={{ background: "var(--mh-warning-soft)", borderRadius: 8, padding: "0.6rem 0.7rem", fontSize: "0.8rem" }}>
                 <label style={{ display: "flex", gap: "0.45rem", alignItems: "flex-start", cursor: "pointer" }}>
-                  <input type="checkbox" checked={cobrirSenhas} onChange={(e) => setCobrirSenhas(e.target.checked)} style={{ marginTop: 2 }} />
+                  <input type="checkbox" className="mh-switch" role="switch" checked={cobrirSenhas} onChange={(e) => setCobrirSenhas(e.target.checked)} style={{ marginTop: 2 }} />
                   <span>
                     <strong>Cobrir as senhas escritas nas mensagens.</strong> {num(comSenha)} chamados parecem ter senha
                     na conversa. Marcado, o valor entra como ••••••. A detecção é automática e pode deixar passar

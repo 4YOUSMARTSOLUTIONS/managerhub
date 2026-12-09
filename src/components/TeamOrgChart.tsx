@@ -348,7 +348,7 @@ export function TeamOrgChart({ members, raiz }: { members: TeamMember[]; raiz: T
 
         {inativos > 0 && (
           <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem" }}>
-            <input type="checkbox" checked={ocultarInativos} onChange={(e) => setOcultarInativos(e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={ocultarInativos} onChange={(e) => setOcultarInativos(e.target.checked)} />
             Ocultar inativos
           </label>
         )}

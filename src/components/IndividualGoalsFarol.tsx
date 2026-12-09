@@ -1635,7 +1635,7 @@ function CampoEvidenciaObrigatoria({ valor, onChange }: { valor: boolean; onChan
   return (
     <div>
       <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer" }}>
-        <input type="checkbox" checked={valor} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }} />
+        <input type="checkbox" className="mh-switch" role="switch" checked={valor} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }} />
         <span>
           <span style={{ fontSize: "0.88rem", fontWeight: 600 }}>Exigir evidência do atingimento</span>
           <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>

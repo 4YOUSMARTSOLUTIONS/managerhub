@@ -293,7 +293,7 @@ export function AbsencesManager({
               {aceitaSemRetorno(rascunho.kind) && (
                 <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", marginTop: "0.35rem", fontSize: "0.8rem" }}>
                   <input
-                    type="checkbox" checked={semRetorno}
+                    type="checkbox" className="mh-switch" role="switch" checked={semRetorno}
                     onChange={(e) => setRascunho((r) => (r ? { ...r, endDate: e.target.checked ? SEM_RETORNO : r.startDate } : r))}
                   />
                   Sem data de retorno
@@ -307,7 +307,7 @@ export function AbsencesManager({
           </div>
 
           <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", marginTop: "0.8rem", fontSize: "0.85rem" }}>
-            <input type="checkbox" checked={rascunho.discountsRv} onChange={(e) => setRascunho((r) => (r ? { ...r, discountsRv: e.target.checked } : r))} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={rascunho.discountsRv} onChange={(e) => setRascunho((r) => (r ? { ...r, discountsRv: e.target.checked } : r))} />
             Desconta da remuneração variável
           </label>
 

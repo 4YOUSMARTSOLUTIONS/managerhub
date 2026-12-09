@@ -327,7 +327,7 @@ export function SegCatalogoManager({
             {kind === "meio" && (
               <label style={{ display: "flex", gap: "0.5rem", alignItems: "center", cursor: "pointer", alignSelf: "end", paddingBottom: "0.4rem" }}>
                 <input
-                  type="checkbox" checked={rascunho.tem_veiculo}
+                  type="checkbox" className="mh-switch" role="switch" checked={rascunho.tem_veiculo}
                   onChange={(e) => setRascunho((r) => (r ? { ...r, tem_veiculo: e.target.checked } : r))}
                 />
                 <span style={{ fontSize: "0.82rem" }}>

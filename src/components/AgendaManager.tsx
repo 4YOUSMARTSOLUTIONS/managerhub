@@ -542,7 +542,7 @@ export function AgendaManager(props: {
             )}
             {isAdmin && (
               <label style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem" }} className="soft">
-                <input type="checkbox" checked={showAllTeam} onChange={(e) => setShowAllTeam(e.target.checked)} />
+                <input type="checkbox" className="mh-switch" role="switch" checked={showAllTeam} onChange={(e) => setShowAllTeam(e.target.checked)} />
                 Ver todos
               </label>
             )}

@@ -310,7 +310,7 @@ export function SegAcaoDialog({
               }}
             >
               <input
-                type="checkbox" checked={vincular} style={{ marginTop: 3 }}
+                type="checkbox" className="mh-switch" role="switch" checked={vincular} style={{ marginTop: 3 }}
                 onChange={(e) => setVincular(e.target.checked)}
               />
               <span style={{ fontSize: "0.8rem" }}>

@@ -360,7 +360,7 @@ export function TrainingDialog({
           {unidadesDoEscopo.length > 1 && (
             <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem" }}>
               <input
-                type="checkbox"
+                type="checkbox" className="mh-switch" role="switch"
                 checked={mesmoResponsavel}
                 onChange={(e) => setMesmoResponsavel(e.target.checked)}
               />
@@ -465,7 +465,7 @@ export function TrainingDialog({
                   <span style={{ fontSize: "0.86rem", fontWeight: 600, flex: 1 }}>{nomeDaRegra(r)}</span>
                   <label style={{ display: "flex", alignItems: "center", gap: "0.35rem", fontSize: "0.8rem" }}>
                     <input
-                      type="checkbox"
+                      type="checkbox" className="mh-switch" role="switch"
                       checked={r.mandatory}
                       onChange={(e) => setRegras(regras.map((x, j) => j === i ? { ...x, mandatory: e.target.checked } : x))}
                     />
@@ -480,7 +480,7 @@ export function TrainingDialog({
           )}
 
           <label style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.85rem" }}>
-            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
+            <input type="checkbox" className="mh-switch" role="switch" checked={active} onChange={(e) => setActive(e.target.checked)} />
             Treinamento ativo
           </label>
 

@@ -31,7 +31,7 @@ function Check({ checked, onChange, children, disabled, dica }: {
 }) {
   return (
     <label style={{ display: "flex", alignItems: "flex-start", gap: "0.55rem", cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.55 : 1 }}>
-      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }} />
+      <input type="checkbox" className="mh-switch" role="switch" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} style={{ marginTop: 3 }} />
       <span>
         <span style={{ fontSize: "0.88rem", fontWeight: 600 }}>{children}</span>
         {dica && <span className="soft" style={{ display: "block", fontSize: "0.78rem", marginTop: 2 }}>{dica}</span>}

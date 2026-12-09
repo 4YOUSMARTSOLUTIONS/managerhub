@@ -307,7 +307,7 @@ export function EmployeeDialog({
                     Combina com qualquer tipo de usuário: a pessoa do DP que também
                     chefia gente fica Gestor e marca isto. */}
                 <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
-                  <input type="checkbox" name="is_hr" value="1" defaultChecked={employee?.isHr ?? false} style={{ marginTop: 3 }} />
+                  <input type="checkbox" className="mh-switch" role="switch" name="is_hr" value="1" defaultChecked={employee?.isHr ?? false} style={{ marginTop: 3 }} />
                   <span>
                     <strong>Departamento Pessoal</strong>
                     <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
@@ -319,7 +319,7 @@ export function EmployeeDialog({
                 </label>
                 {/* Área de Gente (LUIZ, 19/11/2026): enxerga o mesmo que o DP, sem agir */}
                 <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
-                  <input type="checkbox" name="is_gente" value="1" defaultChecked={employee?.isGente ?? false} style={{ marginTop: 3 }} />
+                  <input type="checkbox" className="mh-switch" role="switch" name="is_gente" value="1" defaultChecked={employee?.isGente ?? false} style={{ marginTop: 3 }} />
                   <span>
                     <strong>Área de Gente</strong>
                     <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
@@ -330,7 +330,7 @@ export function EmployeeDialog({
                   </span>
                 </label>
                 <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
-                  <input type="checkbox" name="is_training_manager" value="1" defaultChecked={employee?.isTrainingManager ?? false} style={{ marginTop: 3 }} />
+                  <input type="checkbox" className="mh-switch" role="switch" name="is_training_manager" value="1" defaultChecked={employee?.isTrainingManager ?? false} style={{ marginTop: 3 }} />
                   <span>
                     <strong>Gestão de treinamentos</strong>
                     <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
@@ -343,7 +343,7 @@ export function EmployeeDialog({
                     Libera só a blitz (no banco, `pode_avaliar_blitz`), sem
                     relatos nem acidentes, que são da Equipe de segurança. */}
                 <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
-                  <input type="checkbox" name="is_avaliador_blitz" value="1" defaultChecked={employee?.isAvaliadorBlitz ?? false} style={{ marginTop: 3 }} />
+                  <input type="checkbox" className="mh-switch" role="switch" name="is_avaliador_blitz" value="1" defaultChecked={employee?.isAvaliadorBlitz ?? false} style={{ marginTop: 3 }} />
                   <span>
                     <strong>Avaliador da blitz de trajeto</strong>
                     <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
@@ -356,7 +356,7 @@ export function EmployeeDialog({
                     do comercial sem ser do DP. A trava é no banco: só o próprio
                     setor, e o gestor novo também do setor (`equipe_transferir`). */}
                 <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
-                  <input type="checkbox" name="is_ajusta_equipe" value="1" defaultChecked={employee?.isAjustaEquipe ?? false} style={{ marginTop: 3 }} />
+                  <input type="checkbox" className="mh-switch" role="switch" name="is_ajusta_equipe" value="1" defaultChecked={employee?.isAjustaEquipe ?? false} style={{ marginTop: 3 }} />
                   <span>
                     <strong>Ajusta equipes do setor</strong>
                     <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
@@ -370,7 +370,7 @@ export function EmployeeDialog({
                     sem ser gestor. A trava é no banco (`ausentes_em`), e só owner/admin
                     concedem (so_administracao_concede_ve_ausentes). */}
                 <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
-                  <input type="checkbox" name="is_ve_ausentes" value="1" defaultChecked={employee?.isVeAusentes ?? false} style={{ marginTop: 3 }} />
+                  <input type="checkbox" className="mh-switch" role="switch" name="is_ve_ausentes" value="1" defaultChecked={employee?.isVeAusentes ?? false} style={{ marginTop: 3 }} />
                   <span>
                     <strong>Vê os ausentes do momento</strong>
                     <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
@@ -490,7 +490,7 @@ export function EmployeeDialog({
                 estava na tela. Owner, admin e DP marcam (trava no banco). */}
             <input type="hidden" name="fora_da_folha_presente" value="1" />
             <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
-              <input type="checkbox" name="fora_da_folha" value="1" defaultChecked={employee?.foraDaFolha ?? false} style={{ marginTop: 3 }} />
+              <input type="checkbox" className="mh-switch" role="switch" name="fora_da_folha" value="1" defaultChecked={employee?.foraDaFolha ?? false} style={{ marginTop: 3 }} />
               <span>
                 <strong>Fora da folha</strong>
                 <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>

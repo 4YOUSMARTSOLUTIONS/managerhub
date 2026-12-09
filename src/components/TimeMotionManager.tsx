@@ -151,7 +151,7 @@ export function TimeMotionManager(props: {
         )}
         {isAdmin && (
           <label className="soft" style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.82rem" }}>
-            <input type="checkbox" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Ver todos
+            <input type="checkbox" className="mh-switch" role="switch" checked={showAll} onChange={(e) => setShowAll(e.target.checked)} /> Ver todos
           </label>
         )}
       </div>

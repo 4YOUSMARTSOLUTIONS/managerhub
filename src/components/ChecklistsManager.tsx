@@ -453,7 +453,7 @@ function ChecklistBuilderDialog({ mode, row, departments, subdepartments, positi
       </div>
       <div>
         <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", cursor: "pointer", fontSize: "0.88rem" }}>
-          <input type="checkbox" checked={autoOpenTasks} onChange={(e) => setAutoOpenTasks(e.target.checked)} />
+          <input type="checkbox" className="mh-switch" role="switch" checked={autoOpenTasks} onChange={(e) => setAutoOpenTasks(e.target.checked)} />
           Abrir tarefa automaticamente para itens “Não conforme”
         </label>
         <div className="soft" style={{ fontSize: "0.75rem", marginTop: "0.25rem" }}>
@@ -493,18 +493,18 @@ function ChecklistBuilderDialog({ mode, row, departments, subdepartments, positi
                 <input className="input" placeholder={it.type === "nota" ? "Escala separada por vírgula (ex.: 1, 2, 3, 4, 5)" : "Opções separadas por vírgula"} value={it.optionsText} onChange={(e) => upItem(it.key, { optionsText: e.target.value })} />
               )}
               <div style={{ display: "flex", gap: "1rem", fontSize: "0.82rem", flexWrap: "wrap" }}>
-                <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={it.required} onChange={(e) => upItem(it.key, { required: e.target.checked })} /> Obrigatório</label>
+                <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" className="mh-switch" role="switch" checked={it.required} onChange={(e) => upItem(it.key, { required: e.target.checked })} /> Obrigatório</label>
                 {/* desligar "permitir foto" também derruba a exigência de foto (não dá p/ exigir o que não é permitido) */}
-                <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={it.allowPhoto} onChange={(e) => upItem(it.key, e.target.checked ? { allowPhoto: true } : { allowPhoto: false, requirePhotoOnNc: false })} /> Permitir foto</label>
+                <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" className="mh-switch" role="switch" checked={it.allowPhoto} onChange={(e) => upItem(it.key, e.target.checked ? { allowPhoto: true } : { allowPhoto: false, requirePhotoOnNc: false })} /> Permitir foto</label>
                 {(it.type === "conformidade" || it.type === "sim_nao") && (
-                  <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={it.allowNa} onChange={(e) => upItem(it.key, { allowNa: e.target.checked })} /> Permitir {it.type === "conformidade" ? "N.A." : "N/A"}</label>
+                  <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" className="mh-switch" role="switch" checked={it.allowNa} onChange={(e) => upItem(it.key, { allowNa: e.target.checked })} /> Permitir {it.type === "conformidade" ? "N.A." : "N/A"}</label>
                 )}
                 {(it.type === "conformidade" || it.type === "sim_nao") && (
-                  <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={it.requireNoteOnNc} onChange={(e) => upItem(it.key, { requireNoteOnNc: e.target.checked })} /> Exigir observação se {it.type === "conformidade" ? "não conforme" : "“Não”"}</label>
+                  <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" className="mh-switch" role="switch" checked={it.requireNoteOnNc} onChange={(e) => upItem(it.key, { requireNoteOnNc: e.target.checked })} /> Exigir observação se {it.type === "conformidade" ? "não conforme" : "“Não”"}</label>
                 )}
                 {/* exigir foto liga "permitir foto" junto, então a opção fica sempre disponível */}
                 {(it.type === "conformidade" || it.type === "sim_nao") && (
-                  <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" checked={it.requirePhotoOnNc} onChange={(e) => upItem(it.key, e.target.checked ? { requirePhotoOnNc: true, allowPhoto: true } : { requirePhotoOnNc: false })} /> Exigir foto se {it.type === "conformidade" ? "não conforme" : "“Não”"}</label>
+                  <label style={{ display: "flex", gap: "0.3rem", alignItems: "center", cursor: "pointer" }}><input type="checkbox" className="mh-switch" role="switch" checked={it.requirePhotoOnNc} onChange={(e) => upItem(it.key, e.target.checked ? { requirePhotoOnNc: true, allowPhoto: true } : { requirePhotoOnNc: false })} /> Exigir foto se {it.type === "conformidade" ? "não conforme" : "“Não”"}</label>
                 )}
               </div>
             </div>
@@ -1011,7 +1011,7 @@ function TasksView({ tasks, currentUserId, onOpen }: { tasks: TaskRow[]; current
           </select>
         </div>
         <label style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", fontSize: "0.85rem", cursor: "pointer" }}>
-          <input type="checkbox" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Só as minhas
+          <input type="checkbox" className="mh-switch" role="switch" checked={mine} onChange={(e) => setMine(e.target.checked)} /> Só as minhas
         </label>
       </div>
       {filtered.length === 0 ? <EmptyState title="Nenhuma tarefa" description="Não conformidades em checklists geram tarefas automaticamente aqui." /> : (

@@ -68,7 +68,7 @@ export function MyTasksView({ tarefas, hoje }: { tarefas: MinhaTarefa[]; hoje: s
         <button type="button" className={`btn btn-xs ${!porQuadro ? "btn-primary" : "btn-ghost"}`} onClick={() => setPorQuadro(false)}>Progresso</button>
         <button type="button" className={`btn btn-xs ${porQuadro ? "btn-primary" : "btn-ghost"}`} onClick={() => setPorQuadro(true)}>Quadro</button>
         <label style={{ marginLeft: "auto", display: "inline-flex", gap: "0.35rem", alignItems: "center", fontSize: "0.82rem", cursor: "pointer" }}>
-          <input type="checkbox" checked={mostrarConcluidas} onChange={(e) => setMostrarConcluidas(e.target.checked)} />
+          <input type="checkbox" className="mh-switch" role="switch" checked={mostrarConcluidas} onChange={(e) => setMostrarConcluidas(e.target.checked)} />
           Mostrar concluídas
         </label>
       </div>

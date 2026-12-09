@@ -247,7 +247,7 @@ export function AgendaBuilderDialog({
 
           {!isSelf && !imprevistos && (
             <label style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem" }}>
-              <input type="checkbox" checked={canEdit} onChange={(e) => setCanEdit(e.target.checked)} />
+              <input type="checkbox" className="mh-switch" role="switch" checked={canEdit} onChange={(e) => setCanEdit(e.target.checked)} />
               Permitir que o responsável edite as tarefas desta agenda
             </label>
           )}
