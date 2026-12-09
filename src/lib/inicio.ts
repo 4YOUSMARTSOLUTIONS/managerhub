@@ -4,7 +4,13 @@
  * hidratação.
  */
 
-export type ParaVoce = { acoesAtrasadas: number; acoesNoPrazo: number; comunicadosNaoVistos: number };
+export type ParaVoce = {
+  acoesAtrasadas: number;
+  acoesNoPrazo: number;
+  comunicadosNaoVistos: number;
+  /** entrevistas de absenteísmo do gestor (09/12/2026) */
+  entrevistas?: { pendentes: number; atrasadas: number };
+};
 
 export type ReuniaoProxima = { id: string; nome: string; quando: string; online: boolean };
 

@@ -1,4 +1,7 @@
 import { requireContext, getMembers, effectiveUnitFilter } from "@/lib/tenant";
+import { EntrevistasDeAbsenteismo } from "@/components/absenteismo/EntrevistasDeAbsenteismo";
+import { listarEntrevistas } from "@/lib/actions/entrevistas";
+import { limitesDoMes } from "@/lib/entrevistas";
 import { createClient } from "@/lib/supabase/server";
 import type { Cruzamento } from "@/lib/absenteismo-cruzamento";
 import { minhaEquipe } from "@/lib/team";
@@ -86,6 +89,13 @@ export default async function AbsenteismosPage({
   }
 
   const unidades = effectiveUnitFilter(unitScope);
+
+  // Entrevista de absenteísmo (LUIZ, 09/12/2026): o mês corrente pelo dia do
+  // retorno, mais todas as pendentes; o número da aba é o que a pessoa tem a fazer
+  const mesAtual = hoje.slice(0, 7);
+  const { de: deMes, ate: ateMes } = limitesDoMes(mesAtual);
+  const entrevistasP = listarEntrevistas(deMes, ateMes);
+
   let lista = supabase
     .from("absenteismo_lancamentos")
     .select("*")
@@ -307,7 +317,19 @@ export default async function AbsenteismosPage({
         // o histórico do ponto só para quem vê a aba (DP e Área de Gente)
         historicoPonto={abonos ? historicoPonto : null}
         abaAusentes={abaAusentes}
-        abaInicial={(await searchParams).aba === "abonos" && abonos ? "abonos" : (await searchParams).aba === "ausentes" ? "ausentes" : undefined}
+        abaEntrevistas={await (async () => {
+          const r = await entrevistasP;
+          const dados = "error" in r ? { link: null, ligado: false, itens: [] } : r;
+          const aFazer = dados.itens.filter((e) => e.status === "pendente" && e.podeMarcar
+            && (!unidades || !e.unidadeId || unidades.includes(e.unidadeId))).length;
+          return {
+            label: `Entrevistas (${aFazer})`,
+            content: <EntrevistasDeAbsenteismo inicial={dados} mesInicial={mesAtual} hoje={hoje} unidades={unidades} />,
+          };
+        })()}
+        abaInicial={(await searchParams).aba === "abonos" && abonos ? "abonos"
+          : (await searchParams).aba === "ausentes" ? "ausentes"
+          : (await searchParams).aba === "entrevistas" ? "entrevistas" : undefined}
         // "Abrir o lançamento" do e-mail (LUIZ, 08/12/2026); quem não alcança o
         // lançamento (RLS) simplesmente não o encontra na lista e fica nela
         lancamentoInicial={/^[0-9a-f-]{36}$/i.test((await searchParams).lancamento ?? "") ? (await searchParams).lancamento : undefined}

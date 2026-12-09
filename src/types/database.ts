@@ -809,9 +809,9 @@ export type Database = {
       // mesma faixa de redutor. As flags `requires_*` dizem o que o gestor terá
       // de preencher na confirmação.
       absence_types: {
-        Row: { id: string; tenant_id: string; name: string; description: string | null; kind: Database["public"]["Enums"]["absence_kind"]; requires_document: boolean; requires_medical: boolean; requires_companion: boolean; requires_kinship: boolean; discounts_rv_default: boolean; counts_as_absenteeism: boolean; active: boolean; sort: number; abono: boolean; compensacao: boolean; created_at: string; updated_at: string }
-        Insert: { id?: string; tenant_id: string; name: string; description?: string | null; kind: Database["public"]["Enums"]["absence_kind"]; requires_document?: boolean; requires_medical?: boolean; requires_companion?: boolean; requires_kinship?: boolean; discounts_rv_default?: boolean; counts_as_absenteeism?: boolean; active?: boolean; sort?: number; abono?: boolean; compensacao?: boolean; created_at?: string; updated_at?: string }
-        Update: { id?: string; tenant_id?: string; name?: string; description?: string | null; kind?: Database["public"]["Enums"]["absence_kind"]; requires_document?: boolean; requires_medical?: boolean; requires_companion?: boolean; requires_kinship?: boolean; discounts_rv_default?: boolean; counts_as_absenteeism?: boolean; active?: boolean; sort?: number; abono?: boolean; compensacao?: boolean; created_at?: string; updated_at?: string }
+        Row: { id: string; tenant_id: string; name: string; description: string | null; kind: Database["public"]["Enums"]["absence_kind"]; requires_document: boolean; requires_medical: boolean; requires_companion: boolean; requires_kinship: boolean; discounts_rv_default: boolean; counts_as_absenteeism: boolean; active: boolean; sort: number; abono: boolean; compensacao: boolean; exige_entrevista: boolean; created_at: string; updated_at: string }
+        Insert: { id?: string; tenant_id: string; name: string; description?: string | null; kind: Database["public"]["Enums"]["absence_kind"]; requires_document?: boolean; requires_medical?: boolean; requires_companion?: boolean; requires_kinship?: boolean; discounts_rv_default?: boolean; counts_as_absenteeism?: boolean; active?: boolean; sort?: number; abono?: boolean; compensacao?: boolean; exige_entrevista?: boolean; created_at?: string; updated_at?: string }
+        Update: { id?: string; tenant_id?: string; name?: string; description?: string | null; kind?: Database["public"]["Enums"]["absence_kind"]; requires_document?: boolean; requires_medical?: boolean; requires_companion?: boolean; requires_kinship?: boolean; discounts_rv_default?: boolean; counts_as_absenteeism?: boolean; active?: boolean; sort?: number; abono?: boolean; compensacao?: boolean; exige_entrevista?: boolean; created_at?: string; updated_at?: string }
         Relationships: []
       }
       // ---- chat interno ----
@@ -2183,6 +2183,13 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      // Entrevista de absenteísmo (09/12/2026): sem grant; o servidor lê com o cliente de serviço
+      absenteismo_config: {
+        Row: { tenant_id: string; entrevista_link: string | null; entrevista_desde: string | null; updated_at: string; updated_by: string | null }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       feed_regras_aceite: {
         Row: { tenant_id: string; user_id: string; versao: number; aceito_em: string }
         Insert: never
@@ -2605,6 +2612,13 @@ export type Database = {
       feed_publicar: { Args: { p_tenant: string; p_texto: string; p_tipo: string; p_midias: string[]; p_reconhecidos: string[]; p_marcados: string[]; p_mencoes: string[] }; Returns: string }
       feed_editar: { Args: { p_post: string; p_texto: string; p_marcados: string[]; p_mencoes: string[] }; Returns: undefined }
       feed_desmarcar: { Args: { p_post: string }; Returns: undefined }
+      // Entrevista de absenteísmo (09/12/2026)
+      absenteismo_entrevistas_lista: { Args: { p_tenant: string; p_de: string; p_ate: string }; Returns: Json }
+      absenteismo_entrevista_registrar: { Args: { p_id: string; p_data: string }; Returns: undefined }
+      absenteismo_entrevista_desfazer: { Args: { p_id: string }; Returns: undefined }
+      absenteismo_entrevista_dispensar: { Args: { p_id: string; p_motivo: string }; Returns: undefined }
+      absenteismo_entrevista_link_salvar: { Args: { p_tenant: string; p_link: string }; Returns: undefined }
+      absenteismo_entrevistas_pegar: { Args: { p_segredo: string }; Returns: Json }
       // "Ver como" (09/12/2026): só o Proprietário, 30 min, somente leitura
       ver_como_iniciar: { Args: { p_tenant: string; p_alvo: string }; Returns: string }
       ver_como_encerrar: { Args: { p_token: string }; Returns: undefined }

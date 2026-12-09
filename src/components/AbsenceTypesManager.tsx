@@ -24,6 +24,8 @@ export type TipoAbsenteismoRow = {
   requiresKinship: boolean;
   discountsRvDefault: boolean;
   countsAsAbsenteeism: boolean;
+  /** Entrevista de absenteísmo da AMBEV no retorno (LUIZ, 09/12/2026) */
+  exigeEntrevista: boolean;
   active: boolean;
   /** o motivo dos dias abonados (LUIZ, 26/11/2026): sempre Falta, sem documento, sempre abonado */
   abono?: boolean;
@@ -42,13 +44,14 @@ type Rascunho = {
   requiresKinship: boolean;
   discountsRvDefault: boolean;
   countsAsAbsenteeism: boolean;
+  exigeEntrevista: boolean;
 };
 
 const vazio: Rascunho = {
   name: "", description: "", kind: "atestado",
   requiresDocument: true, requiresMedical: true,
   requiresCompanion: false, requiresKinship: false,
-  discountsRvDefault: false, countsAsAbsenteeism: true,
+  discountsRvDefault: false, countsAsAbsenteeism: true, exigeEntrevista: false,
 };
 
 /**
@@ -100,6 +103,7 @@ export function AbsenceTypesManager({
         requiresKinship: rascunho.requiresKinship,
         discountsRvDefault: rascunho.discountsRvDefault,
         countsAsAbsenteeism: rascunho.countsAsAbsenteeism,
+        exigeEntrevista: rascunho.exigeEntrevista,
       });
       if (r.error) { setErro(r.error); return; }
       setRascunho(null);
@@ -135,6 +139,7 @@ export function AbsenceTypesManager({
     else partes.push("Anexo opcional");
     if (t.requiresCompanion) partes.push("pede quem foi o acompanhado");
     if (t.requiresKinship) partes.push("pede o parentesco do falecido");
+    if (t.exigeEntrevista) partes.push("entrevista de absenteísmo no retorno");
     return partes.join("; ");
   };
 
@@ -255,6 +260,14 @@ export function AbsenceTypesManager({
               />
               Conta como absenteísmo no indicador
             </label>
+            <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}
+              title="No retorno do colaborador, o gestor faz a Entrevista de absenteísmo no sistema da AMBEV e marca no Manager HUB">
+              <input
+                type="checkbox" checked={rascunho.exigeEntrevista}
+                onChange={(e) => setRascunho((r) => (r ? { ...r, exigeEntrevista: e.target.checked } : r))}
+              />
+              Exige entrevista de absenteísmo no retorno
+            </label>
           </div>
 
           {kindsComRedutor.includes(rascunho.kind) ? (
@@ -336,6 +349,7 @@ export function AbsenceTypesManager({
                             requiresKinship: t.requiresKinship,
                             discountsRvDefault: t.discountsRvDefault,
                             countsAsAbsenteeism: t.countsAsAbsenteeism,
+                            exigeEntrevista: t.exigeEntrevista,
                           });
                         }}
                       >

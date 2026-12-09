@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { APP_URL } from "@/lib/app-url";
-import { montarResumoAbsenteismo, type AusenteDoResumo, type ItemDoResumo } from "@/lib/absenteismo-email";
+import { montarResumoAbsenteismo, type AusenteDoResumo, type EntrevistaDoResumo, type ItemDoResumo } from "@/lib/absenteismo-email";
 import { sendMail } from "@/lib/mailer";
 import { getPlatformResend } from "@/lib/platform-integrations";
 import { createServiceClient } from "@/lib/supabase/admin";
@@ -26,7 +26,7 @@ type ResumoDoBanco = {
   /** o dia (AAAA-MM-DD) e o horário do envio */
   dia: string;
   ate: string;
-  para: { email: string; nome: string | null; motivo: string; sinalizados: ItemDoResumo[]; ausentes: AusenteDoResumo[] }[];
+  para: { email: string; nome: string | null; motivo: string; sinalizados: ItemDoResumo[]; ausentes: AusenteDoResumo[]; entrevistas?: EntrevistaDoResumo[] }[];
 };
 
 export async function POST(req: NextRequest) {
@@ -56,6 +56,7 @@ export async function POST(req: NextRequest) {
     for (const p of r.para) {
       const m = montarResumoAbsenteismo({
         empresa: r.empresa, dia: r.dia, ate: r.ate, motivo: p.motivo, sinalizados: p.sinalizados, ausentes: p.ausentes,
+        entrevistas: p.entrevistas ?? [],
       }, APP_URL);
       const envio = await sendMail({
         apiKey, to: [p.email], subject: m.assunto, html: m.html, text: m.texto,

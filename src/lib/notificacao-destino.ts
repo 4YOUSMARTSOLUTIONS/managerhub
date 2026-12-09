@@ -36,6 +36,7 @@ export function destinoDaNotificacao(n: {
   if (n.type.startsWith("punicao_")) return "/punicoes";
   // abono ou compensação para lançar (ou retirar) no ponto: a aba da Área de Gente
   if (n.type === "absenteismo_ponto") return "/absenteismos?aba=abonos";
+  if (n.type.startsWith("absenteismo_entrevista")) return "/absenteismos?aba=entrevistas";
   if (n.type.startsWith("absenteismo_")) return "/absenteismos";
   // ações dos feedbacks (check de ações, 08/12/2026)
   if (n.type.startsWith("pdi_")) return "/feedbacks?aba=acoes";

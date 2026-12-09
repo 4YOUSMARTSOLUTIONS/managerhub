@@ -1,4 +1,5 @@
 import { verComoAtivo } from "@/lib/auth-cache";
+import { createServiceClient } from "@/lib/supabase/admin";
 import { requireContext, effectiveUnitFilter } from "@/lib/tenant";
 import { exigirTelaBase } from "@/lib/module-gate";
 import { createClient } from "@/lib/supabase/server";
@@ -38,6 +39,7 @@ import { SanctionsManager, type SanctionRow } from "@/components/SanctionsManage
 import { InfractionTypesManager, type InfracaoRow } from "@/components/InfractionTypesManager";
 import { AbsenceTypesManager, type TipoAbsenteismoRow } from "@/components/AbsenceTypesManager";
 import { AbsenteismoRecipientsManager, type DestinatarioRow, type PessoaAlcancada } from "@/components/AbsenteismoRecipientsManager";
+import { EntrevistaConfig } from "@/components/absenteismo/EntrevistaConfig";
 import { CidTableViewer } from "@/components/CidTableViewer";
 import { SegCatalogoManager } from "@/components/SegCatalogoManager";
 import { SegEquipeManager } from "@/components/SegEquipeManager";
@@ -304,7 +306,7 @@ export default async function SettingsPage({
     em("punicoes") ? supabase.from("punicao_lancamentos").select("sanction_id").eq("tenant_id", tenant.id).not("sanction_id", "is", null) : nada,
     em("absenteismos") ? supabase
       .from("absence_types")
-      .select("id, name, description, kind, requires_document, requires_medical, requires_companion, requires_kinship, discounts_rv_default, counts_as_absenteeism, active, abono, compensacao")
+      .select("id, name, description, kind, requires_document, requires_medical, requires_companion, requires_kinship, discounts_rv_default, counts_as_absenteeism, active, abono, compensacao, exige_entrevista")
       .eq("tenant_id", tenant.id)
       .order("sort").order("name") : nada,
     // a lista de destinatários é do DP: a policy é `owner/admin/hr`, e para o
@@ -605,12 +607,18 @@ export default async function SettingsPage({
     description: i.description, severity: i.severity, active: i.active,
   }));
   const integrationFlags = await flagsP;
+  // o link do formulário da AMBEV (a tabela não abre para a chave pública)
+  const linkDaEntrevista = em("absenteismos")
+    ? ((await createServiceClient().from("absenteismo_config").select("entrevista_link").eq("tenant_id", tenant.id).maybeSingle())
+        .data as { entrevista_link: string | null } | null)?.entrevista_link ?? null
+    : null;
   const absenceTypeRows: TipoAbsenteismoRow[] = (absenceTypesData ?? []).map((t) => ({
     id: t.id, name: t.name, description: t.description, kind: t.kind,
     requiresDocument: t.requires_document, requiresMedical: t.requires_medical,
     requiresCompanion: t.requires_companion, requiresKinship: t.requires_kinship,
     discountsRvDefault: t.discounts_rv_default,
     countsAsAbsenteeism: t.counts_as_absenteeism, active: t.active, abono: t.abono, compensacao: t.compensacao,
+    exigeEntrevista: t.exige_entrevista,
   }));
   const nomeUnidade = new Map((units ?? []).map((u) => [u.id, u.name]));
   // Quem cada regra alcança hoje, e os gestores (regra_id nulo), que recebem sempre
@@ -1833,6 +1841,11 @@ export default async function SettingsPage({
                   temChaveDeEmail={integrationFlags?.hasResend ?? false}
                 />
               ),
+            },
+            {
+              id: "abs-entrevista",
+              label: "Entrevista",
+              content: <EntrevistaConfig link={linkDaEntrevista} canEdit={canEditDP} />,
             },
             {
               id: "abs-cid",

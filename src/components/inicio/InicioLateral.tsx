@@ -35,6 +35,8 @@ export function InicioLateral({
         { n: paraVoce.acoesAtrasadas, rotulo: paraVoce.acoesAtrasadas === 1 ? "ação atrasada" : "ações atrasadas", href: "/acoes", atraso: true },
         { n: paraVoce.acoesNoPrazo, rotulo: paraVoce.acoesNoPrazo === 1 ? "ação no prazo" : "ações no prazo", href: "/acoes", atraso: false },
         { n: paraVoce.comunicadosNaoVistos, rotulo: paraVoce.comunicadosNaoVistos === 1 ? "comunicado por abrir" : "comunicados por abrir", href: "/comunicados", atraso: false },
+        { n: paraVoce.entrevistas?.atrasadas ?? 0, rotulo: (paraVoce.entrevistas?.atrasadas ?? 0) === 1 ? "entrevista de absenteísmo atrasada" : "entrevistas de absenteísmo atrasadas", href: "/absenteismos?aba=entrevistas", atraso: true },
+        { n: paraVoce.entrevistas?.pendentes ?? 0, rotulo: (paraVoce.entrevistas?.pendentes ?? 0) === 1 ? "entrevista de absenteísmo a fazer" : "entrevistas de absenteísmo a fazer", href: "/absenteismos?aba=entrevistas", atraso: false },
       ].filter((p) => p.n > 0)
     : [];
 

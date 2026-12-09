@@ -93,6 +93,8 @@ export type TipoAbsenteismoInput = {
   requiresKinship: boolean;
   discountsRvDefault: boolean;
   countsAsAbsenteeism: boolean;
+  /** Entrevista de absenteísmo no retorno (09/12/2026) */
+  exigeEntrevista?: boolean;
 };
 
 export async function saveAbsenceType(input: TipoAbsenteismoInput): Promise<ActionState> {
@@ -117,6 +119,7 @@ export async function saveAbsenceType(input: TipoAbsenteismoInput): Promise<Acti
       requires_kinship: input.requiresKinship,
       discounts_rv_default: input.discountsRvDefault,
       counts_as_absenteeism: input.countsAsAbsenteeism,
+      exige_entrevista: !!input.exigeEntrevista,
       updated_at: new Date().toISOString(),
     };
 

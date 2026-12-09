@@ -659,6 +659,20 @@ export type AusenteDoResumo = {
   ate: string | null;
 };
 
+/** Uma entrevista de absenteísmo já atrasada (09/12/2026). */
+export type EntrevistaDoResumo = {
+  id: string;
+  nome: string | null;
+  matricula: string | null;
+  setor: string | null;
+  unidade: string | null;
+  gestor: string | null;
+  motivo: string | null;
+  /** AAAA-MM-DD */
+  retorno: string;
+  prazo: string;
+};
+
 export type ResumoDoDia = {
   empresa: string;
   /** o dia do resumo (AAAA-MM-DD) e o horário do envio (instante) */
@@ -668,6 +682,8 @@ export type ResumoDoDia = {
   motivo: string;
   sinalizados: ItemDoResumo[];
   ausentes: AusenteDoResumo[];
+  /** entrevistas de absenteísmo atrasadas no alcance de quem recebe */
+  entrevistas?: EntrevistaDoResumo[];
 };
 
 const FUSO = "America/Sao_Paulo";
@@ -725,7 +741,9 @@ export function montarResumoAbsenteismo(r: ResumoDoDia, appUrl: string): { assun
   const ns = r.sinalizados.length;
   const na = r.ausentes.length;
   const plural = (n: number, um: string, varios: string) => `${n} ${n === 1 ? um : varios}`;
-  const assunto = `📊 Absenteísmo de ${diaCurto}, ${horaDoEnvio}: ${plural(ns, "sinalizado", "sinalizados")}, ${plural(na, "ausente", "ausentes")}`;
+  const entrevistas = [...(r.entrevistas ?? [])].sort((a, b) => a.prazo.localeCompare(b.prazo) || (a.nome ?? "").localeCompare(b.nome ?? "", "pt-BR"));
+  const ne = entrevistas.length;
+  const assunto = `📊 Absenteísmo de ${diaCurto}, ${horaDoEnvio}: ${plural(ns, "sinalizado", "sinalizados")}, ${plural(na, "ausente", "ausentes")}${ne ? `, ${plural(ne, "entrevista atrasada", "entrevistas atrasadas")}` : ""}`;
   const frase = `Situação de ${dataBr(r.dia)} até as ${horaDoEnvio}${nasUnidades([...r.sinalizados.map((i) => i.unidade), ...r.ausentes.map((a) => a.unidade)])}.`;
 
   const porNome = <T extends { nome: string | null }>(a: T, b: T) => (a.nome ?? "").localeCompare(b.nome ?? "", "pt-BR");
@@ -762,11 +780,17 @@ export function montarResumoAbsenteismo(r: ResumoDoDia, appUrl: string): { assun
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${t.lista.map((a) =>
           `<tr><td style="padding:6px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.4;color:${COR.texto}">${escHtml(a.nome ?? "Colaborador")}${a.matricula ? ` <span style="font-size:12px;color:${COR.suave}">· ${escHtml(a.matricula)}</span>` : ""}<div style="font-size:12px;color:${COR.suave}">${escHtml(linhaAusente(a))}</div></td></tr>`).join("")}</table>`).join("\n")}`}`;
 
+  // as entrevistas de absenteísmo vencidas (09/12/2026): só aparece quando há
+  const linhaEntrevista = (e: EntrevistaDoResumo) => [e.setor, `gestor ${e.gestor ?? "não definido"}`, `voltou ${ddmm(e.retorno)}`, `prazo ${ddmm(e.prazo)} (${plural(diasEntre(e.prazo, r.dia) - 1, "dia", "dias")} de atraso)`].filter(Boolean).join(" · ");
+  const secaoEntrevistas = ne === 0 ? "" : `${tituloDeSecao(`Entrevistas de absenteísmo atrasadas (${ne})`)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${entrevistas.map((e) =>
+    `<tr><td style="padding:6px 0;border-top:1px solid ${COR.borda};${FONTE};font-size:14px;line-height:1.4;color:${COR.texto}">${escHtml(e.nome ?? "Colaborador")}${e.matricula ? ` <span style="font-size:12px;color:${COR.suave}">· ${escHtml(e.matricula)}</span>` : ""}<div style="font-size:12px;color:${COR.suave}">${escHtml(linhaEntrevista(e))}</div></td></tr>`).join("")}</table>`;
+
   const corpo = `<p style="margin:0 0 6px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">📊&nbsp; Absenteísmo do dia</p>
 <p style="margin:0 0 16px;font-size:14px;color:${COR.suave}">${escHtml(frase)}</p>
 ${contadores}
 ${secaoSinal}
 ${secaoAusentes}
+${secaoEntrevistas}
 ${botao(`${appUrl}/absenteismos`, "Abrir Absenteísmos")}`;
 
   const rodape = `Você recebe este resumo às 12:00 e às 18:00 ${escHtml(r.motivo)}. Quando não há sinalização nem ausência no dia, o resumo não é enviado. Dados de atestado ficam apenas no sistema.`;
@@ -778,6 +802,7 @@ ${botao(`${appUrl}/absenteismos`, "Abrir Absenteísmos")}`;
     ...(ns === 0 ? ["Nenhum."] : sinalizados.map((i) => `- ${i.nome ?? "Colaborador"}${i.matricula ? ` (${i.matricula})` : ""}: ${linhaSinal(i)} [${(SITUACAO[i.situacao] ?? SITUACAO.aberto).rotulo}] ${link(i)}`)),
     "", `Ausentes hoje (${na})${totalizador ? `: ${totalizador}` : ""}`,
     ...tipos.flatMap((t) => [`${t.rotulo} (${t.lista.length}):`, ...t.lista.map((a) => `- ${a.nome ?? "Colaborador"}${a.matricula ? ` (${a.matricula})` : ""}: ${linhaAusente(a)}`)]),
+    ...(ne ? ["", `Entrevistas de absenteísmo atrasadas (${ne}):`, ...entrevistas.map((e) => `- ${e.nome ?? "Colaborador"}${e.matricula ? ` (${e.matricula})` : ""}: ${linhaEntrevista(e)}`)] : []),
     "", `Abrir Absenteísmos: ${appUrl}/absenteismos`,
     "", `Você recebe este resumo às 12:00 e às 18:00 ${r.motivo}. Quando não há sinalização nem ausência no dia, o resumo não é enviado.`,
   ].join("\n");

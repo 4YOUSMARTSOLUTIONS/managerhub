@@ -60,7 +60,11 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
 
   const pv = (paraVoceDb ?? null) as ParaVoce | null;
   const paraVoce: ParaVoce | null = pv
-    ? { acoesAtrasadas: verAcoes ? Number(pv.acoesAtrasadas ?? 0) : 0, acoesNoPrazo: verAcoes ? Number(pv.acoesNoPrazo ?? 0) : 0, comunicadosNaoVistos: Number(pv.comunicadosNaoVistos ?? 0) }
+    ? {
+        acoesAtrasadas: verAcoes ? Number(pv.acoesAtrasadas ?? 0) : 0, acoesNoPrazo: verAcoes ? Number(pv.acoesNoPrazo ?? 0) : 0,
+        comunicadosNaoVistos: Number(pv.comunicadosNaoVistos ?? 0),
+        entrevistas: { pendentes: Number(pv.entrevistas?.pendentes ?? 0), atrasadas: Number(pv.entrevistas?.atrasadas ?? 0) },
+      }
     : null;
 
   const recebidos = ((recebidosDb ?? []) as unknown as RecebidoDb[])
