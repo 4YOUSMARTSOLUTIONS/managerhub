@@ -8,6 +8,7 @@ import { DetailModal } from "@/components/ui/DetailModal";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { MonthInput } from "@/components/ui/MonthInput";
 import { StatCard } from "@/components/ui/StatCard";
+import { Tabs } from "@/components/ui/Tabs";
 import { confirmDialog } from "@/components/ui/confirm";
 import { LinkDaPessoa } from "@/components/pessoas/LinkDaPessoa";
 import { desfazerEntrevista, dispensarEntrevista, listarEntrevistas, registrarEntrevista } from "@/lib/actions/entrevistas";
@@ -23,10 +24,11 @@ const pct = (n: number | null) => (n === null ? "—" : `${n}%`);
  * é feita no sistema da AMBEV; aqui o gestor abre o formulário pelo link e
  * marca como realizada, e todos acompanham a aderência.
  *
- * - Os indicadores do mês (pelo dia do retorno) sempre no topo (LUIZ, 09/12/2026).
- * - "Para fazer": as pendentes que a pessoa pode marcar (as atrasadas primeiro).
- * - Por gestor e por setor.
- * - A lista do mês, com quem marcou e quando.
+ * Três subabas (LUIZ, 09/12/2026):
+ * - Indicadores: os cartões do mês (pelo dia do retorno) no topo, e por gestor e por setor.
+ * - Para fazer: as pendentes que a pessoa pode marcar (as atrasadas primeiro), de qualquer mês.
+ * - Entrevistas do mês: a lista, com quem marcou e quando.
+ * O mês é um só para Indicadores e Entrevistas do mês.
  */
 export function EntrevistasDeAbsenteismo({
   inicial, mesInicial, hoje, unidades,
@@ -78,164 +80,176 @@ export function EntrevistasDeAbsenteismo({
 
   const link = dados.link;
 
-  return (
-    <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
-      {/* indicadores do mês */}
-      <section style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-          <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700 }}>Indicadores</h3>
-          <MonthInput value={mes} onChange={(m) => { if (m) { setMes(m); recarregar(m); } }} title="Mês do retorno" style={{ maxWidth: 180 }} />
-          {carregando && <span className="soft" style={{ fontSize: "0.8rem" }}>Carregando…</span>}
-        </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))", gap: "0.6rem" }}>
-          <StatCard label="Devidas" value={ind.devidas} hint="retornos no mês" tone="gray" />
-          <StatCard label="Realizadas" value={ind.realizadas} tone="green" />
-          <StatCard label="Pendentes no prazo" value={ind.pendentes} tone="amber" />
-          <StatCard label="Atrasadas" value={ind.atrasadas} tone="red" />
-          <StatCard label="Aderência" value={pct(ind.aderencia)} hint="realizadas ÷ devidas" tone="blue" />
-          <StatCard label="No prazo" value={pct(ind.noPrazo)} hint="realizadas até o prazo" tone="blue" />
-          <StatCard label="Tempo médio" value={ind.tempoMedio === null ? "—" : `${ind.tempoMedio} d`} hint="do retorno à entrevista" tone="gray" />
-        </div>
-        {ind.dispensadas > 0 && (
-          <p className="soft" style={{ margin: 0, fontSize: "0.76rem" }}>
-            {ind.dispensadas === 1 ? "1 entrevista dispensada fica" : `${ind.dispensadas} entrevistas dispensadas ficam`} fora das contas.
-          </p>
-        )}
-      </section>
+  const seletorDoMes = (
+    <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
+      <MonthInput value={mes} onChange={(m) => { if (m) { setMes(m); recarregar(m); } }} title="Mês do retorno" style={{ maxWidth: 180 }} />
+      <span className="soft" style={{ fontSize: "0.78rem" }}>pelo mês do retorno do colaborador</span>
+      {carregando && <span className="soft" style={{ fontSize: "0.8rem" }}>Carregando…</span>}
+    </div>
+  );
 
-      <p className="soft" style={{ fontSize: "0.8rem", margin: 0 }}>
-        No retorno do colaborador de um atestado, falta ou afastamento, o gestor faz a <strong>Entrevista de absenteísmo</strong> no
-        sistema da AMBEV e marca aqui como realizada. O prazo é de 2 dias úteis depois do retorno; depois disso ela fica atrasada,
-        o gestor é lembrado todo dia e o gestor dele é avisado.
-      </p>
-      {!dados.ligado && (
-        <div className="card" style={{ padding: "0.7rem 0.9rem", fontSize: "0.84rem", background: "var(--mh-surface-2)" }}>
-          A cobrança começa na publicação: as entrevistas passam a aparecer aqui a partir dos retornos depois dela.
-        </div>
+  const abaIndicadores = (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+      {seletorDoMes}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))", gap: "0.6rem" }}>
+        <StatCard label="Devidas" value={ind.devidas} hint="retornos no mês" tone="gray" />
+        <StatCard label="Realizadas" value={ind.realizadas} tone="green" />
+        <StatCard label="Pendentes no prazo" value={ind.pendentes} tone="amber" />
+        <StatCard label="Atrasadas" value={ind.atrasadas} tone="red" />
+        <StatCard label="Aderência" value={pct(ind.aderencia)} hint="realizadas ÷ devidas" tone="blue" />
+        <StatCard label="No prazo" value={pct(ind.noPrazo)} hint="realizadas até o prazo" tone="blue" />
+        <StatCard label="Tempo médio" value={ind.tempoMedio === null ? "—" : `${ind.tempoMedio} d`} hint="do retorno à entrevista" tone="gray" />
+      </div>
+      {ind.dispensadas > 0 && (
+        <p className="soft" style={{ margin: 0, fontSize: "0.76rem" }}>
+          {ind.dispensadas === 1 ? "1 entrevista dispensada fica" : `${ind.dispensadas} entrevistas dispensadas ficam`} fora das contas.
+        </p>
       )}
-
-      {/* para fazer */}
-      <section style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap" }}>
-          <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700 }}>Para fazer ({paraFazer.length})</h3>
-          <span style={{ flex: 1 }} />
-          {link && (
-            <a href={link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm" style={{ gap: "0.35rem" }}>
-              <ExternalLink size={14} /> Abrir o formulário da AMBEV
-            </a>
-          )}
-        </div>
-        {paraFazer.length === 0 ? (
-          <div className="card"><EmptyState title="Nenhuma entrevista pendente" description="Quando alguém da sua equipe voltar de uma ausência, a entrevista aparece aqui." /></div>
-        ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table className="table table-linha">
-              <thead>
-                <tr>
-                  <th style={{ textAlign: "center" }}>Ações</th>
-                  <th>Matrícula</th>
-                  <th>Colaborador</th>
-                  <th>Motivo</th>
-                  <th>Ausência</th>
-                  <th>Retorno</th>
-                  <th>Prazo</th>
-                  <th>Gestor</th>
-                  <th>Situação</th>
-                </tr>
-              </thead>
-              <tbody>
-                {paraFazer.map((e) => (
-                  <tr key={e.id}>
-                    <td style={{ whiteSpace: "nowrap" }}>
-                      <div style={{ display: "flex", gap: "0.3rem", justifyContent: "center" }}>
-                        {link && (
-                          <a href={link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm" title="Abrir o formulário da AMBEV">
-                            <ExternalLink size={14} /> AMBEV
-                          </a>
-                        )}
-                        <button type="button" className="btn btn-primary btn-sm" onClick={() => setMarcando(e)} style={{ gap: "0.3rem" }}>
-                          <CheckCircle2 size={14} /> Realizada
-                        </button>
-                        {e.podeDispensar && (
-                          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDispensando(e)} title="Dispensar (só o DP)" aria-label="Dispensar">
-                            <XCircle size={14} />
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                    <td>{e.matricula ?? "—"}</td>
-                    <td><LinkDaPessoa id={e.colaboradorId} title={e.nome ?? undefined}>{shortName(e.nome)}</LinkDaPessoa></td>
-                    <td><span className="cell-trunc" title={e.tipo ?? undefined}>{e.tipo ?? "—"}</span></td>
-                    <td>{e.inicio === e.fim ? ddmm(e.inicio) : `${ddmm(e.inicio)} a ${ddmm(e.fim)}`}</td>
-                    <td>{ddmm(e.retorno)}</td>
-                    <td>{ddmm(e.prazo)}</td>
-                    <td><span className="cell-trunc" title={e.gestor ?? undefined}>{e.souGestor ? "Você" : shortName(e.gestor)}</span></td>
-                    <td>{e.atrasada ? <Badge tone="red">Atrasada</Badge> : <Badge tone="amber">No prazo</Badge>}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
-
       {doMes.length > 0 && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 420px), 1fr))", gap: "0.85rem" }}>
           <TabelaDeGrupo titulo="Por gestor" coluna="Gestor" linhas={porGrupo(doMes, (e) => e.gestor ?? "Sem gestor")} nomeCurto />
           <TabelaDeGrupo titulo="Por setor" coluna="Setor" linhas={porGrupo(doMes, (e) => e.setor ?? "Sem setor")} />
         </div>
       )}
+    </div>
+  );
 
-      {/* todas do mês */}
-      <section style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-        <h3 style={{ margin: 0, fontSize: "0.95rem", fontWeight: 700 }}>Entrevistas do mês ({doMes.length})</h3>
-        {doMes.length === 0 ? (
-          <div className="card"><EmptyState title="Nenhuma entrevista neste mês" description="As entrevistas aparecem pelo mês do retorno do colaborador." /></div>
-        ) : (
-          <div style={{ overflowX: "auto" }}>
-            <table className="table table-linha">
-              <thead>
-                <tr>
-                  <th>Matrícula</th>
-                  <th>Colaborador</th>
-                  <th>Setor</th>
-                  <th>Motivo</th>
-                  <th>Retorno</th>
-                  <th>Prazo</th>
-                  <th>Gestor</th>
-                  <th>Situação</th>
-                  <th>Realizada em</th>
-                  <th>Registrada por</th>
-                  <th style={{ textAlign: "center" }}>Ações</th>
-                </tr>
-              </thead>
-              <tbody>
-                {doMes.map((e) => (
-                  <tr key={e.id}>
-                    <td>{e.matricula ?? "—"}</td>
-                    <td><LinkDaPessoa id={e.colaboradorId} title={e.nome ?? undefined}>{shortName(e.nome)}</LinkDaPessoa></td>
-                    <td><span className="cell-trunc" title={e.setor ?? undefined}>{e.setor ?? "—"}</span></td>
-                    <td><span className="cell-trunc" title={e.tipo ?? undefined}>{e.tipo ?? "—"}</span></td>
-                    <td>{ddmm(e.retorno)}</td>
-                    <td>{ddmm(e.prazo)}</td>
-                    <td><span className="cell-trunc" title={e.gestor ?? undefined}>{shortName(e.gestor)}</span></td>
-                    <td><Situacao e={e} /></td>
-                    <td>{e.status === "realizada" ? ddmm(e.realizadaEm) : "—"}</td>
-                    <td><span className="cell-trunc" title={e.marcadaPor ?? undefined}>{e.marcadaPor ? shortName(e.marcadaPor) : "—"}</span></td>
-                    <td style={{ textAlign: "center" }}>
-                      {e.podeDesfazer && (
-                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => void desfazer(e)} title="Desfazer o registro (até 7 dias)">
-                          <Undo2 size={14} />
+  const abaParaFazer = (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+      <div style={{ display: "flex", alignItems: "flex-start", gap: "0.6rem", flexWrap: "wrap" }}>
+        <p className="soft" style={{ fontSize: "0.8rem", margin: 0, flex: "1 1 420px" }}>
+          No retorno do colaborador de um atestado, falta ou afastamento, o gestor faz a <strong>Entrevista de absenteísmo</strong> no
+          sistema da AMBEV e marca aqui como realizada. O prazo é de 2 dias úteis depois do retorno; depois disso ela fica atrasada,
+          o gestor é lembrado todo dia e o gestor dele é avisado.
+        </p>
+        {link && (
+          <a href={link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm" style={{ gap: "0.35rem" }}>
+            <ExternalLink size={14} /> Abrir o formulário da AMBEV
+          </a>
+        )}
+      </div>
+      {paraFazer.length === 0 ? (
+        <div className="card"><EmptyState title="Nenhuma entrevista pendente" description="Quando alguém da sua equipe voltar de uma ausência, a entrevista aparece aqui." /></div>
+      ) : (
+        <div style={{ overflowX: "auto" }}>
+          <table className="table table-linha">
+            <thead>
+              <tr>
+                <th style={{ textAlign: "center" }}>Ações</th>
+                <th>Matrícula</th>
+                <th>Colaborador</th>
+                <th>Motivo</th>
+                <th>Ausência</th>
+                <th>Retorno</th>
+                <th>Prazo</th>
+                <th>Gestor</th>
+                <th>Situação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {paraFazer.map((e) => (
+                <tr key={e.id}>
+                  <td style={{ whiteSpace: "nowrap" }}>
+                    <div style={{ display: "flex", gap: "0.3rem", justifyContent: "center" }}>
+                      {link && (
+                        <a href={link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm" title="Abrir o formulário da AMBEV">
+                          <ExternalLink size={14} /> AMBEV
+                        </a>
+                      )}
+                      <button type="button" className="btn btn-primary btn-sm" onClick={() => setMarcando(e)} style={{ gap: "0.3rem" }}>
+                        <CheckCircle2 size={14} /> Realizada
+                      </button>
+                      {e.podeDispensar && (
+                        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setDispensando(e)} title="Dispensar (só o DP)" aria-label="Dispensar">
+                          <XCircle size={14} />
                         </button>
                       )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+                    </div>
+                  </td>
+                  <td>{e.matricula ?? "—"}</td>
+                  <td><LinkDaPessoa id={e.colaboradorId} title={e.nome ?? undefined}>{shortName(e.nome)}</LinkDaPessoa></td>
+                  <td><span className="cell-trunc" title={e.tipo ?? undefined}>{e.tipo ?? "—"}</span></td>
+                  <td>{e.inicio === e.fim ? ddmm(e.inicio) : `${ddmm(e.inicio)} a ${ddmm(e.fim)}`}</td>
+                  <td>{ddmm(e.retorno)}</td>
+                  <td>{ddmm(e.prazo)}</td>
+                  <td><span className="cell-trunc" title={e.gestor ?? undefined}>{e.souGestor ? "Você" : shortName(e.gestor)}</span></td>
+                  <td>{e.atrasada ? <Badge tone="red">Atrasada</Badge> : <Badge tone="amber">No prazo</Badge>}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+
+  const abaDoMes = (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+      {seletorDoMes}
+      {doMes.length === 0 ? (
+        <div className="card"><EmptyState title="Nenhuma entrevista neste mês" description="As entrevistas aparecem pelo mês do retorno do colaborador." /></div>
+      ) : (
+        <div style={{ overflowX: "auto" }}>
+          <table className="table table-linha">
+            <thead>
+              <tr>
+                <th>Matrícula</th>
+                <th>Colaborador</th>
+                <th>Setor</th>
+                <th>Motivo</th>
+                <th>Retorno</th>
+                <th>Prazo</th>
+                <th>Gestor</th>
+                <th>Situação</th>
+                <th>Realizada em</th>
+                <th>Registrada por</th>
+                <th style={{ textAlign: "center" }}>Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              {doMes.map((e) => (
+                <tr key={e.id}>
+                  <td>{e.matricula ?? "—"}</td>
+                  <td><LinkDaPessoa id={e.colaboradorId} title={e.nome ?? undefined}>{shortName(e.nome)}</LinkDaPessoa></td>
+                  <td><span className="cell-trunc" title={e.setor ?? undefined}>{e.setor ?? "—"}</span></td>
+                  <td><span className="cell-trunc" title={e.tipo ?? undefined}>{e.tipo ?? "—"}</span></td>
+                  <td>{ddmm(e.retorno)}</td>
+                  <td>{ddmm(e.prazo)}</td>
+                  <td><span className="cell-trunc" title={e.gestor ?? undefined}>{shortName(e.gestor)}</span></td>
+                  <td><Situacao e={e} /></td>
+                  <td>{e.status === "realizada" ? ddmm(e.realizadaEm) : "—"}</td>
+                  <td><span className="cell-trunc" title={e.marcadaPor ?? undefined}>{e.marcadaPor ? shortName(e.marcadaPor) : "—"}</span></td>
+                  <td style={{ textAlign: "center" }}>
+                    {e.podeDesfazer && (
+                      <button type="button" className="btn btn-ghost btn-sm" onClick={() => void desfazer(e)} title="Desfazer o registro (até 7 dias)">
+                        <Undo2 size={14} />
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: "0.85rem" }}>
+      {!dados.ligado && (
+        <div className="card" style={{ padding: "0.7rem 0.9rem", fontSize: "0.84rem", background: "var(--mh-surface-2)" }}>
+          A cobrança começa na publicação: as entrevistas passam a aparecer aqui a partir dos retornos depois dela.
+        </div>
+      )}
+      <Tabs
+        variant="sub"
+        tabs={[
+          { id: "entrevistas-indicadores", label: "Indicadores", content: abaIndicadores },
+          { id: "entrevistas-para-fazer", label: `Para fazer (${paraFazer.length})`, content: abaParaFazer },
+          { id: "entrevistas-do-mes", label: `Entrevistas do mês (${doMes.length})`, content: abaDoMes },
+        ]}
+      />
 
       {dispensando && (
         <Dispensar
