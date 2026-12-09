@@ -26,7 +26,7 @@ const pct = (n: number | null) => (n === null ? "—" : `${n}%`);
  *
  * Três subabas (LUIZ, 09/12/2026):
  * - Indicadores: os cartões do mês (pelo dia do retorno) no topo, e por gestor e por setor.
- * - Para fazer: as pendentes que a pessoa pode marcar (as atrasadas primeiro), de qualquer mês.
+ * - Pendentes de realização: as pendentes que a pessoa pode marcar (as atrasadas primeiro), de qualquer mês.
  * - Entrevistas do mês: a lista, com quem marcou e quando.
  * O mês é um só para Indicadores e Entrevistas do mês.
  */
@@ -246,7 +246,7 @@ export function EntrevistasDeAbsenteismo({
         variant="sub"
         tabs={[
           { id: "entrevistas-indicadores", label: "Indicadores", content: abaIndicadores },
-          { id: "entrevistas-para-fazer", label: `Para fazer (${paraFazer.length})`, content: abaParaFazer },
+          { id: "entrevistas-pendentes", label: `Pendentes de realização (${paraFazer.length})`, content: abaParaFazer },
           { id: "entrevistas-do-mes", label: `Entrevistas do mês (${doMes.length})`, content: abaDoMes },
         ]}
       />
