@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ChevronLeft } from "lucide-react";
 import { requireContext, getMembers } from "@/lib/tenant";
 import { exigirTelaBase } from "@/lib/module-gate";
+import { verComoAtivo } from "@/lib/auth-cache";
 import { createClient } from "@/lib/supabase/server";
 import { paginaDaPessoaNoFeed } from "@/lib/actions/feed";
 import { hojeEmSaoPaulo } from "@/lib/inicio";
@@ -21,7 +22,7 @@ export default async function PerfilPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) notFound();
 
-  const { tenant, user } = await requireContext();
+  const { tenant, user, role } = await requireContext();
   const supabase = await createClient();
   const [{ data, error }, membros, { data: regrasDb }, pagina] = await Promise.all([
     supabase.rpc("pessoa_perfil", { p_tenant: tenant.id, p_user: id }),
@@ -56,6 +57,7 @@ export default async function PerfilPage({ params }: { params: Promise<{ id: str
         empresa={tenant.name}
         regras={(regrasDb as SituacaoDasRegras | null) ?? { versao: 1, aceitoEm: null }}
         inicial={inicial}
+        podeVerComo={role === "owner" && !(await verComoAtivo())}
       />
     </div>
   );

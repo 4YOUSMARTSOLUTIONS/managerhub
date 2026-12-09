@@ -1,5 +1,6 @@
 "use server";
 
+import { recusarNoVerComo } from "./context";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionState } from "./types";
@@ -18,6 +19,7 @@ export async function createCompany(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const supabase = await authedClient();
 
@@ -55,6 +57,7 @@ export async function createCompany(
 }
 
 export async function setCompanyStatus(formData: FormData): Promise<void> {
+  await recusarNoVerComo();
   const supabase = await authedClient();
   await supabase.rpc("platform_set_company_status", {
     p_tenant: String(formData.get("tenant_id")),
@@ -64,6 +67,7 @@ export async function setCompanyStatus(formData: FormData): Promise<void> {
 }
 
 export async function deleteCompany(formData: FormData): Promise<void> {
+  await recusarNoVerComo();
   const supabase = await authedClient();
   await supabase.rpc("platform_delete_company", {
     p_tenant: String(formData.get("tenant_id")),
@@ -73,6 +77,7 @@ export async function deleteCompany(formData: FormData): Promise<void> {
 
 /** Cria um novo owner de plataforma (super admin) sem empresa vinculada. */
 export async function createPlatformOwner(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const supabase = await authedClient();
     const name = String(formData.get("owner_name") ?? "").trim();
@@ -92,6 +97,7 @@ export async function createPlatformOwner(_prev: ActionState, formData: FormData
 
 /** Promove um usuário já existente (por e-mail) a owner de plataforma. */
 export async function grantPlatformAdmin(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const supabase = await authedClient();
     const email = String(formData.get("email") ?? "").trim();
@@ -107,6 +113,7 @@ export async function grantPlatformAdmin(_prev: ActionState, formData: FormData)
 
 /** Revoga o super admin de um owner (trava o último no banco). */
 export async function revokePlatformAdmin(formData: FormData): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const supabase = await authedClient();
     const { error } = await supabase.rpc("platform_revoke_admin", { p_user: String(formData.get("user_id")) });
@@ -122,6 +129,7 @@ export async function setUnitsLimit(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const supabase = await authedClient();
     const tenant = String(formData.get("tenant_id"));

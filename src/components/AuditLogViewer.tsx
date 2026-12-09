@@ -45,6 +45,7 @@ const ENTITY_LABEL: Record<string, string> = {
   absenteismo_ponto: "Abono ou compensação lançado no ponto",
   tamanho_pecas: "Peça de uniforme e EPI",
   comunicados: "Comunicado",
+  ver_como_sessoes: "Ver como",
 };
 
 const ACTION_LABEL: Record<string, { label: string; tone: Tone }> = {

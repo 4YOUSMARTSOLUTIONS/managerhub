@@ -1,5 +1,6 @@
 import { cache } from "react";
-import { createClient } from "@/lib/supabase/server";
+import { cookies } from "next/headers";
+import { COOKIE_VER_COMO, createClient } from "@/lib/supabase/server";
 import { horaDoLogin } from "@/lib/sessao";
 
 /**
@@ -39,7 +40,25 @@ function pendenciaDaClaim(appMetadata: unknown): boolean | null {
   return (appMetadata as { must_change_password?: boolean }).must_change_password === true;
 }
 
-export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
+/**
+ * O "Ver como" aberto nesta consulta (LUIZ, 09/12/2026), conferido pelo banco:
+ * o gancho `ver_como_antes_da_consulta` só troca a identidade se o código do
+ * cookie for de uma sessão válida do MESMO Proprietário logado. Sem cookie, nem
+ * pergunta (o caminho de todo mundo).
+ */
+export type VerComo = { sessao: string; por: string; alvo: string; alvoNome: string | null; alvoEmail: string | null; expira: string };
+
+export const verComoAtivo = cache(async (): Promise<VerComo | null> => {
+  const token = (await cookies()).get(COOKIE_VER_COMO)?.value;
+  if (!token) return null;
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("ver_como_atual");
+  const v = data as unknown as VerComo | null;
+  return v?.sessao && v.alvo && v.por ? v : null;
+});
+
+/** O usuário do login, sem o "Ver como": abrir e encerrar o Ver como usam este. */
+export const getUsuarioReal = cache(async (): Promise<AuthUser | null> => {
   const supabase = await createClient();
   // getClaims valida a assinatura localmente (o projeto assina com ES256 e publica o
   // JWKS); o getUser faria uma ida à rede ao servidor de autenticação a cada request
@@ -63,6 +82,21 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
 });
 
 /**
+ * Quem o sistema considera o usuário desta consulta. No "Ver como", é a pessoa
+ * vista (o banco já responde com o acesso dela); a troca de senha e o tempo de
+ * login continuam sendo os do Proprietário.
+ */
+export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
+  const real = await getUsuarioReal();
+  if (!real) return null;
+  const vc = await verComoAtivo();
+  if (vc && vc.por === real.id) {
+    return { id: vc.alvo, email: vc.alvoEmail, trocaPendente: false, entrouEm: real.entrouEm };
+  }
+  return real;
+});
+
+/**
  * Pendência de troca de senha, versão AUTORITATIVA.
  *
  * A claim do token é uma cópia com validade de um TTL: depois de um reset por
@@ -71,6 +105,8 @@ export const getAuthUser = cache(async (): Promise<AuthUser | null> => {
  * usa. Não recebe parâmetro: a RPC responde só por `auth.uid()`.
  */
 export const trocaDeSenhaPendente = cache(async (): Promise<boolean> => {
+  // no Ver como, a pendência que importa é a do Proprietário, e ele já passou por ela
+  if (await verComoAtivo()) return false;
   const supabase = await createClient();
   const { data } = await supabase.rpc("minha_troca_pendente");
   return Boolean(data);

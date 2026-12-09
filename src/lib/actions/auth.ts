@@ -1,5 +1,6 @@
 "use server";
 
+import { sairDoVerComo } from "./ver-como";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/admin";
@@ -79,6 +80,8 @@ export async function signIn(
 }
 
 export async function signOut(): Promise<void> {
+  // com o "Ver como" aberto, sair do sistema também o encerra (fica a hora em Logs)
+  await sairDoVerComo().catch(() => undefined);
   const supabase = await createClient();
   await supabase.auth.signOut();
   redirect("/login");

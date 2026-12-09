@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionContext } from "./context";
+import { actionContext, actionContextLeitura } from "./context";
 import type { ActionState } from "./types";
 import type { Enums } from "@/types/database";
 
@@ -411,7 +411,7 @@ export type ConteudoParaFazer = {
 
 export async function getConteudoParaFazer(enrollmentId: string): Promise<ConteudoParaFazer | null> {
   try {
-    const { supabase, userId } = await actionContext();
+    const { supabase, userId } = await actionContextLeitura();
 
     const { data: e } = await supabase
       .from("training_enrollments")

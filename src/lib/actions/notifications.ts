@@ -1,6 +1,7 @@
 "use server";
 
-import { actionContext } from "./context";
+import { verComoAtivo } from "@/lib/auth-cache";
+import { actionContext, actionContextLeitura } from "./context";
 
 export type NotificationRow = {
   id: string;
@@ -19,7 +20,7 @@ export type NotificationRow = {
 };
 
 export async function getNotifications(): Promise<{ items: NotificationRow[]; unread: number }> {
-  const { supabase, userId } = await actionContext();
+  const { supabase, userId } = await actionContextLeitura();
   const { data } = await supabase
     .from("notifications")
     .select("id, type, title, body, demanda_id, planner_board_id, ticket_id, comunicado_id, feed_post_id, is_read, created_at")
@@ -33,6 +34,8 @@ export async function getNotifications(): Promise<{ items: NotificationRow[]; un
 }
 
 export async function markNotificationsRead(ids?: string[]): Promise<void> {
+  // no "Ver como" abrir o sino não marca nada como lido (é só leitura)
+  if (await verComoAtivo()) return;
   const { supabase, userId } = await actionContext();
   let q = supabase.from("notifications").update({ is_read: true }).eq("user_id", userId).eq("is_read", false);
   if (ids && ids.length) q = q.in("id", ids);

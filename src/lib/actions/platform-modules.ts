@@ -1,5 +1,6 @@
 "use server";
 
+import { recusarNoVerComo } from "./context";
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { SELLABLE_KEYS, type ModuleKey, type ModuleState } from "@/lib/modules";
@@ -23,6 +24,7 @@ function parseState(raw: FormDataEntryValue | null): ModuleState | null {
  * A autorização é do banco: as RPCs `platform_*` exigem `is_super_admin()`.
  */
 export async function setUnitModules(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const unitId = String(formData.get("unit_id") ?? "").trim();
     const modules = parseModules(formData.get("modules"));
@@ -49,6 +51,7 @@ export async function setUnitModules(_prev: ActionState, formData: FormData): Pr
 
 /** Mesmo que acima, porém em todas as unidades da empresa (a venda é por empresa). */
 export async function setTenantModules(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const tenantId = String(formData.get("tenant_id") ?? "").trim();
     const modules = parseModules(formData.get("modules"));
@@ -75,6 +78,7 @@ export async function setTenantModules(_prev: ActionState, formData: FormData): 
 
 /** Marca/desmarca "Em construção" (global, vale para todas as empresas). */
 export async function setModuleConstruction(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const modules = parseModules(formData.get("modules"));
     if (!modules.length) return { error: "Módulo inválido." };

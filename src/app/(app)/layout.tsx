@@ -6,7 +6,8 @@ import { checkSuperAdmin } from "@/lib/platform";
 import { getTheme } from "@/lib/theme";
 import { getModuleAccess } from "@/lib/module-access";
 import { getAvatarMap } from "@/lib/avatars";
-import { getAuthUser, getOwnIdentity, trocaDeSenhaPendente } from "@/lib/auth-cache";
+import { getAuthUser, getOwnIdentity, trocaDeSenhaPendente, verComoAtivo } from "@/lib/auth-cache";
+import { FaixaVerComo } from "@/components/ver-como/FaixaVerComo";
 import { getConversas } from "@/lib/actions/chat";
 import { AppShell } from "@/components/AppShell";
 import { SessaoInatividade } from "@/components/SessaoInatividade";
@@ -147,7 +148,10 @@ export default async function AppLayout({
    * qualquer lugar do sistema. Por isso a lista de conversas é carregada aqui,
    * na mesma leva das outras consultas do layout.
    */
-  const chatLigado = moduleState.chat === "on";
+  // no "Ver como" o chat fica desligado: o tempo real fala com o login do
+  // Proprietário, e mostraria as conversas dele no lugar das da pessoa vista
+  const verComo = await verComoAtivo();
+  const chatLigado = moduleState.chat === "on" && !verComo;
   const chatConversas = chatLigado ? conversas : [];
 
   // o nome real vem do cadastro; o prefixo do e-mail é só a reserva de quem ainda
@@ -180,9 +184,15 @@ export default async function AppLayout({
       chatNotificacoes={prefsChat.notificacoes}
       chatSom={prefsChat.som}
     >
-      <SessaoInatividade minutos={inatividade.minutos} agoraServidor={inatividade.agoraServidor} entrouEm={user.entrouEm} />
-      {/* blitz registrada sem sinal sai sozinha quando a conexão volta, em qualquer tela */}
-      <EnvioDasBlitzGuardadas dono={user.id} tenantId={ctx.tenant.id} />
+      {verComo ? (
+        <FaixaVerComo alvoId={verComo.alvo} nome={verComo.alvoNome ?? userName} expira={verComo.expira} />
+      ) : (
+        <>
+          <SessaoInatividade minutos={inatividade.minutos} agoraServidor={inatividade.agoraServidor} entrouEm={user.entrouEm} />
+          {/* blitz registrada sem sinal sai sozinha quando a conexão volta, em qualquer tela */}
+          <EnvioDasBlitzGuardadas dono={user.id} tenantId={ctx.tenant.id} />
+        </>
+      )}
       {children}
     </AppShell>
   );

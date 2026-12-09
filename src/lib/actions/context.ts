@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { getAuthUser, getIsSuperAdmin, trocaDeSenhaPendente } from "@/lib/auth-cache";
+import { getAuthUser, getIsSuperAdmin, trocaDeSenhaPendente, verComoAtivo } from "@/lib/auth-cache";
 import type { Enums } from "@/types/database";
 
 /**
@@ -15,7 +15,7 @@ import type { Enums } from "@/types/database";
  * chamada custava de 3 a 4 idas ao banco ANTES de qualquer trabalho útil. É o custo
  * que o usuário sente ao clicar em salvar.
  */
-export const actionContext = cache(async function actionContext() {
+const contextoDaAcao = cache(async function contextoDaAcao() {
   const supabase = await createClient();
   const [user, isSuper] = await Promise.all([getAuthUser(), getIsSuperAdmin()]);
   if (!user) throw new Error("Sessão expirada. Faça login novamente.");
@@ -81,6 +81,36 @@ export const actionContext = cache(async function actionContext() {
     isDp: membership.role === "owner" || membership.role === "admin" || membership.is_hr,
   };
 });
+
+/** O que a tela mostra quando uma ação tenta gravar no "Ver como". */
+export const MSG_VER_COMO = "No Ver como é só leitura. Saia do Ver como para fazer alterações.";
+
+/**
+ * O contexto das actions. No "Ver como" (LUIZ, 09/12/2026) ele RECUSA: toda
+ * action grava até prova em contrário, e quem não grava usa
+ * `actionContextLeitura`. O banco também trava a consulta em somente leitura;
+ * esta é a segunda camada, que segura o que não passa pelo banco (arquivos,
+ * e-mails e o cliente de serviço).
+ */
+export const actionContext = cache(async function actionContext() {
+  if (await verComoAtivo()) throw new Error(MSG_VER_COMO);
+  return contextoDaAcao();
+});
+
+/**
+ * A mesma recusa, para as actions que não passam pelo `actionContext`
+ * (cadastro de usuário, plataforma, módulos, RV, troca de senha).
+ */
+export async function recusarNoVerComo(): Promise<void> {
+  if (await verComoAtivo()) throw new Error(MSG_VER_COMO);
+}
+
+/**
+ * Para actions que SÓ LEEM (carregar o Feed, os comentários, um documento): no
+ * "Ver como" elas respondem com o acesso da pessoa vista. Nunca usar numa
+ * action que grava, envia e-mail ou mexe em arquivo.
+ */
+export const actionContextLeitura = contextoDaAcao;
 
 /**
  * Mesmo contexto, com uma trava: só passa owner ou admin.

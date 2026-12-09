@@ -2605,6 +2605,10 @@ export type Database = {
       feed_publicar: { Args: { p_tenant: string; p_texto: string; p_tipo: string; p_midias: string[]; p_reconhecidos: string[]; p_marcados: string[]; p_mencoes: string[] }; Returns: string }
       feed_editar: { Args: { p_post: string; p_texto: string; p_marcados: string[]; p_mencoes: string[] }; Returns: undefined }
       feed_desmarcar: { Args: { p_post: string }; Returns: undefined }
+      // "Ver como" (09/12/2026): só o Proprietário, 30 min, somente leitura
+      ver_como_iniciar: { Args: { p_tenant: string; p_alvo: string }; Returns: string }
+      ver_como_encerrar: { Args: { p_token: string }; Returns: undefined }
+      ver_como_atual: { Args: Record<string, never>; Returns: Json }
       // Perfil do colaborador e diretório "Pessoas" (09/12/2026)
       pessoa_perfil: { Args: { p_tenant: string; p_user: string }; Returns: Json }
       pessoas_diretorio: { Args: { p_tenant: string }; Returns: Json }

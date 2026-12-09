@@ -1,5 +1,6 @@
 "use client";
 
+import { BotaoVerComo } from "@/components/ver-como/BotaoVerComo";
 import { useEffect, useState } from "react";
 import { getContractHistory, type ContractHistoryItem } from "@/lib/actions/employees";
 import { MovementTimeline } from "./MovementTimeline";
@@ -38,10 +39,13 @@ const grid: React.CSSProperties = {
  * contratos encerrados. Evita abrir o formulário de edição só para consultar.
  */
 export function EmployeeViewDialog({
-  employee, onClose,
+  employee, onClose, podeVerComo = false, meuId,
 }: {
   employee: EmployeeRow;
   onClose: () => void;
+  /** "Ver como" (09/12/2026): só o Proprietário, para colaborador ativo */
+  podeVerComo?: boolean;
+  meuId?: string;
 }) {
   const [items, setItems] = useState<ContractHistoryItem[] | null>(null);
 
@@ -75,7 +79,12 @@ export function EmployeeViewDialog({
               {employee.foraDaFolha && <Badge variant="quiet">Fora da folha</Badge>}
             </div>
           </div>
-          <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)", flexShrink: 0 }}>×</button>
+          <div style={{ display: "inline-flex", alignItems: "center", gap: "0.5rem", flexShrink: 0 }}>
+            {podeVerComo && employee.active && employee.userId !== meuId && (
+              <BotaoVerComo alvoId={employee.userId} nome={employee.fullName ?? "Colaborador"} />
+            )}
+            <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)" }}>×</button>
+          </div>
         </div>
 
         <div style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1.4rem" }}>

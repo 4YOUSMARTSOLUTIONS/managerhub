@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionContext, adminActionContext } from "./context";
+import { actionContext, adminActionContext, actionContextLeitura } from "./context";
 import { wantsActive } from "@/lib/catalogGuard";
 import { MIMES_ANEXO, TAMANHO_ANEXO, recusaDeUpload } from "@/lib/uploads";
 import { SEG_ICONE_BUCKET } from "@/lib/avatar";
@@ -1090,7 +1090,7 @@ export type AlvoDoPrograma = "relato" | "acidente";
 export async function getItemDoPrograma(para: AlvoDoPrograma = "relato"): Promise<{
   itemId: string; item: string; bloco: string; secao: string | null; pilar: string | null;
 } | null> {
-  const { supabase } = await actionContext();
+  const { supabase } = await actionContextLeitura();
   const { data } = await supabase.rpc("seg_item_do_programa", { p_para: para });
   const v = data as {
     item_id: string; item: string; bloco: string; secao: string | null; pilar: string | null;
@@ -1660,7 +1660,7 @@ export async function salvarRegrasBlitz(input: BlitzRegras): Promise<ActionState
 /** Os alertas de blitz do gestor logado, projetados coluna a coluna pela RPC. */
 export async function getBlitzAlertas(): Promise<BlitzAlerta[]> {
   try {
-    const { supabase } = await actionContext();
+    const { supabase } = await actionContextLeitura();
     const { data, error } = await supabase.rpc("seg_blitz_meus_alertas");
     if (error || !data) return [];
     return data as BlitzAlerta[];
@@ -1751,7 +1751,7 @@ export type AlertaDoGestor = {
 /** Os alertas recebidos por quem está pedindo. Nunca traz o relator. */
 export async function getMeusAlertas(): Promise<AlertaDoGestor[]> {
   try {
-    const { supabase } = await actionContext();
+    const { supabase } = await actionContextLeitura();
     const { data, error } = await supabase.rpc("seg_meus_alertas");
     if (error || !data) return [];
     return data as AlertaDoGestor[];
@@ -1789,7 +1789,7 @@ export async function getAlertasResumo(ano: number): Promise<{
 }> {
   const vazio = { enviados: 0, comConversa: 0, visivel: false };
   try {
-    const { supabase } = await actionContext();
+    const { supabase } = await actionContextLeitura();
     const { data, error } = await supabase.rpc("seg_alertas_resumo", { p_ano: ano });
     if (error || !data) return vazio;
     const v = data as { enviados: number; com_conversa: number; visivel: boolean };
@@ -1850,7 +1850,7 @@ export type FocosStatus = {
 export async function getFocosStatus(dias = 90): Promise<FocosStatus> {
   const vazio: FocosStatus = { podeDefinir: false, dias, vigentes: [], sugestoes: [] };
   try {
-    const { supabase } = await actionContext();
+    const { supabase } = await actionContextLeitura();
     const { data, error } = await supabase.rpc("seg_focos_status", { p_dias: dias });
     if (error || !data) return vazio;
     const v = data as {

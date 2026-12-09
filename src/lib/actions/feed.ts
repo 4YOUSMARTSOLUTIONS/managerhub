@@ -1,6 +1,6 @@
 "use server";
 
-import { actionContext } from "./context";
+import { actionContext, actionContextLeitura } from "./context";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { arquivosDoFormulario } from "@/lib/receber-arquivos";
 import { recusaDeUpload } from "@/lib/uploads";
@@ -55,7 +55,7 @@ async function comFotos(lista: PublicacaoDb[]): Promise<Publicacao[]> {
 /** Uma página do feed. `antes` nulo = a primeira (com as fixadas). */
 export async function paginaDoFeed(antes: string | null): Promise<PaginaDoFeed | { error: string }> {
   try {
-    const { supabase, tenantId } = await actionContext();
+    const { supabase, tenantId } = await actionContextLeitura();
     const { data, error } = await supabase.rpc("feed_pagina", { p_tenant: tenantId, p_antes: antes, p_limite: 10 });
     if (error) return { error: error.message };
     const r = data as unknown as { fixadas: PublicacaoDb[]; itens: PublicacaoDb[]; cursor: string | null; haMais: boolean };
@@ -75,7 +75,7 @@ export async function paginaDaPessoaNoFeed(
 ): Promise<PaginaDoFeed | { error: string }> {
   try {
     if (!/^[0-9a-f-]{36}$/i.test(userId)) return { error: "Pessoa inválida." };
-    const { supabase, tenantId } = await actionContext();
+    const { supabase, tenantId } = await actionContextLeitura();
     const { data, error } = await supabase.rpc("feed_pagina_da_pessoa", {
       p_tenant: tenantId, p_user: userId, p_filtro: filtro, p_antes: antes, p_limite: 10,
     });
@@ -91,7 +91,7 @@ export async function paginaDaPessoaNoFeed(
 export async function publicacaoDoFeed(id: string): Promise<Publicacao | null> {
   try {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
-    const { supabase } = await actionContext();
+    const { supabase } = await actionContextLeitura();
     const { data } = await supabase.rpc("feed_publicacao", { p_post: id });
     if (!data) return null;
     return (await comFotos([data as unknown as PublicacaoDb]))[0] ?? null;
@@ -171,7 +171,7 @@ export async function comentarPublicacao(id: string, texto: string, mencoes: str
 
 export async function comentariosDaPublicacao(id: string): Promise<ComentarioDoFeed[] | { error: string }> {
   try {
-    const { supabase } = await actionContext();
+    const { supabase } = await actionContextLeitura();
     const { data, error } = await supabase.rpc("feed_comentarios_do_post", { p_post: id });
     return error ? { error: error.message } : ((data ?? []) as unknown as ComentarioDoFeed[]);
   } catch (e) {
@@ -181,7 +181,7 @@ export async function comentariosDaPublicacao(id: string): Promise<ComentarioDoF
 
 export async function curtidasDaPublicacao(id: string): Promise<PessoaDoFeed[] | { error: string }> {
   try {
-    const { supabase } = await actionContext();
+    const { supabase } = await actionContextLeitura();
     const { data, error } = await supabase.rpc("feed_curtidas_do_post", { p_post: id });
     return error ? { error: error.message } : ((data ?? []) as unknown as PessoaDoFeed[]);
   } catch (e) {
@@ -253,7 +253,7 @@ export async function denunciarNoFeed(postId: string, comentarioId: string | nul
 /** Quantas publicações de outras pessoas chegaram desde `desde` (o aviso "N novas"). */
 export async function novasNoFeed(desde: string): Promise<number> {
   try {
-    const { supabase, tenantId } = await actionContext();
+    const { supabase, tenantId } = await actionContextLeitura();
     const { data } = await supabase.rpc("feed_novas_desde", { p_tenant: tenantId, p_desde: desde });
     return Number(data ?? 0);
   } catch {

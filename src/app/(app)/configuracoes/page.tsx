@@ -1,3 +1,4 @@
+import { verComoAtivo } from "@/lib/auth-cache";
 import { requireContext, effectiveUnitFilter } from "@/lib/tenant";
 import { exigirTelaBase } from "@/lib/module-gate";
 import { createClient } from "@/lib/supabase/server";
@@ -876,6 +877,7 @@ export default async function SettingsPage({
               hierarchies={hierarchyOpts}
               people={people}
               currentUserId={user.id}
+              podeVerComo={role === "owner" && !(await verComoAtivo())}
               isSuperAdmin={isSuperAdmin}
               canEdit={canEditDP}
               canManageAccess={canEdit}

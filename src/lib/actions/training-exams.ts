@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionContext } from "./context";
+import { actionContext, actionContextLeitura } from "./context";
 import type { ActionState } from "./types";
 import type { Enums, Json } from "@/types/database";
 
@@ -396,7 +396,7 @@ export async function getResumoDaProva(
   enrollmentId: string,
 ): Promise<ResumoDaProva | null> {
   try {
-    const { supabase } = await actionContext();
+    const { supabase } = await actionContextLeitura();
     const { data: e } = await supabase
       .from("training_exams")
       .select("id, title, instructions, passing_score, max_attempts, time_limit_minutes, min_minutes, starts_after_content, show_result_detail")

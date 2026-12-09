@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionContext, dpActionContext } from "./context";
+import { actionContext, dpActionContext, actionContextLeitura } from "./context";
 import { souGestorDe } from "@/lib/team";
 import { MIMES_ANEXO, TAMANHO_ANEXO, recusaDeUpload } from "@/lib/uploads";
 import {
@@ -860,7 +860,7 @@ export async function removerDocumentoAbsenteismo(formData: FormData): Promise<A
  * armazenamento responde com `filename*=UTF-8''…`, que o navegador decodifica.
  */
 export async function getDocumentoAbsenteismoUrl(path: string, baixarComo?: string): Promise<string | null> {
-  const { supabase } = await actionContext();
+  const { supabase } = await actionContextLeitura();
   const { data } = await supabase.storage.from(BUCKET_DOC).createSignedUrl(path, 60 * 10);
   if (!data?.signedUrl) return null;
   const nome = (baixarComo ?? "").replace(/\p{Cc}+/gu, "").replace(/[\\/:*?"<>|]+/g, "_").trim().slice(0, 150);
@@ -964,7 +964,7 @@ export async function getAtestado(id: string): Promise<AtestadoLido | null> {
 export async function buscarCid(q: string): Promise<{ code: string; description: string }[]> {
   const termo = q.trim();
   if (termo.length < 2) return [];
-  const { supabase } = await actionContext();
+  const { supabase } = await actionContextLeitura();
   // Código digitado sem o ponto, como vem em muito atestado ("J111", "U071"):
   // a tabela guarda "J11.1". Mesma regra da leitura com IA (atestado-ia.ts).
   const codigo = /^([A-Za-z]\d{2})\.?(\d)$/.exec(termo.replace(/\s+/g, ""));

@@ -1,5 +1,6 @@
 "use server";
 
+import { recusarNoVerComo } from "./context";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import type { ActionState } from "./types";
@@ -20,6 +21,7 @@ export async function createTenant(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
+  await recusarNoVerComo();
   const name = String(formData.get("name") ?? "").trim();
   if (!name) return { error: "Informe o nome da empresa." };
 

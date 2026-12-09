@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { actionContext } from "./context";
+import { actionContext, actionContextLeitura, recusarNoVerComo } from "./context";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { getAuthUser } from "@/lib/auth-cache";
@@ -38,7 +38,7 @@ export type OwnProfile = {
 
 /** Ficha do próprio usuário. Só leitura: quem mantém esses dados é a administração. */
 export async function getOwnProfile(): Promise<OwnProfile | null> {
-  const { supabase, userId, tenantId, role } = await actionContext();
+  const { supabase, userId, tenantId, role } = await actionContextLeitura();
 
   const [{ data: p }, { data: pessoais }, { data: m }, { data: t }, { data: publico }] = await Promise.all([
     supabase.from("profiles").select("full_name, avatar_url").eq("id", userId).maybeSingle(),
@@ -98,6 +98,7 @@ export async function getOwnProfile(): Promise<OwnProfile | null> {
  * mandando ele para /suspenso em toda tela.
  */
 export async function changeOwnPassword(_prev: ActionState, formData: FormData): Promise<ActionState> {
+  await recusarNoVerComo();
   try {
     const supabase = await createClient();
     const atual = String(formData.get("current_password") ?? "");
@@ -145,6 +146,7 @@ export async function changeOwnPassword(_prev: ActionState, formData: FormData):
  *    pendência. Sem este passo a pessoa troca a senha e continua presa na tela.
  */
 export async function trocarSenhaObrigatoria(prev: ActionState, formData: FormData): Promise<ActionState> {
+  await recusarNoVerComo();
   const user = await getAuthUser();
   if (!user) redirect("/login");
 

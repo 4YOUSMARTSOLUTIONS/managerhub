@@ -87,6 +87,7 @@ export function UsersManager({
   canEdit = true,
   canManageAccess = true,
   importacao,
+  podeVerComo = false,
 }: {
   employees: EmployeeRow[];
   units: UnitOption[];
@@ -116,6 +117,8 @@ export function UsersManager({
    * dentro do banco.
    */
   canManageAccess?: boolean;
+  /** "Ver como" na ficha (09/12/2026): só o Proprietário */
+  podeVerComo?: boolean;
   /**
    * Regras e parâmetros da importação (Configurações > Colaboradores > Regras
    * da importação): é com eles que o arquivo do Domínio é lido e completado.
@@ -464,7 +467,7 @@ export function UsersManager({
       )}
 
       {viewing && (
-        <EmployeeViewDialog employee={viewing} onClose={() => setViewing(null)} />
+        <EmployeeViewDialog employee={viewing} onClose={() => setViewing(null)} podeVerComo={podeVerComo} meuId={currentUserId} />
       )}
     </div>
   );
