@@ -3176,6 +3176,19 @@ function Ficha({
     });
   };
 
+  // trocar o documento direto da ficha (LUIZ, 09/12/2026): atestado reprovado
+  // não pode ficar sem documento, então o anexo errado se corrige trocando
+  const trocaDoc = useRef<HTMLInputElement>(null);
+  const trocarDocumento = (file: File) => {
+    onErro("");
+    iniciar(async () => {
+      const r = await anexarDocumento(linha.id, file);
+      if (r.error) { onErro(r.error); return; }
+      toast.success("Documento trocado.");
+    });
+  };
+  const podeRemoverDoc = !linha.requiresDocument || linha.status === "aberto";
+
   const aprovar = async () => {
     const ok = await confirmDialog({
       title: "Aprovar absenteísmo",
@@ -3456,6 +3469,18 @@ function Ficha({
           </button>
         )}
         {linha.docPath && !anexandoImportado && onEfetivar && (
+          <>
+            <input
+              ref={trocaDoc} type="file" hidden accept="application/pdf,image/*"
+              onChange={(e) => { const f = e.target.files?.[0]; if (f) trocarDocumento(f); e.target.value = ""; }}
+            />
+            <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={() => trocaDoc.current?.click()}
+              title="Escolher outro arquivo no lugar deste">
+              <RefreshCw size={15} /> {pendente ? "Enviando…" : "Trocar arquivo"}
+            </button>
+          </>
+        )}
+        {linha.docPath && !anexandoImportado && onEfetivar && podeRemoverDoc && (
           <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={removerDocumento}>
             <Trash2 size={15} /> Remover
           </button>
