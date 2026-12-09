@@ -1436,18 +1436,21 @@ export type Database = {
         Relationships: []
       }
       profiles: {
-        // cpf, phone, birth_date e gender NÃO estão no Row de propósito: a chave
-        // pública não tem mais privilégio de SELECT nessas colunas. Quem pode ler
-        // usa as RPCs meu_perfil_pessoal() e tenant_dados_pessoais().
+        // cpf, phone, birth_date, gender e email NÃO estão no Row de propósito: a
+        // chave pública não tem mais privilégio de SELECT nessas colunas (o e-mail
+        // saiu em 09/12/2026: 199 dos 315 ativos tinham e-mail pessoal). Quem pode
+        // ler usa as RPCs meu_perfil_pessoal(), tenant_dados_pessoais() e
+        // equipe_dados_pessoais(); o servidor, com service role, usa
+        // `DatabaseServico` (fim deste arquivo), o único tipo com `email` no Row.
         // Este arquivo é mantido à mão, então ele descreve o PRIVILÉGIO, não só o
-        // schema: assim um .select("cpf") futuro quebra na compilação, em vez de
-        // virar erro 42501 em produção. Não recoloque as colunas aqui.
+        // schema: assim um .select("cpf") ou .select("email") futuro com a sessão
+        // quebra na compilação, em vez de virar erro 42501 em produção. Não
+        // recoloque as colunas aqui.
         // Insert/Update seguem completos: descrevem o que a tabela aceita, e a
         // escrita só acontece pelas RPCs admin_*, que rodam como dono.
         Row: {
           avatar_url: string | null
           created_at: string
-          email: string | null
           full_name: string | null
           id: string
           updated_at: string
@@ -2678,6 +2681,7 @@ export type Database = {
           phone: string | null
           birth_date: string | null
           gender: Database["public"]["Enums"]["gender_type"] | null
+          email: string | null
         }[]
       }
       tenant_dados_pessoais: {
@@ -2688,6 +2692,7 @@ export type Database = {
           phone: string | null
           birth_date: string | null
           gender: Database["public"]["Enums"]["gender_type"] | null
+          email: string | null
         }[]
       }
       // Desligamento pela ficha (o mesmo da coluna Demissão da importação). Data
@@ -2706,6 +2711,7 @@ export type Database = {
           phone: string | null
           birth_date: string | null
           gender: Database["public"]["Enums"]["gender_type"] | null
+          email: string | null
         }[]
       }
       catalog_usage: {
@@ -3041,3 +3047,21 @@ export type TablesUpdate<T extends keyof PublicSchema["Tables"]> =
   PublicSchema["Tables"][T]["Update"]
 export type Enums<T extends keyof PublicSchema["Enums"]> =
   PublicSchema["Enums"][T]
+
+/**
+ * O que o SERVICE ROLE lê de `profiles`: o mesmo `Database`, com `email` de
+ * volta no Row. Existe só para `createServiceClient()` (src/lib/supabase/admin.ts):
+ * o servidor manda convite de reunião, comunicado e aviso de absenteísmo, e lê o
+ * endereço depois de checar a permissão. A sessão do usuário continua com o
+ * `Database` sem `email`, para um `.select("email")` com ela quebrar na
+ * compilação. CPF e telefone não entram: nenhum código do servidor os lê pelo
+ * service role, e quem precisa vai pelas RPCs com guarda.
+ */
+type PerfisDoServico = Omit<PublicSchema["Tables"]["profiles"], "Row"> & {
+  Row: PublicSchema["Tables"]["profiles"]["Row"] & { email: string | null }
+}
+export type DatabaseServico = Omit<Database, "public"> & {
+  public: Omit<PublicSchema, "Tables"> & {
+    Tables: Omit<PublicSchema["Tables"], "profiles"> & { profiles: PerfisDoServico }
+  }
+}

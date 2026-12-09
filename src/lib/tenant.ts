@@ -256,7 +256,7 @@ export const getMembers = cache(async function getMembers(tenantId: string) {
   // telas, e o corte em 1000 do PostgREST não avisa quando chega
   const { data } = await fetchAll(() => supabase
     .from("memberships")
-    .select("role, user_id, employee_code, profiles!memberships_user_id_fkey(id, full_name, email)")
+    .select("role, user_id, employee_code, profiles!memberships_user_id_fkey(id, full_name)")
     .eq("tenant_id", tenantId)
     .eq("is_active", true)
     .order("id"));

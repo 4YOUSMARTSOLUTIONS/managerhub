@@ -25,6 +25,9 @@ import { ExportarEquipeButton } from "@/components/ExportarEquipeButton";
  * AGENTS.md), e um `.select("cpf")` aqui quebraria na compilação, que é o efeito
  * pretendido. A planilha exportada traz esses dados da equipe por outro caminho
  * (`equipe_dados_pessoais`, só a cadeia de quem exporta), buscados no clique.
+ *
+ * O e-mail saiu do mesmo jeito em 09/12/2026 e continua na lista: vem da mesma
+ * `equipe_dados_pessoais`, que só entrega a cadeia de quem está olhando.
  */
 export default async function MinhaEquipePage() {
   const { tenant, role, user } = await requireContext();
@@ -63,7 +66,7 @@ export default async function MinhaEquipePage() {
   const setor = new Set(equipe);
 
   // a leitura do quadro e o porquê de ser a empresa inteira: ver lerQuadro
-  const [{ data: vinculos }, { data: deps }, { data: subs }, { data: cargos }, { data: niveis }, { data: hierarquias }, { data: perfis }] =
+  const [{ data: vinculos }, { data: deps }, { data: subs }, { data: cargos }, { data: niveis }, { data: hierarquias }, { data: perfis }, { data: pessoais }] =
     await quadroP;
 
   const nome = new Map((deps ?? []).map((d) => [d.id, d.name]));
@@ -73,12 +76,15 @@ export default async function MinhaEquipePage() {
   const nomeHier = new Map((hierarquias ?? []).map((h) => [h.id, h.name]));
   const rankHier = new Map((hierarquias ?? []).map((h) => [h.id, h.rank]));
   const perfilPorId = new Map((perfis ?? []).map((p) => [p.id, p]));
+  // só a cadeia: o próprio usuário (raiz do organograma) não vem, e não precisa,
+  // porque o e-mail aparece só na lista da equipe
+  const emailPorId = new Map((pessoais ?? []).map((p) => [p.id, p.email]));
 
   type Vinculo = NonNullable<typeof vinculos>[number];
   const paraMembro = (v: Vinculo): TeamMember => ({
     userId: v.user_id,
     fullName: perfilPorId.get(v.user_id)?.full_name ?? null,
-    email: perfilPorId.get(v.user_id)?.email ?? null,
+    email: emailPorId.get(v.user_id) ?? null,
     avatarUrl: perfilPorId.get(v.user_id)?.avatar_url ?? null,
     employeeCode: v.employee_code,
     admissionDate: v.admission_date,
@@ -186,6 +192,8 @@ function lerQuadro(supabase: Awaited<ReturnType<typeof createClient>>, tenantId:
     // senioridade (menor = mais alto), em vez de alfabeticamente
     supabase.from("hierarchy_levels").select("id, name, rank").eq("tenant_id", tenantId),
     // só as colunas que `authenticated` tem privilégio de ler (ver AGENTS.md)
-    fetchAll(() => supabase.from("profiles").select("id, full_name, email, avatar_url").order("id")),
+    fetchAll(() => supabase.from("profiles").select("id, full_name, avatar_url").order("id")),
+    // o e-mail da equipe, pela RPC com guarda (a tela já exige Gestor ou acima)
+    supabase.rpc("equipe_dados_pessoais", { p_tenant: tenantId }),
   ]);
 }

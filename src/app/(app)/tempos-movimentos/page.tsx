@@ -31,7 +31,7 @@ export default async function TemposMovimentosPage() {
   const people = members
     .map((m) => m.profile)
     .filter((p): p is Tables<"profiles"> => !!p)
-    .map((p) => ({ id: p.id, name: p.full_name ?? p.email ?? "Usuário" }));
+    .map((p) => ({ id: p.id, name: p.full_name ?? "Usuário" }));
   const nameById: Record<string, string> = Object.fromEntries(people.map((p) => [p.id, p.name]));
   const reportIds = (reportRes.data ?? []).map((r) => r.user_id);
 

@@ -65,13 +65,13 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   ]);
 
   const nameOf = new Map<string, string>();
-  for (const m of members) if (m.profile?.id) nameOf.set(m.profile.id, m.profile.full_name ?? m.profile.email ?? "—");
+  for (const m of members) if (m.profile?.id) nameOf.set(m.profile.id, m.profile.full_name ?? "—");
 
   // resolve autores que não estão entre os membros (ex.: super admin)
   const missing = [...new Set((logs ?? []).map((l) => l.actor_id).filter((id): id is string => !!id && !nameOf.has(id)))];
   if (missing.length) {
-    const { data: profs } = await supabase.from("profiles").select("id, full_name, email").in("id", missing);
-    for (const p of profs ?? []) nameOf.set(p.id, p.full_name ?? p.email ?? "—");
+    const { data: profs } = await supabase.from("profiles").select("id, full_name").in("id", missing);
+    for (const p of profs ?? []) nameOf.set(p.id, p.full_name ?? "—");
   }
 
   const rows: AuditRow[] = (logs ?? []).map((l) => ({
@@ -87,7 +87,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
 
   const autores = members
     .filter((m) => m.profile?.id)
-    .map((m) => ({ id: m.profile!.id, name: m.profile!.full_name ?? m.profile!.email ?? "—" }))
+    .map((m) => ({ id: m.profile!.id, name: m.profile!.full_name ?? "—" }))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 
   const total = count ?? 0;

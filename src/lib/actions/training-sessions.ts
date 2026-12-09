@@ -331,9 +331,9 @@ export async function getListaDePresenca(sessionId: string): Promise<PresencaLin
     const userIds = matriculas.map((m) => m.user_id);
     const { data: perfis } = await supabase
       .from("profiles")
-      .select("id, full_name, email")
+      .select("id, full_name")
       .in("id", userIds);
-    const nome = new Map((perfis ?? []).map((p) => [p.id, p.full_name ?? p.email ?? "—"]));
+    const nome = new Map((perfis ?? []).map((p) => [p.id, p.full_name ?? "—"]));
 
     // datas como texto, sem passar por fuso (mesmo critério de rv-proporcional)
     const diaInicio = new Date(sessao.starts_at).toISOString().slice(0, 10);
@@ -512,7 +512,7 @@ export async function getCandidatos(trainingId: string): Promise<CandidatoConvoc
 
     const userIds = data.map((e) => e.user_id);
     const [{ data: perfis }, { data: vinculos }] = await Promise.all([
-      emLotes(userIds, (lote) => supabase.from("profiles").select("id, full_name, email").in("id", lote)),
+      emLotes(userIds, (lote) => supabase.from("profiles").select("id, full_name").in("id", lote)),
       emLotes(userIds, (lote) => supabase
         .from("memberships")
         .select("user_id, department_id, departments(name), positions(name)")
@@ -520,7 +520,7 @@ export async function getCandidatos(trainingId: string): Promise<CandidatoConvoc
         .in("user_id", lote)),
     ]);
 
-    const nome = new Map((perfis ?? []).map((p) => [p.id, p.full_name ?? p.email ?? "—"]));
+    const nome = new Map((perfis ?? []).map((p) => [p.id, p.full_name ?? "—"]));
     type VincDb = {
       user_id: string; department_id: string | null;
       departments: { name: string } | null; positions: { name: string } | null;

@@ -55,7 +55,7 @@ export async function lerRegistrosDaBlitz(
   const matriculaDo = new Map<string, string | null>();
   for (const m of membros) {
     if (!m.profile) continue;
-    nomeDoUser.set(m.profile.id, m.profile.full_name ?? m.profile.email ?? "—");
+    nomeDoUser.set(m.profile.id, m.profile.full_name ?? "—");
     matriculaDo.set(m.profile.id, m.code);
   }
   const nomeMotivo = new Map((motivos.data ?? []).map((m) => [m.id, m.name]));

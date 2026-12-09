@@ -344,7 +344,7 @@ export default async function GoalsPage({
   for (const m of mems ?? []) deptByUser.set(m.user_id, { dept: m.department_id, sub: m.subdepartment_id });
 
   const todos = todosMembros
-    .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? m.profile?.email ?? "-" }))
+    .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? "-" }))
     .filter((m) => m.id)
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 

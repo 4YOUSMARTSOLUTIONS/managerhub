@@ -138,7 +138,7 @@ export default async function SegurancaBlitzPage() {
   // com a matrícula: na portaria, o crachá é mais rápido que o nome
   const pessoas = membros
     .filter((m): m is typeof m & { profile: NonNullable<typeof m.profile> } => !!m.profile)
-    .map((m) => ({ id: m.profile.id, name: m.profile.full_name ?? m.profile.email ?? "—", code: m.code }));
+    .map((m) => ({ id: m.profile.id, name: m.profile.full_name ?? "—", code: m.code }));
 
   // um veículo por colaborador: o mais recente (a query já vem ordenada)
   const veiculoPorUser = new Map<string, NonNullable<typeof veiculos>[number]>();

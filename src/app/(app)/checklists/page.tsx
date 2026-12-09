@@ -118,7 +118,7 @@ export default async function ChecklistsPage() {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
   }));
 
-  const members: Opt[] = membersAll.map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? m.profile?.email ?? "—" })).filter((m) => m.id).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+  const members: Opt[] = membersAll.map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? "—" })).filter((m) => m.id).sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   const departments: Opt[] = (deps ?? []).map((d) => ({ id: d.id, name: d.name }));
   const subdepartments = (subs ?? []).map((s) => ({ id: s.id, name: s.name, departmentId: s.department_id }));
   const positions: Opt[] = (pos ?? []).map((p) => ({ id: p.id, name: p.name }));

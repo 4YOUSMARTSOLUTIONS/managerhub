@@ -67,12 +67,19 @@ O jeito certo é derrubar e devolver:
 
 ```sql
 revoke select on table public.profiles from anon, authenticated;
-grant select (id, full_name, email, avatar_url, created_at, updated_at)
+grant select (id, full_name, avatar_url, created_at, updated_at)
   on table public.profiles to authenticated;
 ```
 
+O `email` saiu do mesmo jeito em 09/12/2026: dos 315 ativos da Cervantes, 199
+tinham e-mail **pessoal** cadastrado, e qualquer colega lia. O e-mail corporativo
+continua visível no perfil e no diretório de Pessoas, filtrado por
+`email_corporativo` dentro de `pessoa_perfil` e `pessoas_diretorio`.
+
 Quem pode ler o resto lê por RPC `SECURITY DEFINER` com guarda no corpo
-(`meu_perfil_pessoal`, `tenant_dados_pessoais`). Funções `SECURITY DEFINER` de
+(`meu_perfil_pessoal`, `tenant_dados_pessoais`, `equipe_dados_pessoais`, que
+devolvem também o e-mail), ou pelo servidor com service role **depois** de checar
+a permissão (envio de comunicado, convite de reunião, aviso de absenteísmo). Funções `SECURITY DEFINER` de
 `postgres` não são afetadas pelo revoke: dentro delas o usuário efetivo é o dono.
 Isso vale inclusive para `WHERE cpf = ...` e para o `RETURNING`, que exigem
 `SELECT` na coluna.
@@ -83,9 +90,12 @@ Duas consequências que vêm junto:
   tabela, então dava para reescrever o próprio CPF pelo PostgREST, contornando o
   `admin_update_employee`. Hoje o grant é só `update (full_name, avatar_url)`.
 - `src/types/database.ts` é mantido à mão e **descreve o privilégio, não só o
-  schema**: `cpf`, `phone`, `birth_date` e `gender` estão fora do `Row` de
-  `profiles` de propósito, para um `.select("cpf")` futuro quebrar na compilação
-  em vez de virar `42501` em produção. Não recoloque.
+  schema**: `cpf`, `phone`, `birth_date`, `gender` e `email` estão fora do `Row`
+  de `profiles` de propósito, para um `.select("cpf")` ou `.select("email")`
+  futuro com a sessão quebrar na compilação em vez de virar `42501` em produção.
+  Não recoloque. O service role (`createServiceClient`) é tipado com
+  `DatabaseServico`, o único com `email` no `Row`; o e-mail lido por ele não vai
+  para o navegador.
 
 Tabela nova em `public` que não deva ser alcançada pela chave pública precisa de
 `revoke all ... from public, anon, authenticated` explícito, além da RLS. Ligar

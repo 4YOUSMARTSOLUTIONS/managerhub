@@ -120,7 +120,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     : null;
 
   const members2 = members
-    .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? m.profile?.email ?? "—" }))
+    .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? "—" }))
     .filter((m) => m.id)
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 

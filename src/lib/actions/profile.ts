@@ -41,8 +41,8 @@ export async function getOwnProfile(): Promise<OwnProfile | null> {
   const { supabase, userId, tenantId, role } = await actionContext();
 
   const [{ data: p }, { data: pessoais }, { data: m }, { data: t }, { data: publico }] = await Promise.all([
-    supabase.from("profiles").select("full_name, email, avatar_url").eq("id", userId).maybeSingle(),
-    // CPF, telefone, nascimento e sexo não são mais legíveis pela chave pública:
+    supabase.from("profiles").select("full_name, avatar_url").eq("id", userId).maybeSingle(),
+    // CPF, telefone, nascimento, sexo e e-mail não são mais legíveis pela chave pública:
     // a RLS libera a LINHA do colega e não tem granularidade de coluna, então
     // qualquer funcionário lia a base inteira pelo PostgREST. Vêm por RPC, que
     // filtra por auth.uid() e não aceita parâmetro.
@@ -67,7 +67,7 @@ export async function getOwnProfile(): Promise<OwnProfile | null> {
 
   const nome = (x: unknown) => (x as { name: string } | null)?.name ?? null;
   return {
-    fullName: p.full_name, email: p.email,
+    fullName: p.full_name, email: pessoais?.email ?? null,
     cpf: pessoais?.cpf ?? null, phone: pessoais?.phone ?? null,
     birthDate: pessoais?.birth_date ?? null, gender: pessoais?.gender ?? null,
     avatarPath: p.avatar_url,

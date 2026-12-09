@@ -60,7 +60,7 @@ export default async function PnrPage() {
   }));
 
   const members = membersAll
-    .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? m.profile?.email ?? "—" }))
+    .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? "—" }))
     .filter((m) => m.id)
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
 

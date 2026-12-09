@@ -45,8 +45,9 @@ export async function planilhaDaEquipe(): Promise<{ linhas: string[][]; error?: 
       supabase.from("positions").select("id, name").eq("tenant_id", tenantId),
       supabase.from("position_levels").select("id, name").eq("tenant_id", tenantId),
       supabase.from("hierarchy_levels").select("id, name").eq("tenant_id", tenantId),
-      // só as colunas que `authenticated` lê (ver AGENTS.md); o resto vem da RPC
-      fetchAll(() => supabase.from("profiles").select("id, full_name, email").order("id")),
+      // só as colunas que `authenticated` lê (ver AGENTS.md); o resto, e-mail
+      // incluído, vem da RPC
+      fetchAll(() => supabase.from("profiles").select("id, full_name").order("id")),
       supabase.rpc("equipe_dados_pessoais", { p_tenant: tenantId }),
     ]);
     if (erroPessoais) return { error: erroPessoais.message };
@@ -85,7 +86,7 @@ export async function planilhaDaEquipe(): Promise<{ linhas: string[][]; error?: 
           dismissedAt: v.dismissed_at,
           gender: d?.gender ?? null,
           phone: d?.phone ?? null,
-          email: perfil.get(v.user_id)?.email ?? null,
+          email: d?.email ?? null,
           managerCode: v.manager_id ? codigoPorUser.get(v.manager_id) ?? null : null,
           role: v.role,
           hierarchyName: v.hierarchy_level_id ? hierarquia.get(v.hierarchy_level_id) ?? null : null,

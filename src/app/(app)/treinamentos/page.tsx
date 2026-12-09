@@ -83,7 +83,7 @@ export default async function TreinamentosPage() {
     // fazer", só cargos e pessoas que existem dentro do escopo do treinamento
     fetchAll(() => supabase
       .from("memberships")
-      .select("id, user_id, position_id, department_id, subdepartment_id, profiles!memberships_user_id_fkey(full_name, email)")
+      .select("id, user_id, position_id, department_id, subdepartment_id, profiles!memberships_user_id_fkey(full_name)")
       .eq("tenant_id", tenant.id)
       .eq("is_active", true)
       .order("id")),
@@ -128,7 +128,7 @@ export default async function TreinamentosPage() {
   type VinculoDb = {
     id: string; user_id: string;
     position_id: string | null; department_id: string | null; subdepartment_id: string | null;
-    profiles: { full_name: string | null; email: string | null } | null;
+    profiles: { full_name: string | null } | null;
   };
   const quadro = (vinculos ?? []) as unknown as VinculoDb[];
 
@@ -139,7 +139,7 @@ export default async function TreinamentosPage() {
 
   const nomePorUsuario = new Map<string, string>();
   for (const m of quadro) {
-    nomePorUsuario.set(m.user_id, m.profiles?.full_name ?? m.profiles?.email ?? "—");
+    nomePorUsuario.set(m.user_id, m.profiles?.full_name ?? "—");
   }
 
   // O typegen não resolve embed de tabela cujas Relationships são declaradas
@@ -365,7 +365,7 @@ export default async function TreinamentosPage() {
   const people: PersonOpt[] = quadro
     .map((m) => ({
       id: m.user_id,
-      name: m.profiles?.full_name ?? m.profiles?.email ?? "—",
+      name: m.profiles?.full_name ?? "—",
       positionId: m.position_id,
       deptId: m.department_id,
       subId: m.subdepartment_id,

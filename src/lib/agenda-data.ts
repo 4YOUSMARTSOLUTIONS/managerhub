@@ -102,7 +102,7 @@ export async function loadAgendaData(secao: SecaoAgenda, de: string | null = nul
     // lotação e nome numa leitura só (antes eram duas: getMembers e esta)
     fetchAll(() => supabase
       .from("memberships")
-      .select("user_id, position_id, department_id, profiles!memberships_user_id_fkey(id, full_name, email), membership_units(unit_id)")
+      .select("user_id, position_id, department_id, profiles!memberships_user_id_fkey(id, full_name), membership_units(unit_id)")
       .eq("tenant_id", tenant.id)
       .eq("is_active", true)
       .order("id")),
@@ -124,14 +124,14 @@ export async function loadAgendaData(secao: SecaoAgenda, de: string | null = nul
 
   type VinculoComPerfil = {
     user_id: string; position_id: string | null; department_id: string | null;
-    profiles: { id: string; full_name: string | null; email: string | null } | null;
+    profiles: { id: string; full_name: string | null } | null;
     membership_units: { unit_id: string }[] | null;
   };
   const vinculos = (membershipRes.data ?? []) as unknown as VinculoComPerfil[];
   const people = vinculos
     .map((m) => m.profiles)
     .filter((p): p is NonNullable<VinculoComPerfil["profiles"]> => !!p)
-    .map((p) => ({ id: p.id, name: p.full_name ?? p.email ?? "Usuário" }));
+    .map((p) => ({ id: p.id, name: p.full_name ?? "Usuário" }));
   const nameById: Record<string, string> = Object.fromEntries(people.map((p) => [p.id, p.name]));
 
   const orgByUser: Record<string, OrgInfo> = {};

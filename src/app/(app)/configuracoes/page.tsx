@@ -257,8 +257,8 @@ export default async function SettingsPage({
     em("estrutura", "sdpo", "chamados", "feedbacks") ? supabase.rpc("catalog_usage", { p_tenant: tenant.id }) : nada,
     // RLS já limita ao tenant — evita .in() com centenas de ids (estoura a URL do PostgREST)
     // absenteísmos: o seletor de pessoa das regras do comunicado (08/12/2026)
-    em("usuarios", "chamados", "rv", "punicoes", "ferias", "seguranca", "absenteismos") ? fetchAll(() => supabase.from("profiles").select("id, full_name, email").order("id")) : nada,
-    // CPF, telefone, nascimento e sexo saíram do alcance da chave pública: a RLS
+    em("usuarios", "chamados", "rv", "punicoes", "ferias", "seguranca", "absenteismos") ? fetchAll(() => supabase.from("profiles").select("id, full_name").order("id")) : nada,
+    // CPF, telefone, nascimento, sexo e e-mail saíram do alcance da chave pública: a RLS
     // libera a LINHA do colega e não tem granularidade de coluna, então qualquer
     // funcionário lia a base inteira pelo PostgREST. Vêm por RPC: a da empresa
     // (owner/admin/manager/hr) ou, para o Gestor, a da própria equipe.
@@ -453,7 +453,9 @@ export default async function SettingsPage({
     return {
       userId: m.user_id,
       fullName: p?.full_name ?? null,
-      email: p?.email ?? null,
+      // o e-mail vem da RPC, como o CPF: saiu do alcance da chave pública em
+      // 09/12/2026 (ver AGENTS.md). Quem edita a ficha (owner/admin/DP) recebe.
+      email: d?.email ?? null,
       cpf: d?.cpf ?? null,
       phone: d?.phone ?? null,
       birthDate: d?.birth_date ?? null,
@@ -529,7 +531,7 @@ export default async function SettingsPage({
     ? daAlcada.filter((e) => e.unitIds.length === 0 || e.unitIds.some((id) => unidadesDoEscopo.includes(id)))
     : daAlcada;
 
-  const people = (profilesData ?? []).map((p) => ({ id: p.id, name: p.full_name ?? p.email ?? "—" }));
+  const people = (profilesData ?? []).map((p) => ({ id: p.id, name: p.full_name ?? "—" }));
   const unitOpts = (units ?? []).map((u) => ({ id: u.id, name: u.name, kind: u.kind }));
   const deptOpts = (departments ?? []).map((d) => ({ id: d.id, name: d.name, active: d.active }));
   const subOpts = (subdepartments ?? []).map((s) => ({ id: s.id, name: s.name, department_id: s.department_id, active: s.active }));
@@ -552,7 +554,7 @@ export default async function SettingsPage({
     .filter((m) => m.is_active)
     .map((m) => ({
       userId: m.user_id,
-      name: profById.get(m.user_id)?.full_name ?? profById.get(m.user_id)?.email ?? "—",
+      name: profById.get(m.user_id)?.full_name ?? "—",
       code: m.employee_code,
       units: (unitsByMem.get(m.id) ?? []).map((id) => unitById.get(id)?.name).filter((x): x is string => !!x),
       positionId: m.position_id,
@@ -578,7 +580,7 @@ export default async function SettingsPage({
    */
   const unidadesDoUser = new Map(mems.map((m) => [m.user_id,
     (unitsByMem.get(m.id) ?? []).map((id) => unitById.get(id)?.name).filter((x): x is string => !!x)]));
-  const nomeDoUser = (id: string) => profById.get(id)?.full_name ?? profById.get(id)?.email ?? "—";
+  const nomeDoUser = (id: string) => profById.get(id)?.full_name ?? "—";
   const importTargets: { id: string; name: string; code: string | null; units: string[]; origem: "ativo" | "desligado" | "contrato_anterior" }[] = [
     ...mems.map((m) => ({
       id: m.user_id,
@@ -1628,7 +1630,7 @@ export default async function SettingsPage({
     .filter((m) => m.is_active)
     .map((m) => ({
       userId: m.user_id,
-      name: profById.get(m.user_id)?.full_name ?? profById.get(m.user_id)?.email ?? "—",
+      name: profById.get(m.user_id)?.full_name ?? "—",
       sectorIds: sectorsByManager.get(m.user_id) ?? [],
     }))
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));

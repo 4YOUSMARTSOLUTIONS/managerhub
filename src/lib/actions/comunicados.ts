@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { actionContext } from "./context";
 import { createServiceClient } from "@/lib/supabase/admin";
-import { fetchAll } from "@/lib/supabase/fetch-all";
+import { emLotes, fetchAll } from "@/lib/supabase/fetch-all";
 import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 import { recusaDeUpload } from "@/lib/uploads";
 import { getPlatformResend } from "@/lib/platform-integrations";
@@ -117,6 +117,20 @@ ${textoEmHtml(c?.texto ?? "")}
   return { enviados: quem.length, invalidos: envio.invalidos.length, error: envio.error };
 }
 
+/**
+ * O e-mail de cada pessoa, pelo service role. `profiles.email` saiu do alcance da
+ * chave pública em 09/12/2026 (ver AGENTS.md), então a sessão não lê mais. Quem
+ * chama já conferiu que é proprietário ou administrador, e os ids vêm da leitura
+ * de `comunicado_destinatarios` pela RLS: só sai o endereço de quem recebeu ESTE
+ * comunicado, e ele nunca vai para o navegador.
+ */
+async function emailsDosDestinatarios(ids: string[]): Promise<Map<string, string>> {
+  const admin = createServiceClient();
+  const { data, error } = await emLotes(ids, (lote) => admin.from("profiles").select("id, email").in("id", lote));
+  if (error) throw new Error("Não foi possível ler os e-mails de quem recebeu.");
+  return new Map((data ?? []).map((p) => [p.id, (p.email ?? "").trim()]));
+}
+
 /** O aviso de e-mail que não saiu, para quem enviou. */
 function avisoDosEmails(r: { enviados: number; invalidos: number; error?: string }, total: number): string | undefined {
   const partes: string[] = [];
@@ -159,10 +173,12 @@ export async function reenviarEmailsDoComunicado(id: string): Promise<{ enviados
     if (!c || c.status !== "enviado") return { error: "Só um comunicado enviado tem e-mail para reenviar." };
     if (!c.por_email) return { error: "Este comunicado não foi enviado por e-mail." };
     const { data } = await fetchAll(() => supabase.from("comunicado_destinatarios")
-      .select("user_id, profiles!comunicado_destinatarios_user_id_fkey(email)")
-      .eq("comunicado_id", id).is("email_em", null).order("user_id"));
-    const destinos = ((data ?? []) as unknown as { user_id: string; profiles: { email: string | null } | null }[])
-      .map((d) => ({ user_id: d.user_id, email: (d.profiles?.email ?? "").trim() }))
+      .select("user_id")
+      .eq("comunicado_id", id).eq("tenant_id", tenantId).is("email_em", null).order("user_id"));
+    const ids = (data ?? []).map((d) => d.user_id);
+    const emailDe = await emailsDosDestinatarios(ids);
+    const destinos = ids
+      .map((u) => ({ user_id: u, email: emailDe.get(u) ?? "" }))
       .filter((d) => emailValido(d.email));
     if (destinos.length === 0) return { enviados: 0 };
     const envio = await mandarEmails(supabase, tenantId, id, destinos, `comunicado-${id}-reenvio-${Date.now()}`);
@@ -267,15 +283,18 @@ export type DestinatarioDoComunicado = { userId: string; nome: string; vistoEm: 
 /** Quem recebeu um comunicado e quem já viu (só quem gere). */
 export async function destinatariosDoComunicado(id: string): Promise<{ pessoas: DestinatarioDoComunicado[] } | { error: string }> {
   try {
-    const { supabase, role } = await actionContext();
+    const { supabase, tenantId, role } = await actionContext();
     if (!gere(role)) return { error: "Só o proprietário e o administrador acompanham os comunicados." };
     const { data, error } = await fetchAll(() => supabase.from("comunicado_destinatarios")
-      .select("user_id, visto_em, email_em, profiles!comunicado_destinatarios_user_id_fkey(full_name, email)")
-      .eq("comunicado_id", id).order("user_id"));
+      .select("user_id, visto_em, email_em, profiles!comunicado_destinatarios_user_id_fkey(full_name)")
+      .eq("comunicado_id", id).eq("tenant_id", tenantId).order("user_id"));
     if (error) return { error: "Não foi possível carregar quem recebeu." };
-    const pessoas = ((data ?? []) as unknown as { user_id: string; visto_em: string | null; email_em: string | null; profiles: { full_name: string | null; email: string | null } | null }[])
+    const linhas = (data ?? []) as unknown as { user_id: string; visto_em: string | null; email_em: string | null; profiles: { full_name: string | null } | null }[];
+    // só a SITUAÇÃO do e-mail vai para a tela, nunca o endereço
+    const emailDe = await emailsDosDestinatarios(linhas.map((d) => d.user_id));
+    const pessoas = linhas
       .map((d) => {
-        const e = (d.profiles?.email ?? "").trim();
+        const e = emailDe.get(d.user_id) ?? "";
         const email: SituacaoDoEmail = d.email_em ? "enviado" : !e ? "sem" : emailValido(e) ? "valido" : "invalido";
         return { userId: d.user_id, nome: d.profiles?.full_name ?? "Sem nome", vistoEm: d.visto_em, emailEm: d.email_em, email };
       })

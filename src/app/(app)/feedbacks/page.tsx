@@ -147,7 +147,7 @@ export default async function FeedbacksPage({
   for (const m of memberOrgData ?? []) memberOrg[m.user_id] = { deptId: m.department_id, posId: m.position_id };
 
   const allMembers = membersAll
-    .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? m.profile?.email ?? "—" }))
+    .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? "—" }))
     .filter((m) => m.id)
     .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   // minha equipe = subordinados diretos; allSubjects = todos (para o toggle "Toda a empresa" de admin)

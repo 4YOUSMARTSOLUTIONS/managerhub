@@ -494,7 +494,7 @@ export async function getFilaDeCorrecao(): Promise<ParaCorrigir[]> {
     const enrollmentIds = [...new Set(tentativas.map((t) => t.enrollment_id))];
 
     const [{ data: pessoas }, { data: matriculas }] = await Promise.all([
-      supabase.from("profiles").select("id, full_name, email").in("id", userIds),
+      supabase.from("profiles").select("id, full_name").in("id", userIds),
       supabase.from("training_enrollments").select("id, training_id").in("id", enrollmentIds),
     ]);
 
@@ -504,7 +504,7 @@ export async function getFilaDeCorrecao(): Promise<ParaCorrigir[]> {
       .select("id, name")
       .in("id", trainingIds);
 
-    const nomePessoa = new Map((pessoas ?? []).map((p) => [p.id, p.full_name ?? p.email ?? "Sem nome"]));
+    const nomePessoa = new Map((pessoas ?? []).map((p) => [p.id, p.full_name ?? "Sem nome"]));
     const cursoDaMatricula = new Map((matriculas ?? []).map((m) => [m.id, m.training_id]));
     const nomeCurso = new Map((cursos ?? []).map((c) => [c.id, c.name]));
 

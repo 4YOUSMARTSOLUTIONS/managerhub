@@ -112,7 +112,7 @@ export default async function SegurancaAcidentesPage() {
   const pessoas = membros
     .map((m) => m.profile)
     .filter((p): p is NonNullable<typeof p> => !!p)
-    .map((p) => ({ id: p.id, name: p.full_name ?? p.email ?? "—" }));
+    .map((p) => ({ id: p.id, name: p.full_name ?? "—" }));
   const nomeDoUser = new Map(pessoas.map((p) => [p.id, p.name]));
 
   const rows: AcidenteRow[] = (acidentes ?? []).map((a) => ({
