@@ -102,7 +102,7 @@ export default async function FeriasPage() {
   // a unidade de cada um, para o aviso de feriado na tela (o banco confere de novo)
   const unidadesP = fetchAll(() => supabase
     .from("memberships")
-    .select("user_id, membership_units(unit_id)")
+    .select("user_id, membership_units(unit_id), sindicato:sindicatos(ferias_inicio)")
     .eq("tenant_id", tenant.id)
     .eq("is_active", true)
     .order("id"));
@@ -236,8 +236,11 @@ export default async function FeriasPage() {
   const semFerias = new Set(((await foraDaFolhaP).data ?? []).map((m) => m.user_id));
   // o feriado de uma unidade só vale para quem é dela (LUIZ, 03/12/2026)
   const unidadesPorPessoa: Record<string, string[]> = {};
+  const convencao: string[] = [];
   for (const v of (await unidadesP).data ?? []) {
     unidadesPorPessoa[v.user_id] = ((v.membership_units ?? []) as unknown as { unit_id: string }[]).map((x) => x.unit_id);
+    // a regra de início das férias vem do sindicato (LUIZ, 09/12/2026); o banco confere de novo
+    if (v.sindicato?.ferias_inicio === "convencao") convencao.push(v.user_id);
   }
   const pessoasLancar = alcanceLancar
     .filter((id) => id !== user.id && !semFerias.has(id))
@@ -265,6 +268,7 @@ export default async function FeriasPage() {
         meusAquisitivos={meusAquisitivos}
         feriados={(feriados ?? []).map((f) => ({ day: f.day, name: f.name, tipo: f.tipo, unitId: f.unit_id }))}
         unidadesPorPessoa={unidadesPorPessoa}
+        convencao={convencao}
         hoje={hoje}
         painel={(painel ?? null) as FeriasPainel | null}
         usaFolha={usaFolha}

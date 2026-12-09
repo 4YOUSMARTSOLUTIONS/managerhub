@@ -131,6 +131,9 @@ const DOMINIO = {
   telefone: "telefone",
   celular: "celular",
   email: "email",
+  // o sindicato decide a regra de início das férias (LUIZ, 09/12/2026); opcional
+  sindicatoCodigo: "cod sind",
+  sindicato: "sindicato",
 } as const;
 
 /** sem elas o arquivo não serve: o Domínio mudou o relatório, ou é outro relatório */
@@ -142,6 +145,7 @@ const ROTULO_DOMINIO: Record<keyof typeof DOMINIO, string> = {
   empresa: "Cód Emp", matricula: "Cód Epr", nome: "Nome do Empregado", admissao: "Admissão",
   cargo: "Nome cargo", setor: "Descrição Dpto", cpf: "CPF", nascimento: "Data nascimento",
   sexo: "Sexo", demissao: "Data Demissão", telefone: "Telefone", celular: "Celular", email: "Email",
+  sindicatoCodigo: "Cód Sind", sindicato: "Sindicato",
 };
 
 export function ehArquivoDoDominio(cabecalhos: string[]): boolean {
@@ -214,6 +218,8 @@ function lerDominio(aoa: unknown[][], config: ConfigImportacao): Leitura {
       gender: v(r, "sexo"),
       phone: telefone,
       email: v(r, "email").toLowerCase(),
+      union_code: v(r, "sindicatoCodigo"),
+      union_name: limpo(v(r, "sindicato")),
     };
     if (demissao) data.dismissed_at = demissao;
     // vazio não mexe em nada no banco: não mandar a chave é o mesmo que vazio

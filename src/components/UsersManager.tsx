@@ -23,6 +23,8 @@ import {
 } from "@/lib/planilha-colaboradores";
 
 export type EmployeeRow = EmployeeData & {
+  /** nome do sindicato atual (importação do Domínio) */
+  sindicatoName?: string | null;
   departmentName: string | null;
   subdepartmentName: string | null;
   positionName: string | null;
@@ -88,6 +90,7 @@ export function UsersManager({
   canManageAccess = true,
   importacao,
   podeVerComo = false,
+  sindicatos = [],
 }: {
   employees: EmployeeRow[];
   units: UnitOption[];
@@ -119,6 +122,8 @@ export function UsersManager({
   canManageAccess?: boolean;
   /** "Ver como" na ficha (09/12/2026): só o Proprietário */
   podeVerComo?: boolean;
+  /** os sindicatos da empresa, para o campo da ficha (09/12/2026) */
+  sindicatos?: Option[];
   /**
    * Regras e parâmetros da importação (Configurações > Colaboradores > Regras
    * da importação): é com eles que o arquivo do Domínio é lido e completado.
@@ -460,6 +465,7 @@ export function UsersManager({
             canSetRole={canManageAccess}
             // ao desligar um gestor, a equipe dele continua apontando para ele
             subordinadosAtivos={editing ? employees.filter((e) => e.active && e.managerId === editing.userId).length : 0}
+            sindicatos={sindicatos}
           />
 
           {canEdit && <ImportEmployeesDialog open={importOpen} onClose={() => setImportOpen(false)} podeDefinirPerfil={canManageAccess} contexto={contextoImportacao} />}

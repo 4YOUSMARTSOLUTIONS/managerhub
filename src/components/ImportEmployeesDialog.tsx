@@ -376,6 +376,8 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
   const admissoes = analise ? analise.createdList.filter((c) => !c.desligado).length : 0;
   const desligamentos = analise ? analise.updatedList.filter((u) => u.tipo === "desligamento").length : 0;
   const dadosPessoais = analise ? analise.updatedList.filter((u) => u.tipo === "dados").length : 0;
+  // o sindicato decide a regra de início das férias (LUIZ, 09/12/2026)
+  const trocasDeSindicato = analise ? analise.updatedList.filter((u) => u.tipo === "sindicato") : [];
 
   return (
     <div style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex: 70, overflowY: "auto" }}>
@@ -494,6 +496,12 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
                     <LinhaDaPrevia
                       rotulo={`${dadosPessoais} cadastro(s) com dado pessoal atualizado`}
                       itens={analise.updatedList.filter((u) => u.tipo === "dados").map((u) => `${u.nome}: ${u.motivo.replace(/^Dados atualizados: /, "")}`)}
+                    />
+                  )}
+                  {trocasDeSindicato.length > 0 && (
+                    <LinhaDaPrevia
+                      rotulo={`${trocasDeSindicato.length} cadastro(s) com sindicato novo ou trocado`}
+                      itens={trocasDeSindicato.map((u) => `${u.nome}: ${u.motivo.replace(/^Sindicato: /, "")}`)}
                     />
                   )}
                   {admDiv.length > 0 && <li>{admDiv.length} com admissão diferente da cadastrada (lista abaixo)</li>}

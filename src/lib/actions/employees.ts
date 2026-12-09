@@ -64,6 +64,15 @@ export async function createEmployee(
         .eq("tenant_id", tenantId).eq("user_id", novoId as string);
       if (e2) return { error: `Colaborador criado, mas a marcação Fora da folha não foi salva: ${e2.message}` };
     }
+    // Sindicato (09/12/2026): já no cadastro, quando escolhido
+    const sindicatoNovo = String(formData.get("sindicato_id") ?? "");
+    if (sindicatoNovo && novoId) {
+      const { tenantId } = await actionContext();
+      const { error: eS } = await supabase.from("memberships")
+        .update({ sindicato_id: sindicatoNovo })
+        .eq("tenant_id", tenantId).eq("user_id", novoId as string);
+      if (eS) return { error: `Colaborador criado, mas o sindicato não foi salvo: ${eS.message}` };
+    }
 
     revalidatePath("/configuracoes");
     return { ok: true };
@@ -90,7 +99,7 @@ export type ImportSummary = {
    * "data_demissao" (já desligado, a data mudou) ou "dados" (e-mail, telefone,
    * nascimento ou sexo). Recontratação vem sem tipo.
    */
-  updatedList: { nome: string; cpf: string; motivo: string; tipo?: "desligamento" | "data_demissao" | "dados" }[];
+  updatedList: { nome: string; cpf: string; motivo: string; tipo?: "desligamento" | "data_demissao" | "dados" | "sindicato" }[];
   /** só na prévia faz diferença: quem a planilha CRIARIA (admissão ou primeiro vínculo na empresa) */
   createdList: { cpf: string; nome: string; codigo: string | null; unidade: string; desligado: boolean }[];
   /** o que entrou com ressalva, sem impedir a linha (ex.: e-mail inválido ignorado) */
@@ -254,6 +263,17 @@ export async function updateEmployee(
     // (`so_administracao_concede_treinamentos`) vale também fora desta tela.
     // A marca de RH vai junto, pelo mesmo marcador e com a mesma trava no banco
     // (`so_administracao_concede_rh`).
+    // Sindicato (09/12/2026): owner, admin e DP (trava no banco, so_dp_define_sindicato)
+    if (formData.get("sindicato_presente") === "1") {
+      const sindicato = String(formData.get("sindicato_id") ?? "") || null;
+      const { error: eS } = await supabase
+        .from("memberships")
+        .update({ sindicato_id: sindicato })
+        .eq("tenant_id", tenantId)
+        .eq("user_id", userId);
+      if (eS) return { error: eS.message };
+    }
+
     // Fora da folha: owner, admin e DP (trava no banco, so_dp_marca_fora_da_folha)
     if (formData.get("fora_da_folha_presente") === "1") {
       const { error: e3 } = await supabase

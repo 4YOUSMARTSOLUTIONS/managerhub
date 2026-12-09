@@ -419,6 +419,8 @@ export type Database = {
           /** "Vê os ausentes do momento" (07/12/2026): a aba Ausentes agora. Só owner/admin concedem. */
           is_ve_ausentes: boolean
           fora_da_folha: boolean
+          /** Sindicato atual (09/12/2026): decide a regra de início das férias. Só owner/admin/DP definem. */
+          sindicato_id: string | null
           manager_id: string | null
           position_id: string | null
           position_level_id: string | null
@@ -444,6 +446,7 @@ export type Database = {
           is_ajusta_equipe?: boolean
           is_ve_ausentes?: boolean
           fora_da_folha?: boolean
+          sindicato_id?: string | null
           manager_id?: string | null
           position_id?: string | null
           position_level_id?: string | null
@@ -469,6 +472,7 @@ export type Database = {
           is_ajusta_equipe?: boolean
           is_ve_ausentes?: boolean
           fora_da_folha?: boolean
+          sindicato_id?: string | null
           manager_id?: string | null
           position_id?: string | null
           position_level_id?: string | null
@@ -491,6 +495,13 @@ export type Database = {
             columns: ["user_id"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "memberships_sindicato_id_fkey"
+            columns: ["sindicato_id"]
+            isOneToOne: false
+            referencedRelation: "sindicatos"
             referencedColumns: ["id"]
           },
         ]
@@ -2181,6 +2192,14 @@ export type Database = {
         Row: { id: string; tenant_id: string; autor_id: string; tipo: string; texto: string; fixado: boolean; fixado_em: string | null; editado_em: string | null; excluido_em: string | null; excluido_por: string | null; created_at: string }
         Insert: never
         Update: never
+        Relationships: []
+      }
+      // Sindicatos (09/12/2026): catálogo criado pela importação do Domínio. O app
+      // só lê e troca a regra de início das férias (owner/admin/DP, pela RLS).
+      sindicatos: {
+        Row: { id: string; tenant_id: string; codigo: string | null; name: string; ferias_inicio: "clt" | "convencao"; created_at: string; updated_at: string; updated_by: string | null }
+        Insert: never
+        Update: { ferias_inicio?: "clt" | "convencao" }
         Relationships: []
       }
       // Entrevista de absenteísmo (09/12/2026): sem grant; o servidor lê com o cliente de serviço

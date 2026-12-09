@@ -9,10 +9,10 @@ import { Badge } from "@/components/ui/Badge";
 import { InfoHint } from "@/components/ui/InfoHint";
 import { PeoplePicker, type Person } from "@/components/PeoplePicker";
 import {
-  decimoPelaEscolha, diasDoPeriodo, inicioMinimo, mensagemAntecedencia, motivoInicioInvalido,
+  decimoPelaEscolha, diasDoPeriodo, inicioMinimo, mensagemAntecedencia, motivoInicioInvalido, textoDaRegraDeInicio,
   permissoesPorPeriodo, rotuloAquisitivo, validarConjunto,
   type AquisitivoInfo, type ContextoPrazos, type DecimoPedido, type DecimoPelaEscolha, type FeriadoCustom,
-  type PeriodoInput, type PrazosLegais, type QuemLanca,
+  type PeriodoInput, type PrazosLegais, type QuemLanca, type RegraInicio,
 } from "@/lib/ferias";
 import { FERIAS_AQUISITIVO_SITUACAO, FERIAS_AQUISITIVO_TONE, aquisitivoSemSaldo } from "@/lib/constants";
 import { formatDate } from "@/lib/format";
@@ -42,7 +42,7 @@ const ACCEPT_DOC_EXCECAO = "application/pdf,.pdf,image/jpeg,image/png,image/webp
  * Fecha por X ou Cancelar, nunca por clique no fundo.
  */
 export function FeriasSolicitarDialog({
-  modo, pessoas, aquisitivos, feriados, unidadesPorPessoa = {}, meuId = "", hoje, inicial, ehDp = false, usaFolha = false,
+  modo, pessoas, aquisitivos, feriados, unidadesPorPessoa = {}, convencao = [], meuId = "", hoje, inicial, ehDp = false, usaFolha = false,
   antecedencia = 0, antecedenciaQuem = "colaborador", decimos, prazos, pedidoEm, alvoId, onFechar,
 }: {
   modo: "solicitar" | "lancar" | "reenviar" | "reagendar";
@@ -53,6 +53,8 @@ export function FeriasSolicitarDialog({
   feriados: FeriadoCustom[];
   /** as unidades de cada pessoa: o feriado de uma unidade só vale para quem é dela */
   unidadesPorPessoa?: Record<string, string[]>;
+  /** quem é de sindicato com a regra de início da convenção (os demais seguem a CLT) */
+  convencao?: string[];
   /** quem está usando a tela: no "Solicitar", as férias são dela */
   meuId?: string;
   hoje: string;
@@ -124,14 +126,16 @@ export function FeriasSolicitarDialog({
     () => feriadosDasUnidades(feriados, (alvo && unidadesPorPessoa[alvo]) || []),
     [feriados, alvo, unidadesPorPessoa],
   );
+  // e o sindicato dela decide a regra de início (LUIZ, 09/12/2026)
+  const regraInicio: RegraInicio = alvo && convencao.includes(alvo) ? "convencao" : "clt";
 
   // o aviso por período aparece embaixo do campo, sem esperar o Salvar
   const avisos = useMemo(() => periodos.map((p) => {
     if (!p.inicio) return null;
     if (p.inicio <= hoje) return "A previsão precisa começar depois de hoje.";
     if (minimo && p.inicio < minimo) return mensagemAntecedencia(hoje, antecedencia, antecedenciaQuem);
-    return motivoInicioInvalido(p.inicio, feriadosDoAlvo);
-  }), [periodos, hoje, feriadosDoAlvo, minimo, antecedencia, antecedenciaQuem]);
+    return motivoInicioInvalido(p.inicio, feriadosDoAlvo, regraInicio);
+  }), [periodos, hoje, feriadosDoAlvo, regraInicio, minimo, antecedencia, antecedenciaQuem]);
 
   const mudar = (i: number, patch: Partial<PeriodoInput>) =>
     setPeriodos((xs) => xs.map((p, j) => (j === i ? { ...p, ...patch } : p)));
@@ -226,6 +230,7 @@ export function FeriasSolicitarDialog({
         antecedenciaQuem,
         decimos: decs,
         prazos: ctxPrazos,
+        regraInicio,
       });
       if (r.erro) { setErro(r.erro); return; }
       // a exceção só se registra quando as datas de fato precisam dela
@@ -363,8 +368,7 @@ export function FeriasSolicitarDialog({
               </div>
               <p className="soft" style={{ fontSize: "0.74rem", margin: "0.45rem 0 0" }}>
                 O saldo mais antigo é usado primeiro, e as férias precisam terminar dentro do prazo
-                de concessão. Início permitido de segunda a quinta, fora de feriado e das vésperas
-                (art. 134).
+                de concessão. {textoDaRegraDeInicio(regraInicio)}
               </p>
             </div>
           )}

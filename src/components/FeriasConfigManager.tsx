@@ -4,8 +4,8 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/Badge";
-import { setAntecedenciaFerias, setPrazosLegaisFerias, setRegimeFeriasNivel, type RegimeFeriasNivel } from "@/lib/actions/ferias";
-import type { ModoPrazo, PrazosLegais } from "@/lib/ferias";
+import { setAntecedenciaFerias, setPrazosLegaisFerias, setRegimeFeriasNivel, setRegraInicioSindicato, type RegimeFeriasNivel } from "@/lib/actions/ferias";
+import type { ModoPrazo, PrazosLegais, RegraInicio } from "@/lib/ferias";
 
 const REGRAS_DE_PRAZO: { chave: "abono" | "decimo"; rotulo: string; ajuda: string }[] = [
   {
@@ -227,8 +227,10 @@ const REGIMES: { valor: RegimeFeriasNivel; rotulo: string; tom: "green" | "amber
  * todo o módulo: o contrato termina antes de completar o período aquisitivo e as
  * férias são pagas na rescisão (aprendiz). A lista vem na ordem da hierarquia.
  */
+export type SindicatoDaRegra = { id: string; nome: string; codigo: string | null; regra: RegraInicio; ativos: number };
+
 export function FeriasConfigManager({
-  niveis, regimes, antecedencia, prazos, canEdit,
+  niveis, regimes, antecedencia, prazos, sindicatos, semSindicato, canEdit,
 }: {
   niveis: { id: string; name: string; active: boolean }[];
   /** o regime de cada nível que não "solicita"; ausente = solicita */
@@ -237,6 +239,10 @@ export function FeriasConfigManager({
   antecedencia: AntecedenciaFerias;
   /** o que fazer com abono e 13º pedidos fora do prazo legal */
   prazos: PrazosLegais;
+  /** os sindicatos da empresa (vêm da importação do Domínio), com os ativos de cada um */
+  sindicatos: SindicatoDaRegra[];
+  /** ativos sem sindicato no cadastro (seguem a CLT) */
+  semSindicato: number;
   canEdit: boolean;
 }) {
   const [atual, setAtual] = useState<Record<string, RegimeFeriasNivel>>(regimes);
@@ -262,6 +268,7 @@ export function FeriasConfigManager({
     <>
     <AntecedenciaMinima atual={antecedencia} canEdit={canEdit} />
     <PrazosLegaisDoPedido atual={prazos} canEdit={canEdit} />
+    <InicioPorSindicato sindicatos={sindicatos} semSindicato={semSindicato} canEdit={canEdit} />
     <div className="card card-pad" style={{ marginBottom: "1rem" }}>
       <h3 style={{ fontSize: "0.95rem", fontWeight: 700, margin: 0 }}>Férias por nível</h3>
       <p className="soft" style={{ fontSize: "0.8rem", margin: "0.25rem 0 0.8rem" }}>
@@ -311,5 +318,99 @@ export function FeriasConfigManager({
       )}
     </div>
     </>
+  );
+}
+
+const REGRAS_DE_INICIO: { valor: RegraInicio; rotulo: string }[] = [
+  { valor: "clt", rotulo: "CLT: segunda a quinta" },
+  { valor: "convencao", rotulo: "Convenção: qualquer dia, exceto domingo e feriado" },
+];
+
+/**
+ * A regra de início das férias de cada sindicato (LUIZ, 09/12/2026). A CLT
+ * (art. 134 §3º) é a regra de todos; a convenção do Transporte Rodoviário libera
+ * qualquer dia, exceto domingo e feriado, para qualquer período. O sindicato de
+ * cada pessoa vem da importação do Domínio. O banco confere de novo no pedido.
+ */
+function InicioPorSindicato({ sindicatos, semSindicato, canEdit }: {
+  sindicatos: SindicatoDaRegra[]; semSindicato: number; canEdit: boolean;
+}) {
+  const [atual, setAtual] = useState<Record<string, RegraInicio>>(
+    () => Object.fromEntries(sindicatos.map((s) => [s.id, s.regra])),
+  );
+  const [salvando, iniciar] = useTransition();
+  const router = useRouter();
+
+  const mudar = (id: string, regra: RegraInicio) => {
+    const antes = atual[id] ?? "clt";
+    setAtual((s) => ({ ...s, [id]: regra }));
+    iniciar(async () => {
+      const r = await setRegraInicioSindicato({ sindicatoId: id, regra });
+      if (r.error) {
+        toast.error(r.error);
+        setAtual((s) => ({ ...s, [id]: antes }));
+        return;
+      }
+      toast.success("Regra de início salva.");
+      router.refresh();
+    });
+  };
+
+  return (
+    <div className="card card-pad" style={{ marginBottom: "1rem" }}>
+      <h3 style={{ fontSize: "0.95rem", fontWeight: 700, margin: 0 }}>Início das férias por sindicato</h3>
+      <p className="soft" style={{ fontSize: "0.8rem", margin: "0.25rem 0 0.8rem" }}>
+        <strong>CLT</strong> (art. 134): as férias começam de segunda a quinta, fora de feriado e dos 2 dias antes
+        de um feriado. <strong>Convenção</strong>: o acordo coletivo libera o início em qualquer dia, exceto domingo e
+        feriado, para qualquer período. O sindicato de cada colaborador vem da importação do Domínio.
+      </p>
+      {sindicatos.length === 0 ? (
+        <p className="soft" style={{ fontSize: "0.85rem", margin: 0 }}>
+          Nenhum sindicato cadastrado ainda. Eles entram na próxima importação do arquivo do Domínio; até lá, todos
+          seguem a CLT.
+        </p>
+      ) : (
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+          {sindicatos.map((s) => {
+            const regra = atual[s.id] ?? "clt";
+            const r = REGRAS_DE_INICIO.find((x) => x.valor === regra) ?? REGRAS_DE_INICIO[0];
+            return (
+              <div
+                key={s.id}
+                style={{
+                  display: "flex", alignItems: "center", gap: "0.6rem", flexWrap: "wrap",
+                  padding: "0.45rem 0.6rem", border: "1px solid var(--border)", borderRadius: 8,
+                }}
+              >
+                <span style={{ fontWeight: 600, fontSize: "0.86rem", minWidth: 0, flex: "1 1 260px" }}>{s.nome}</span>
+                <span className="soft" style={{ fontSize: "0.78rem", whiteSpace: "nowrap" }}>
+                  {s.codigo ? `cód. ${s.codigo} · ` : ""}{s.ativos === 1 ? "1 ativo" : `${s.ativos} ativos`}
+                </span>
+                <span style={{ marginLeft: "auto" }}>
+                  {canEdit ? (
+                    <select
+                      className="select" value={regra} disabled={salvando}
+                      aria-label={`Regra de início das férias do sindicato ${s.nome}`}
+                      style={{ width: "auto", padding: "0.3rem 0.5rem", fontSize: "0.82rem" }}
+                      onChange={(e) => mudar(s.id, e.target.value as RegraInicio)}
+                    >
+                      {REGRAS_DE_INICIO.map((x) => <option key={x.valor} value={x.valor}>{x.rotulo}</option>)}
+                    </select>
+                  ) : (
+                    <Badge variant="quiet" tone="gray">{r.rotulo}</Badge>
+                  )}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {semSindicato > 0 && (
+        <p className="soft" style={{ fontSize: "0.76rem", margin: "0.5rem 0 0" }}>
+          {semSindicato === 1 ? "1 colaborador ativo está" : `${semSindicato} colaboradores ativos estão`} sem sindicato no
+          cadastro e {semSindicato === 1 ? "segue" : "seguem"} a CLT.
+        </p>
+      )}
+    </div>
   );
 }

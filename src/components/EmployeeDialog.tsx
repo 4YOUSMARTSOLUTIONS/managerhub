@@ -41,6 +41,8 @@ export type EmployeeData = {
   isVeAusentes?: boolean;
   /** usa o sistema sem ser empregado da folha (sócios diretores, LUIZ 27/11/2026) */
   foraDaFolha?: boolean;
+  /** sindicato atual (09/12/2026): decide a regra de início das férias */
+  sindicatoId?: string | null;
   /** marca do Departamento Pessoal, a antiga "RH" (atribuição, independente do perfil) */
   isHr?: boolean;
   /** marca da Área de Gente: lê o pessoal da empresa, sem agir (LUIZ, 19/11/2026) */
@@ -110,6 +112,7 @@ export function EmployeeDialog({
   canSetOwner = false,
   canSetRole = true,
   subordinadosAtivos = 0,
+  sindicatos = [],
 }: {
   open: boolean;
   onClose: () => void;
@@ -139,6 +142,8 @@ export function EmployeeDialog({
    * continuam apontando para ele até alguém trocar o gestor delas.
    */
   subordinadosAtivos?: number;
+  /** os sindicatos da empresa; vazio = o campo não aparece */
+  sindicatos?: Option[];
 }) {
   const isEdit = !!employee;
   // A data de desligamento em edição vale para ESTA abertura da ficha: trocou de
@@ -463,6 +468,21 @@ export function EmployeeDialog({
                   </p>
                 </div>
               </div>
+            )}
+
+            {/* Sindicato (LUIZ, 09/12/2026): vem da importação do Domínio e decide a
+                regra de início das férias. O marcador diz ao servidor que o campo
+                estava na tela. Owner, admin e DP definem (trava no banco). */}
+            {sindicatos.length > 0 && (
+              <>
+                <input type="hidden" name="sindicato_presente" value="1" />
+                <Field label="Sindicato">
+                  <select name="sindicato_id" className="select" defaultValue={employee?.sindicatoId ?? ""}>
+                    <option value="">Sem sindicato (segue a CLT nas férias)</option>
+                    {sindicatos.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </Field>
+              </>
             )}
 
             {/* Fora da folha (LUIZ, 27/11/2026): sócio diretor e quem mais usar o

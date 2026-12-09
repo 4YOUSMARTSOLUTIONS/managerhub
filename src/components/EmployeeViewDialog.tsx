@@ -111,6 +111,7 @@ export function EmployeeViewDialog({
               <Field label="Perfil da função">{employee.levelName}</Field>
               <Field label="Gestor">{employee.managerName}</Field>
               <Field label="Unidades">{employee.unitNames.length > 0 ? employee.unitNames.join(", ") : ""}</Field>
+              <Field label="Sindicato">{employee.sindicatoName}</Field>
             </div>
           </div>
 

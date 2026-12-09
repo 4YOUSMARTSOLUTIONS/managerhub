@@ -413,6 +413,32 @@ export async function setRegimeFeriasNivel(
   }
 }
 
+/**
+ * A regra de início das férias de um sindicato (LUIZ, 09/12/2026): "clt"
+ * (segunda a quinta, fora de feriado e das vésperas) ou "convencao" (qualquer
+ * dia, exceto domingo e feriado). A RLS deixa só owner, admin e DP trocarem.
+ */
+export async function setRegraInicioSindicato(
+  input: { sindicatoId: string; regra: "clt" | "convencao" },
+): Promise<ActionState> {
+  try {
+    const { supabase, tenantId } = await dpActionContext();
+    if (!input.sindicatoId) return { error: "Sindicato inválido." };
+    if (input.regra !== "clt" && input.regra !== "convencao") return { error: "Regra inválida." };
+    const { data, error } = await supabase.from("sindicatos")
+      .update({ ferias_inicio: input.regra })
+      .eq("tenant_id", tenantId).eq("id", input.sindicatoId)
+      .select("id");
+    if (error) return { error: error.message };
+    if (!data?.length) return { error: "Sindicato não encontrado." };
+    revalidar();
+    revalidatePath("/configuracoes");
+    return { ok: true };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Saldo de outra pessoa: o lançamento do gestor e do DP confere antes de enviar
 // ---------------------------------------------------------------------------

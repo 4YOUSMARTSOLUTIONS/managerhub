@@ -232,6 +232,7 @@ export default async function SettingsPage({
     { count: cidTotal }, { data: mgrSectors }, { data: blitzForaData }, { data: blitzExcData },
     { data: importacaoConfigData }, { data: regrasFuncaoData }, { data: regrasSubsetorData },
     { data: equipeConfigData },
+    { data: sindicatosData },
   ] = await Promise.all([
     em("estrutura", "usuarios", "chamados", "rv", "punicoes", "ferias", "seguranca", "absenteismos") ? fetchAll(() => supabase.from("memberships").select("*").eq("tenant_id", tenant.id).order("id")) : nada,
     em("empresa", "usuarios", "rv", "punicoes", "ferias", "absenteismos", "seguranca", "salas") ? supabase.from("units").select("*").eq("tenant_id", tenant.id).order("name") : nada,
@@ -393,6 +394,8 @@ export default async function SettingsPage({
     em("usuarios") && (canEditDP || marcaAjusta) ? supabase.from("regra_subsetor_gestor").select("subdepartment_id, unit_id, manager_id").eq("tenant_id", tenant.id) : nada,
     // as funções da carteira de cada setor, em Equipes do setor
     em("usuarios") && (canEditDP || marcaAjusta) ? supabase.from("equipe_setor_config").select("department_id, funcoes").eq("tenant_id", tenant.id) : nada,
+    // sindicatos (LUIZ, 09/12/2026): a regra de início das férias e o campo da ficha
+    em("ferias", "usuarios") ? supabase.from("sindicatos").select("id, codigo, name, ferias_inicio").eq("tenant_id", tenant.id).order("name") : nada,
   ]);
   const equipe = equipeDoGestor ? new Set(equipeDoGestor) : null;
   // Equipe de segurança inclui e desativa/reativa perguntas da blitz (LUIZ,
@@ -436,6 +439,7 @@ export default async function SettingsPage({
   const deptById = new Map((departments ?? []).map((d) => [d.id, d]));
   const subById = new Map((subdepartments ?? []).map((s) => [s.id, s]));
   const posById = new Map((positions ?? []).map((p) => [p.id, p]));
+  const sindicatoById = new Map((sindicatosData ?? []).map((s) => [s.id, s.name]));
   const levelById = new Map((levels ?? []).map((l) => [l.id, l]));
   const hierById = new Map((hierarchies ?? []).map((h) => [h.id, h]));
   // matrícula por usuário: a exportação leva o CÓDIGO do gestor além do nome,
@@ -478,6 +482,8 @@ export default async function SettingsPage({
       isAjustaEquipe: m.is_ajusta_equipe,
       isVeAusentes: m.is_ve_ausentes,
       foraDaFolha: m.fora_da_folha,
+      sindicatoId: m.sindicato_id,
+      sindicatoName: m.sindicato_id ? sindicatoById.get(m.sindicato_id) ?? null : null,
       isHr: m.is_hr,
       isGente: m.is_gente,
       departmentName: m.department_id ? deptById.get(m.department_id)?.name ?? null : null,
@@ -890,6 +896,7 @@ export default async function SettingsPage({
               canEdit={canEditDP}
               canManageAccess={canEdit}
               importacao={importacao}
+              sindicatos={(sindicatosData ?? []).map((s) => ({ id: s.id, name: s.name }))}
             />
           ),
         },
@@ -950,6 +957,11 @@ export default async function SettingsPage({
                 decimo: feriasConfigData?.decimo_fora_prazo === "bloquear" ? "bloquear" : "alerta",
                 decimoAte: feriasConfigData?.decimo_prazo ?? "01-31",
               }}
+              sindicatos={(sindicatosData ?? []).map((s) => ({
+                id: s.id, nome: s.name, codigo: s.codigo, regra: s.ferias_inicio,
+                ativos: (memberships ?? []).filter((m) => m.is_active && m.sindicato_id === s.id).length,
+              }))}
+              semSindicato={(memberships ?? []).filter((m) => m.is_active && !m.sindicato_id && !m.fora_da_folha).length}
               canEdit={canEditDP}
             />
           ),

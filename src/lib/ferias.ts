@@ -83,14 +83,35 @@ const somaDias = (iso: string, n: number) => {
 };
 
 /**
+ * A regra de início das férias vem do sindicato da pessoa (LUIZ, 09/12/2026):
+ * - clt: art. 134 §3º, de segunda a quinta, fora de feriado e das vésperas;
+ * - convencao: a convenção coletiva libera qualquer dia, exceto domingo e
+ *   feriado (o Transporte Rodoviário de Montes Claros), para qualquer período.
+ * O DP escolhe a regra de cada sindicato em Configurações > Férias.
+ */
+export type RegraInicio = "clt" | "convencao";
+
+/** O texto curto da regra, para a ajuda do formulário. */
+export function textoDaRegraDeInicio(regra: RegraInicio): string {
+  return regra === "convencao"
+    ? "Pela convenção do sindicato, o início pode cair em qualquer dia, exceto domingo e feriado."
+    : "Início permitido de segunda a quinta, fora de feriado e das vésperas (art. 134).";
+}
+
+/**
  * Por que a data de INÍCIO não serve, ou null se serve (art. 134 §3º: nada de
  * começar no descanso semanal, nos 2 dias que o antecedem, em feriado ou nos 2
- * dias antes de um feriado).
+ * dias antes de um feriado). Na convenção, só domingo e feriado barram.
  */
-export function motivoInicioInvalido(inicio: string, todos: FeriadoCustom[]): string | null {
+export function motivoInicioInvalido(inicio: string, todos: FeriadoCustom[], regra: RegraInicio = "clt"): string | null {
   const feriados = todos.filter((f) => f.tipo !== "nao_trabalhado");
   const d = dataLocal(inicio);
   const dow = d.getDay();
+  if (regra === "convencao") {
+    if (dow === 0) return "As férias não podem começar num domingo (convenção coletiva do sindicato).";
+    if (holidayName(d, feriados)) return "O início cai num feriado (art. 134).";
+    return null;
+  }
   if (dow === 0 || dow === 5 || dow === 6) {
     const dia = dow === 0 ? "num domingo" : dow === 5 ? "numa sexta-feira" : "num sábado";
     return `As férias não podem começar ${dia}: escolha de segunda a quinta (art. 134).`;
@@ -127,6 +148,8 @@ export type OpcoesValidacao = {
   decimos?: DecimoPedido[];
   /** prazos legais do pedido de abono e de 13º (o bloqueio só vale para o colaborador) */
   prazos?: ContextoPrazos;
+  /** a regra de início do sindicato de quem vai tirar as férias (sem = CLT) */
+  regraInicio?: RegraInicio;
 };
 
 /** O primeiro dia em que um pedido com essa antecedência pode começar. */
@@ -339,7 +362,7 @@ export function validarConjunto(
       return { erro: "Período mais abono não podem passar de 30 dias." };
     }
     if (p.inicio <= hoje) return { erro: "A previsão precisa começar depois de hoje." };
-    const motivo = motivoInicioInvalido(p.inicio, feriados);
+    const motivo = motivoInicioInvalido(p.inicio, feriados, opcoes.regraInicio);
     if (motivo) return { erro: motivo };
   }
   for (let i = 1; i < ordenados.length; i++) {

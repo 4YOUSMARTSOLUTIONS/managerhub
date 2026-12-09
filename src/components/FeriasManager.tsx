@@ -200,7 +200,7 @@ const dataDoPedido = (iso: string) =>
  */
 export function FeriasManager({
   rows, meuId, ehDp, veComoDp = false, ehOwner, ehGestor, equipe, vejoEmpresa, podeSolicitar, avisoSolicitar,
-  pessoasLancar, meusAquisitivos, feriados, unidadesPorPessoa, hoje, painel, usaFolha, ultimaImportacao, setores, unidades,
+  pessoasLancar, meusAquisitivos, feriados, unidadesPorPessoa, convencao, hoje, painel, usaFolha, ultimaImportacao, setores, unidades,
   antecedencia, prazos, escolhasDecimo, painelDecimo, aguardandoDecimo, aProgramar,
 }: {
   rows: FeriasRow[];
@@ -226,6 +226,8 @@ export function FeriasManager({
   feriados: FeriadoCustom[];
   /** as unidades de cada pessoa: o feriado de uma unidade só vale para quem é dela */
   unidadesPorPessoa: Record<string, string[]>;
+  /** quem é de sindicato com a regra de início da convenção (LUIZ, 09/12/2026) */
+  convencao: string[];
   hoje: string;
   painel: FeriasPainel | null;
   /** a empresa importa os aquisitivos da folha */
@@ -635,6 +637,7 @@ export function FeriasManager({
           aquisitivos={dialogo === "solicitar" ? meusAquisitivos : null}
           feriados={feriados}
           unidadesPorPessoa={unidadesPorPessoa}
+          convencao={convencao}
           meuId={meuId}
           hoje={hoje}
           ehDp={ehDp}
@@ -655,6 +658,7 @@ export function FeriasManager({
           aquisitivos={reenvio.userId === meuId ? meusAquisitivos : null}
           feriados={feriados}
           unidadesPorPessoa={unidadesPorPessoa}
+          convencao={convencao}
           meuId={meuId}
           hoje={hoje}
           usaFolha={usaFolha}
@@ -683,6 +687,7 @@ export function FeriasManager({
           aquisitivos={null}
           feriados={feriados}
           unidadesPorPessoa={unidadesPorPessoa}
+          convencao={convencao}
           meuId={meuId}
           hoje={hoje}
           // o DP com a dele; o próprio dono com a do colaborador; o gestor da equipe com a do gestor
