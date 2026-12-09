@@ -352,7 +352,11 @@ function montar(
         ? "o DP confere o lançamento e aprova ou reprova."
         : "";
 
-  const observacao = (evento === "aberto" || evento === "continua") && l.reason_note?.trim() ? l.reason_note.trim() : "";
+  // a observação do gestor vai em todo e-mail da etapa de aviso: lançado, falta
+  // que continua, motivo confirmado e lançado já com o motivo (LUIZ, 09/12/2026;
+  // antes ia só no lançado, e o "Motivo confirmado" chegava sem ela)
+  const observacao = (evento === "aberto" || evento === "continua" || evento === "confirmado" || evento === "direto")
+    && l.reason_note?.trim() ? l.reason_note.trim() : "";
   const notaReprovacao = evento === "reprovado" && l.decision_note?.trim() ? l.decision_note.trim() : "";
 
   const url = `${appUrl}/absenteismos?lancamento=${encodeURIComponent(l.id)}`;
