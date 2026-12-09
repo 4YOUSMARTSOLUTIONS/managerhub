@@ -1344,7 +1344,7 @@ function mensagemDoLancamento(e: { code?: string; message?: string }): string {
   }
   if (msg.includes("absenteismo_periodo")) return "O término não pode ser antes do início.";
   if (msg.includes("absenteismo_anexo_quando_o_tipo_exige")) {
-    return "Este tipo exige o documento anexado.";
+    return "Este tipo exige o documento anexado. Para corrigir o anexo, use Trocar arquivo.";
   }
   if (msg.includes("row-level security")) {
     return "Você só lança absenteísmo para quem está na sua equipe.";

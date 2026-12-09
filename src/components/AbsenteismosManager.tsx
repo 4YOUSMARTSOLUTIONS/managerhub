@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import {
-  AlertTriangle, Ban, CalendarPlus, Check, Download, FileSpreadsheet, FileText, Mail, Paperclip, Pencil, Send, Sparkles, Stethoscope, Trash2, Undo2, X,
+  AlertTriangle, Ban, CalendarPlus, Check, Download, FileSpreadsheet, FileText, Mail, Paperclip, Pencil, RefreshCw, Send, Sparkles, Stethoscope, Trash2, Undo2, X,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 import { Badge } from "@/components/ui/Badge";
@@ -2889,6 +2889,11 @@ function Anexo({
 }) {
   const [enviando, iniciar] = useTransition();
   const [nome, setNome] = useState(linha.docFilename);
+  const troca = useRef<HTMLInputElement>(null);
+  // Atestado já enviado ao DP não fica sem documento (o banco recusa): o
+  // anexo errado se corrige trocando o arquivo, num passo só (LUIZ, 09/12/2026).
+  // Remover só quando o documento é opcional ou o lançamento ainda está em aberto.
+  const podeRemover = !obrigatorio || linha.status === "aberto";
 
   const subir = (file: File) => {
     onErro("");
@@ -2934,9 +2939,19 @@ function Anexo({
           >
             <Download size={15} /> Baixar
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={enviando} onClick={remover}>
-            Remover
+          <input
+            ref={troca} type="file" hidden accept="application/pdf,image/*"
+            onChange={(e) => { const f = e.target.files?.[0]; if (f) subir(f); e.target.value = ""; }}
+          />
+          <button type="button" className="btn btn-ghost btn-sm" disabled={enviando} onClick={() => troca.current?.click()}
+            title="Escolher outro arquivo no lugar deste">
+            <RefreshCw size={15} /> Trocar arquivo
           </button>
+          {podeRemover && (
+            <button type="button" className="btn btn-ghost btn-sm" disabled={enviando} onClick={remover}>
+              Remover
+            </button>
+          )}
         </div>
       ) : (
         <input
