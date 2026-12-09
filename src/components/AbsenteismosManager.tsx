@@ -70,8 +70,12 @@ export type AbsenteismoRow = {
   workAccident: boolean;
   certificateKind: string | null;
   waived: boolean;
-  /** abono ou compensação (LUIZ, 27/11/2026); nulo = falta descontada. waived = não nulo */
-  tratamento: Tratamento | null;
+  /**
+   * abono ou compensação (LUIZ, 27/11/2026); nulo = falta descontada. waived =
+   * abono ou compensação. No atestado em horas (09/12/2026): nulo = abonado,
+   * "desconto" = descontado na folha (não é waived), "compensacao" = banco de horas.
+   */
+  tratamento: Tratamento | "desconto" | null;
   hoursStart: string | null;
   hoursEnd: string | null;
   /** trabalhou parte do dia, com ou sem horário ainda (LUIZ, 12/11/2026) */
@@ -207,8 +211,11 @@ type Confirmacao = {
   tipoAtestado: string;
   /** afastamento: "medico" | "pericia_inss"; começa em branco e é obrigatório no envio */
   tipoDocumento: string;
-  /** só na falta: "" descontada, abono ou compensação (LUIZ, 27/11/2026) */
-  tratamento: "" | Tratamento;
+  /**
+   * Na falta: "" descontada, abono ou compensação (LUIZ, 27/11/2026). No atestado
+   * em horas (09/12/2026): "" abonado, "desconto" ou "compensacao".
+   */
+  tratamento: "" | Tratamento | "desconto";
   cid: string;
   cidDescricao: string;
   medico: string;
@@ -1886,7 +1893,12 @@ function PainelConfirmacao({
   // o tratamento que vale (LUIZ, 27/11/2026): o motivo especial manda; fora
   // dele, só a falta escolhe (o banco confere de novo)
   const tratamentoEfetivo: Tratamento | null = tipo?.abono ? "abono" : tipo?.compensacao ? "compensacao"
-    : tipo?.kind === "falta" && c.tratamento ? c.tratamento : null;
+    : tipo?.kind === "falta" && (c.tratamento === "abono" || c.tratamento === "compensacao") ? c.tratamento : null;
+  // atestado em horas (LUIZ, 09/12/2026): abonado (o padrão), descontado ou
+  // compensado no banco de horas; atestado de dias inteiros segue abonado
+  const atestadoEmHoras = tipo?.kind === "atestado" && c.emHoras;
+  const tratamentoDoAtestado: "desconto" | "compensacao" | null = atestadoEmHoras
+    && (c.tratamento === "desconto" || c.tratamento === "compensacao") ? c.tratamento : null;
   // O que já está lançado neste período (LUIZ, 01/12/2026). A regra é do banco, a
   // mesma do envio e da aprovação; conta a partir do primeiro dia que vale.
   const inicioQueVale = c.startDate && primeiroDia !== "integral" ? diaSeguinte(c.startDate) : c.startDate;
@@ -1995,7 +2007,7 @@ function PainelConfirmacao({
     acidenteTrabalho: c.acidenteTrabalho,
     tipoAtestado: c.tipoAtestado,
     tipoDocumento: c.tipoDocumento,
-    tratamento: tratamentoEfetivo,
+    tratamento: tratamentoEfetivo ?? tratamentoDoAtestado,
     horaInicio: levaHoras ? c.horaInicio : "",
     horaFim: levaHoras ? c.horaFim : "",
     parcial: c.emHoras,
@@ -2038,10 +2050,17 @@ function PainelConfirmacao({
           `${intervalo([c.startDate, c.endDate])} (${dias} dia${dias === 1 ? "" : "s"})`,
         ]);
     if (semTermino) itens.push(["Falta sem término", "Conta todos os dias até o DP encerrar. O desligamento encerra sozinho."]);
-    if (tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao && c.tratamento) {
-      itens.push(["Na folha", c.tratamento === "abono"
+    if (tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao && tratamentoEfetivo) {
+      itens.push(["Na folha", tratamentoEfetivo === "abono"
         ? "Abonada: não desconta e o colaborador não repõe as horas"
         : "Compensada: não desconta e as horas viram débito no banco de horas", true]);
+    }
+    if (atestadoEmHoras) {
+      itens.push(["Na folha", tratamentoDoAtestado === "desconto"
+        ? "Descontado: as horas são descontadas na folha"
+        : tratamentoDoAtestado === "compensacao"
+          ? "Compensado: não desconta e as horas viram débito no banco de horas"
+          : "Abonado: o atestado cobre as horas", true]);
     }
     const minutosAusente = minutosDeAusencia(c.horaInicio, c.horaFim);
     const horario = c.horaInicio
@@ -2607,7 +2626,7 @@ function PainelConfirmacao({
               ] as ["" | Tratamento, string][]).map(([v, rotulo]) => (
                 <label key={v || "desconta"} style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem", cursor: "pointer" }}>
                   <input
-                    type="radio" name={`tratamento-${linha?.id ?? "novo"}`} checked={c.tratamento === v}
+                    type="radio" name={`tratamento-${linha?.id ?? "novo"}`} checked={(tratamentoEfetivo ?? "") === v}
                     onChange={() => setC((x) => ({ ...x, tratamento: v }))}
                   />
                   {rotulo}
@@ -2623,10 +2642,48 @@ function PainelConfirmacao({
             )}
           </div>
         )}
+        {/* Atestado em horas (LUIZ, 09/12/2026): a empresa decide se as horas do
+            atestado são abonadas, descontadas ou compensadas. Atestado de dias
+            inteiros segue abonado, como manda a lei. */}
+        {atestadoEmHoras && (
+          <div style={{ gridColumn: "1 / -1", display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+            <span className="label" style={{ margin: 0 }}>Na folha, estas horas</span>
+            <div style={{ display: "flex", gap: "1.1rem", flexWrap: "wrap" }}>
+              {([
+                ["", "São abonadas (o atestado cobre)"],
+                ["desconto", "São descontadas"],
+                ["compensacao", "São compensadas no banco de horas"],
+              ] as ["" | "desconto" | "compensacao", string][]).map(([v, rotulo]) => (
+                <label key={v || "abonado"} style={{ display: "flex", alignItems: "center", gap: "0.4rem", fontSize: "0.84rem", cursor: "pointer" }}>
+                  <input
+                    type="radio" name={`tratamento-atestado-${linha?.id ?? "novo"}`}
+                    checked={(tratamentoDoAtestado ?? "") === v}
+                    onChange={() => setC((x) => ({ ...x, tratamento: v }))}
+                  />
+                  {rotulo}
+                </label>
+              ))}
+            </div>
+            <span className="soft" style={{ fontSize: "0.76rem" }}>
+              {tratamentoDoAtestado === "desconto"
+                ? "As horas saem no relatório do DP como desconto na folha."
+                : tratamentoDoAtestado === "compensacao"
+                  ? "Não desconta. Depois de aprovado, aparece em Abonos e compensações para o DP lançar o débito no banco de horas."
+                  : "Não desconta e o colaborador não repõe as horas."}
+            </span>
+          </div>
+        )}
       </div>
       {c.emHoras && <ContaDasHoras dia={c.startDate} inicio={c.horaInicio} fim={c.horaFim} />}
 
-      {c.emHoras && (
+      {c.emHoras && atestadoEmHoras && (
+        <p className="soft" style={{ fontSize: "0.78rem", margin: 0, background: "var(--surface-2)", padding: "0.5rem 0.7rem", borderRadius: 8 }}>
+          Informe o horário coberto pelo atestado, em que ele <strong>não trabalhou</strong>. Ex.: consulta das 08:00
+          às 10:00. Ausência de horas não entra no cálculo da remuneração variável: ela sai no relatório do DP, com o
+          horário e o que fazer na folha.
+        </p>
+      )}
+      {c.emHoras && !atestadoEmHoras && (
         <p className="soft" style={{ fontSize: "0.78rem", margin: 0, background: "var(--surface-2)", padding: "0.5rem 0.7rem", borderRadius: 8 }}>
           Informe o horário em que ele <strong>não trabalhou</strong>: é esse período que será
           descontado. Ex.: turno das 08:00 às 17:00 e chegou às 10:00, ausente das 08:00 às 10:00.
@@ -3247,7 +3304,7 @@ function Ficha({
         <Badge tone={ABSENTEISMO_STATUS_TONE[linha.status]}>{ABSENTEISMO_STATUS[linha.status]}</Badge>
         {/* abono e compensação têm comportamento Falta, mas "Falta sem
             justificativa" no topo da ficha enganava (LUIZ, 27/11/2026) */}
-        {linha.waived
+        {linha.waived && linha.kind === "falta"
           ? <Badge variant="quiet">{linha.tratamento === "compensacao" ? "Compensação" : "Abono"}</Badge>
           : linha.kind && <Badge variant="quiet" tone={ABSENCE_KIND_TONE[linha.kind]}>{ABSENCE_KIND_LABEL[linha.kind]}</Badge>}
       </div>
@@ -3332,10 +3389,17 @@ function Ficha({
           />
         )}
         {linha.workAccident && <Campo rotulo="Acidente de trabalho" valor="Sim" />}
-        {linha.waived && (
+        {linha.waived && linha.kind !== "atestado" && (
           <Campo
             rotulo="Abono ou compensação"
             valor={linha.tratamento === "compensacao" ? "Compensação no banco de horas" : "Abono"}
+          />
+        )}
+        {linha.kind === "atestado" && linha.partialDay && (
+          <Campo
+            rotulo="Na folha"
+            valor={linha.tratamento === "desconto" ? "Horas descontadas"
+              : linha.tratamento === "compensacao" ? "Compensação no banco de horas" : "Horas abonadas pelo atestado"}
           />
         )}
         {linha.note && (

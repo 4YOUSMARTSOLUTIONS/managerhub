@@ -540,7 +540,7 @@ export type ConfirmacaoInput = {
    * compensação (não desconta, vira débito no banco de horas). Nulo = descontada.
    * Os dois ficam no histórico e não pesam na remuneração variável.
    */
-  tratamento?: "abono" | "compensacao" | null;
+  tratamento?: "abono" | "compensacao" | "desconto" | null;
   /**
    * Falta sem data de término (LUIZ, 17/11/2026): a pessoa segue faltando e não
    * se sabe até quando. Só vale para motivo de falta; o término é gravado como
@@ -632,10 +632,12 @@ export async function salvarConfirmacao(input: ConfirmacaoInput): Promise<Action
     const emHoras = !semTermino && (Boolean(input.parcial) || (primeiroDia === "integral" && comHoras));
     const gravaHoras = comHoras && (emHoras || primeiroDia === "parcial");
 
-    // abono e compensação só existem para falta: nas demais o motivo já diz o
-    // efeito. Os motivos Abono e Compensação mandam (o banco também força).
+    // abono e compensação existem para falta; os motivos Abono e Compensação
+    // mandam (o banco também força). No atestado em horas (LUIZ, 09/12/2026), a
+    // empresa escolhe desconto ou compensação; sem escolha, o atestado abona.
     const tratamento = tipo.abono ? "abono" : tipo.compensacao ? "compensacao"
       : tipo.kind === "falta" && (input.tratamento === "abono" || input.tratamento === "compensacao") ? input.tratamento
+      : tipo.kind === "atestado" && emHoras && (input.tratamento === "desconto" || input.tratamento === "compensacao") ? input.tratamento
       : null;
 
     const { error } = await supabase
@@ -662,7 +664,7 @@ export async function salvarConfirmacao(input: ConfirmacaoInput): Promise<Action
           : tipo.kind === "afastamento"
             ? (input.tipoDocumento === "medico" || input.tipoDocumento === "pericia_inss" ? input.tipoDocumento : null)
             : null,
-        waived: tratamento !== null,
+        waived: tratamento === "abono" || tratamento === "compensacao",
         tratamento,
         hours_start: gravaHoras ? horaIni : null,
         hours_end: gravaHoras ? horaFim : null,
