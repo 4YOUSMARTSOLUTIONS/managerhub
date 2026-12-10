@@ -2,6 +2,8 @@
 
 import { shortName } from "@/lib/format";
 import { diaDe, foraDaLista, type PecaDeTamanho, type TamanhoAtual } from "@/lib/tamanhos";
+import { tabelaDaPeca } from "@/lib/tamanhos-medidas";
+import { MedidasDoTamanho } from "@/components/MedidasDoTamanho";
 
 /**
  * A escolha dos tamanhos: uma caixa de seleção por peça (LUIZ, 04/12/2026:
@@ -28,6 +30,8 @@ export function EscolhaDeTamanhos({
         const atual = atuais[peca.id];
         const fora = foraDaLista(peca, valor);
         const campoId = `tamanho-${peca.id}`;
+        // a tabela de referência da peça (LUIZ, 10/12/2026), quando há
+        const tabela = tabelaDaPeca(peca.nome);
         return (
           <div key={peca.id} style={{ minWidth: 0 }}>
             <label className="label" htmlFor={campoId}>{peca.nome}</label>
@@ -49,6 +53,11 @@ export function EscolhaDeTamanhos({
                 ? `Atualizado em ${diaDe(atual.em)}${atual.porOutro ? ` por ${shortName(atual.porOutro)}` : ""}`
                 : "Não informado"}
             </div>
+            {tabela && (
+              <div style={{ marginTop: "0.25rem" }}>
+                <MedidasDoTamanho tabela={tabela} escolhido={valor} />
+              </div>
+            )}
             {fora && (
               <p style={{ margin: "0.25rem 0 0", fontSize: "0.74rem", color: "var(--mh-warning)" }}>
                 Este tamanho saiu da lista. Escolha um dos atuais.
