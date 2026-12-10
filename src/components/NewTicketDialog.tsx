@@ -8,7 +8,7 @@ import { createTicket } from "@/lib/actions/tickets";
 import { enviarAnexosDoChamado } from "@/lib/anexos-de-chamado";
 import { initialActionState } from "@/lib/actions/types";
 import { PRIORITY, TICKET_SLA_UNIT, options } from "@/lib/constants";
-import { ACCEPT_CHAMADO, ehPdf, recusaDeAnexoDeChamado } from "@/lib/uploads";
+import { ACCEPT_CHAMADO, ehImagemDeAnexo, recusaDeAnexoDeChamado } from "@/lib/uploads";
 import type { Enums } from "@/types/database";
 
 export type Opt = { id: string; name: string; active?: boolean };
@@ -149,14 +149,14 @@ export function NewTicketDialog({
           </div>
 
           <div>
-            <label className="label">Anexos <span className="soft">(imagens ou PDF, até 10 MB)</span></label>
+            <label className="label">Anexos <span className="soft">(imagens ou documentos: PDF, Word, Excel, PowerPoint, TXT, CSV; até 10 MB)</span></label>
             <input ref={fileRef} type="file" accept={ACCEPT_CHAMADO} multiple hidden onChange={(e) => { adicionarArquivos(e.target.files); e.target.value = ""; }} />
             <button type="button" className="btn btn-ghost btn-sm" onClick={() => fileRef.current?.click()}>↑ Adicionar arquivo</button>
             {files.length > 0 && (
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", marginTop: "0.5rem" }}>
                 {files.map((f, i) => (
                   <div key={i} style={{ position: "relative" }}>
-                    {ehPdf(f.name, f.type) ? (
+                    {!ehImagemDeAnexo(f.name, f.type) ? (
                       <div title={f.name} style={{ width: 72, height: 72, boxSizing: "border-box", padding: "0 5px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-muted)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 3 }}>
                         <FileText size={20} />
                         <span style={{ fontSize: "0.62rem", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{f.name}</span>

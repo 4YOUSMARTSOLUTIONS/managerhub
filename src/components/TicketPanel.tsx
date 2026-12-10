@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { FileText } from "lucide-react";
 import { toast } from "sonner";
-import { ACCEPT_CHAMADO, ehPdf } from "@/lib/uploads";
+import { ACCEPT_CHAMADO, ehImagemDeAnexo } from "@/lib/uploads";
 import { enviarAnexosDoChamado, prepararAnexosDeChamado } from "@/lib/anexos-de-chamado";
 import { ArquivosEscolhidos, BotaoAnexar, useAnexosDoComentario } from "@/components/AnexosDoComentario";
 import { updateTicketTriage, requestTicketConclusion, decideTicketConclusion, getTicketAttachmentUrl, getTicketComments, getTicketDetalhe, addTicketComment, type TicketComment } from "@/lib/actions/tickets";
@@ -18,7 +18,8 @@ import type { Enums } from "@/types/database";
 import type { TicketRow, Opt, CatOpt, Member } from "./TicketsManager";
 
 /**
- * Um anexo em quadradinho: a imagem em miniatura, o PDF com o ícone e o nome.
+ * Um anexo em quadradinho: a imagem em miniatura, o documento (PDF, Word,
+ * Excel...) com o ícone e o nome.
  * Abre o arquivo inteiro em outra aba. Sem endereço ainda, fica o lugar vazio.
  */
 function QuadroDeAnexo({ url, filename, contentType, lado = 80 }: {
@@ -27,7 +28,7 @@ function QuadroDeAnexo({ url, filename, contentType, lado = 80 }: {
   if (!url) return <div style={{ width: lado, height: lado, borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-2)" }} />;
   return (
     <a href={url} target="_blank" rel="noreferrer" title={filename}>
-      {ehPdf(filename, contentType) ? (
+      {!ehImagemDeAnexo(filename, contentType) ? (
         <span style={{ width: lado, height: lado, boxSizing: "border-box", padding: "0 6px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--surface-2)", color: "var(--text-muted)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4 }}>
           <FileText size={lado > 70 ? 22 : 18} />
           <span style={{ fontSize: "0.66rem", maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{filename}</span>

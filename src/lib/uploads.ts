@@ -54,12 +54,32 @@ export const MIMES_FOTO = ["image/jpeg", "image/png", "image/webp", "image/heic"
 export type DadosDoArquivo = Pick<File, "name" | "size" | "type">;
 
 export const BUCKET_CHAMADOS = "ticket-attachments";
-/** Anexos de chamado: imagens e PDF (LUIZ, 23/11/2026). */
-export const MIMES_CHAMADO = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "application/pdf"];
-export const ACCEPT_CHAMADO = "image/jpeg,image/png,image/webp,image/gif,image/heic,.heic,application/pdf,.pdf";
+/**
+ * Anexos de chamado: imagens e PDF (LUIZ, 23/11/2026); desde 10/12/2026 também
+ * Word, Excel, PowerPoint, TXT e CSV, os mesmos das ações (o bucket já aceitava).
+ */
+export const MIMES_CHAMADO = MIMES_ANEXO;
+export const ACCEPT_CHAMADO = ACCEPT_ANEXO;
 
 export function ehPdf(nome: string, tipo?: string | null): boolean {
   return tipo === "application/pdf" || (!tipo && /\.pdf$/i.test(nome));
+}
+
+/** O anexo é imagem (miniatura) ou documento (ícone e nome)? */
+export function ehImagemDeAnexo(nome: string, tipo?: string | null): boolean {
+  return tipo ? tipo.startsWith("image/") : /\.(jpe?g|png|webp|gif|heic)$/i.test(nome);
+}
+
+/** O tipo pela extensão, para o navegador que não informa o do arquivo (o bucket exige). */
+export function tipoPelaExtensao(nome: string): string | null {
+  const ext = nome.split(".").pop()?.toLowerCase() ?? "";
+  return ({
+    pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", heic: "image/heic",
+    doc: "application/msword", docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    xls: "application/vnd.ms-excel", xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    txt: "text/plain", csv: "text/csv",
+  } as Record<string, string>)[ext] ?? null;
 }
 
 export const MIMES_AUDIO = [
@@ -92,7 +112,7 @@ export function recusaDeUpload(
 /** Como `recusaDeUpload`, mas sem tipo informado pelo navegador vale a extensão. */
 export function recusaDeAnexoDeChamado(file: DadosDoArquivo): string | null {
   const tipo = (file.type || "").split(";")[0].trim().toLowerCase();
-  const aceito = tipo ? MIMES_CHAMADO.includes(tipo) : /\.(jpe?g|png|webp|gif|heic|pdf)$/i.test(file.name);
-  if (!aceito) return `"${file.name}" não é imagem nem PDF.`;
+  const aceito = tipo ? MIMES_CHAMADO.includes(tipo) : tipoPelaExtensao(file.name) !== null;
+  if (!aceito) return `"${file.name}" não é um tipo aceito. Envie imagem, PDF, Word, Excel, PowerPoint, TXT ou CSV.`;
   return recusaDeUpload(file, TAMANHO_ANEXO, MIMES_CHAMADO);
 }

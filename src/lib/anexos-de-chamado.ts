@@ -2,7 +2,7 @@ import { unstable_rethrow } from "next/navigation";
 import { registrarAnexosDoChamado, type EnvioDeAnexo } from "@/lib/actions/tickets";
 import { createClient } from "@/lib/supabase/client";
 import { reduzirImagem } from "@/lib/reduzir-imagem";
-import { BUCKET_CHAMADOS, TAMANHO_ANEXO, ehPdf, recusaDeAnexoDeChamado } from "@/lib/uploads";
+import { BUCKET_CHAMADOS, TAMANHO_ANEXO, recusaDeAnexoDeChamado, tipoPelaExtensao } from "@/lib/uploads";
 
 /**
  * Sobe os anexos do navegador direto para o Storage e os liga ao chamado (ou ao
@@ -19,8 +19,9 @@ export async function enviarAnexosDoChamado(
       const envio = envios[i];
       if (!envio) return null;
       // o Storage lê o tipo do próprio arquivo, e há navegador que não informa o
-      // do PDF: sem ele, o bucket recusaria
-      const corpo = !f.type && ehPdf(f.name) ? new Blob([f], { type: "application/pdf" }) : f;
+      // do PDF ou do Office: sem ele, o bucket recusaria
+      const tipo = f.type ? null : tipoPelaExtensao(f.name);
+      const corpo = tipo ? new Blob([f], { type: tipo }) : f;
       const { error } = await bucket.uploadToSignedUrl(envio.path, envio.token, corpo);
       return error ? null : { path: envio.path, nome: f.name };
     }));
@@ -34,8 +35,8 @@ export async function enviarAnexosDoChamado(
 
 /**
  * Prepara os arquivos do comentário do chamado: a foto que passa do limite é
- * reduzida (o print pequeno fica como está) e o que não é imagem nem PDF é
- * recusado com a mensagem de cada um.
+ * reduzida (o print pequeno fica como está) e o que não é imagem nem documento
+ * aceito é recusado com a mensagem de cada um.
  */
 export async function prepararAnexosDeChamado(lista: File[]): Promise<{ aceitos: File[]; recusas: string[] }> {
   const aceitos: File[] = [];
