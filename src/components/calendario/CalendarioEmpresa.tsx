@@ -177,25 +177,6 @@ export function CalendarioEmpresa({
         )}
       </div>
 
-      {/* legenda que também filtra */}
-      <div className="cal-legendas" role="group" aria-label="Categorias">
-        {[...CATEGORIAS.map((c) => ({ chave: c.chave as FiltroDoCalendario, rotulo: c.rotulo, cor: c.cor })),
-          { chave: "feriado" as FiltroDoCalendario, rotulo: "Feriado", cor: COR_FERIADO }].map((c) => {
-          const ligado = !ocultos.has(c.chave);
-          return (
-            <button
-              key={c.chave} type="button" aria-pressed={ligado} onClick={() => alternar(c.chave)}
-              className="cal-legenda" data-ligado={ligado ? "1" : "0"}
-              title={ligado ? `Esconder ${c.rotulo}` : `Mostrar ${c.rotulo}`}
-              style={{ "--cor": c.cor } as React.CSSProperties}
-            >
-              <span className="cal-ponto" style={{ background: c.cor }} />
-              {c.rotulo}
-            </button>
-          );
-        })}
-      </div>
-
       {aba === "mes" ? (
         <div className="card cal-mes" aria-busy={carregando}>
           <div className="cal-cabeca">
@@ -247,6 +228,28 @@ export function CalendarioEmpresa({
       ) : (
         <ListaDeProximos itens={itensProximos} hoje={hoje} carregando={carregando && !proximos} onAbrir={setAberto} />
       )}
+
+      {/* legenda que também filtra (LUIZ, 10/12/2026): embaixo do calendário, em
+          colunas de 5 linhas, só com a bolinha colorida */}
+      <div className="cal-legenda-bloco">
+        <span className="soft" style={{ fontSize: "0.74rem" }}>Legenda. Clique para esconder ou mostrar.</span>
+        <div className="cal-legendas" role="group" aria-label="Categorias">
+          {[...CATEGORIAS.map((c) => ({ chave: c.chave as FiltroDoCalendario, rotulo: c.rotulo, cor: c.cor })),
+            { chave: "feriado" as FiltroDoCalendario, rotulo: "Feriado", cor: COR_FERIADO }].map((c) => {
+            const ligado = !ocultos.has(c.chave);
+            return (
+              <button
+                key={c.chave} type="button" aria-pressed={ligado} onClick={() => alternar(c.chave)}
+                className="cal-legenda" data-ligado={ligado ? "1" : "0"}
+                title={ligado ? `Esconder ${c.rotulo}` : `Mostrar ${c.rotulo}`}
+              >
+                <span className="cal-ponto" style={{ background: c.cor }} />
+                {c.rotulo}
+              </button>
+            );
+          })}
+        </div>
+      </div>
 
       {diaAberto && (
         <DetailModal open title={rotuloDoDia(diaAberto, hoje)} onClose={() => setDiaAberto(null)} width="sm"
