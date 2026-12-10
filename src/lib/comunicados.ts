@@ -22,6 +22,9 @@ export const DESTINOS_DO_BOTAO: { value: string; label: string }[] = [
   { value: "/sugestoes", label: "Sugestões" },
   { value: "/conhecimento", label: "Banco de conhecimento" },
   { value: "/instalar", label: "Instalar o aplicativo" },
+  // 10/12/2026: a entrevista de absenteísmo e o calendário da empresa
+  { value: "/absenteismos?aba=entrevistas", label: "Entrevistas de absenteísmo" },
+  { value: "/calendario", label: "Calendário" },
 ];
 
 export type StatusComunicado = "rascunho" | "enviado" | "retirado";
