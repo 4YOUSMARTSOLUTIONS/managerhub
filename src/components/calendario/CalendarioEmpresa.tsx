@@ -47,21 +47,22 @@ export function CalendarioEmpresa({
   const [carregando, start] = useTransition();
   const [aba, setAba] = useState<"mes" | "proximos">("mes");
   const [proximos, setProximos] = useState<DadosDoPeriodo | null>(null);
-  const [ocultos, setOcultos] = useState<Set<FiltroDoCalendario>>(new Set());
+  // a legenda destaca (LUIZ, 10/12/2026): clicar numa categoria apaga as outras, sem sumir com nada
+  const [destacados, setDestacados] = useState<Set<FiltroDoCalendario>>(new Set());
   const [aberto, setAberto] = useState<ItemDoCalendario | null>(null);
   const [diaAberto, setDiaAberto] = useState<string | null>(null);
   const [form, setForm] = useState<{ id: string | null; dados: DadosDoEvento } | null>(null);
 
   const nomeDaUnidade = useMemo(() => new Map(todasUnidades.map((u) => [u.id, u.name])), [todasUnidades]);
   const itens = useMemo(
-    () => itensDoPeriodo(dados).filter((i) => !ocultos.has(i.filtro) && daUnidade(i, unidades)),
-    [dados, ocultos, unidades],
+    () => itensDoPeriodo(dados).filter((i) => daUnidade(i, unidades)),
+    [dados, unidades],
   );
   const itensProximos = useMemo(
     () => (proximos
-      ? itensDoPeriodo(proximos).filter((i) => !ocultos.has(i.filtro) && daUnidade(i, unidades) && i.fim >= hoje)
+      ? itensDoPeriodo(proximos).filter((i) => daUnidade(i, unidades) && i.fim >= hoje)
       : []),
-    [proximos, ocultos, unidades, hoje],
+    [proximos, unidades, hoje],
   );
 
   const [ano, m] = [Number(mes.slice(0, 4)), Number(mes.slice(5, 7))];
@@ -102,7 +103,8 @@ export function CalendarioEmpresa({
     router.refresh();
   }
 
-  const alternar = (f: FiltroDoCalendario) => setOcultos((s) => {
+  const apagado = (i: ItemDoCalendario) => destacados.size > 0 && !destacados.has(i.filtro);
+  const alternar = (f: FiltroDoCalendario) => setDestacados((s) => {
     const n = new Set(s);
     if (n.has(f)) n.delete(f); else n.add(f);
     return n;
@@ -201,7 +203,7 @@ export function CalendarioEmpresa({
                     <div className="cal-itens">
                       {lista.slice(0, NA_CELULA).map((x) => (
                         <button
-                          key={x.chave} type="button" className="cal-item" title={`${x.titulo} (${x.rotuloCategoria})`}
+                          key={x.chave} type="button" className={`cal-item${apagado(x) ? " cal-apagado" : ""}`} title={`${x.titulo} (${x.rotuloCategoria})`}
                           style={{ "--cor": x.cor } as React.CSSProperties}
                           onClick={(e) => { e.stopPropagation(); setAberto(x); }}
                         >
@@ -216,7 +218,7 @@ export function CalendarioEmpresa({
                     {/* no celular a célula só mostra os pontos */}
                     {lista.length > 0 && (
                       <div className="cal-pontos" aria-hidden>
-                        {lista.slice(0, 4).map((x) => <span key={x.chave} className="cal-ponto" style={{ background: x.cor }} />)}
+                        {lista.slice(0, 4).map((x) => <span key={x.chave} className={`cal-ponto${apagado(x) ? " cal-apagado" : ""}`} style={{ background: x.cor }} />)}
                       </div>
                     )}
                   </div>
@@ -226,22 +228,32 @@ export function CalendarioEmpresa({
           ))}
         </div>
       ) : (
-        <ListaDeProximos itens={itensProximos} hoje={hoje} carregando={carregando && !proximos} onAbrir={setAberto} />
+        <ListaDeProximos itens={itensProximos} hoje={hoje} carregando={carregando && !proximos} onAbrir={setAberto} apagado={apagado} />
       )}
 
-      {/* legenda que também filtra (LUIZ, 10/12/2026): embaixo do calendário, em
-          colunas de 5 linhas, só com a bolinha colorida */}
+      {/* legenda que destaca (LUIZ, 10/12/2026): embaixo do calendário, em colunas
+          de 5 linhas, só com a bolinha colorida. Clicar destaca a categoria e apaga
+          as outras; dá para destacar mais de uma; clicar de novo volta ao normal. */}
       <div className="cal-legenda-bloco">
-        <span className="soft" style={{ fontSize: "0.74rem" }}>Legenda. Clique para esconder ou mostrar.</span>
+        <span className="soft" style={{ fontSize: "0.74rem", display: "flex", gap: "0.6rem", alignItems: "center" }}>
+          Legenda. Clique numa categoria para destacar os eventos dela.
+          {destacados.size > 0 && (
+            <button type="button" className="btn btn-ghost btn-sm" style={{ padding: "0.1rem 0.5rem", fontSize: "0.74rem" }} onClick={() => setDestacados(new Set())}>
+              Mostrar todas
+            </button>
+          )}
+        </span>
         <div className="cal-legendas" role="group" aria-label="Categorias">
           {[...CATEGORIAS.map((c) => ({ chave: c.chave as FiltroDoCalendario, rotulo: c.rotulo, cor: c.cor })),
             { chave: "feriado" as FiltroDoCalendario, rotulo: "Feriado", cor: COR_FERIADO }].map((c) => {
-            const ligado = !ocultos.has(c.chave);
+            const emDestaque = destacados.has(c.chave);
+            const ligado = destacados.size === 0 || emDestaque;
             return (
               <button
-                key={c.chave} type="button" aria-pressed={ligado} onClick={() => alternar(c.chave)}
-                className="cal-legenda" data-ligado={ligado ? "1" : "0"}
-                title={ligado ? `Esconder ${c.rotulo}` : `Mostrar ${c.rotulo}`}
+                key={c.chave} type="button" aria-pressed={emDestaque} onClick={() => alternar(c.chave)}
+                className="cal-legenda" data-ligado={ligado ? "1" : "0"} data-destaque={emDestaque ? "1" : "0"}
+                title={emDestaque ? `Tirar o destaque de ${c.rotulo}` : `Destacar ${c.rotulo}`}
+                style={{ "--cor": c.cor } as React.CSSProperties}
               >
                 <span className="cal-ponto" style={{ background: c.cor }} />
                 {c.rotulo}
@@ -267,7 +279,7 @@ export function CalendarioEmpresa({
           ) : (
             <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
               {doDia(diaAberto).map((x) => (
-                <LinhaDoItem key={x.chave} item={x} onAbrir={() => { setDiaAberto(null); setAberto(x); }} />
+                <LinhaDoItem key={x.chave} item={x} apagado={apagado(x)} onAbrir={() => { setDiaAberto(null); setAberto(x); }} />
               ))}
             </div>
           )}
@@ -299,9 +311,9 @@ function PontoDaCategoria({ cor }: { cor: string }) {
   return <span className="cal-ponto" style={{ background: cor }} />;
 }
 
-function LinhaDoItem({ item: x, onAbrir }: { item: ItemDoCalendario; onAbrir: () => void }) {
+function LinhaDoItem({ item: x, onAbrir, apagado = false }: { item: ItemDoCalendario; onAbrir: () => void; apagado?: boolean }) {
   return (
-    <button type="button" className="cal-linha" onClick={onAbrir} title={x.titulo}>
+    <button type="button" className={`cal-linha${apagado ? " cal-apagado" : ""}`} onClick={onAbrir} title={x.titulo}>
       <PontoDaCategoria cor={x.cor} />
       <span style={{ flex: 1, minWidth: 0 }}>
         <span className="cell-trunc" style={{ display: "block", fontWeight: 600 }}>{x.titulo}</span>
@@ -315,8 +327,9 @@ function LinhaDoItem({ item: x, onAbrir }: { item: ItemDoCalendario; onAbrir: ()
   );
 }
 
-function ListaDeProximos({ itens, hoje, carregando, onAbrir }: {
+function ListaDeProximos({ itens, hoje, carregando, onAbrir, apagado }: {
   itens: ItemDoCalendario[]; hoje: string; carregando: boolean; onAbrir: (i: ItemDoCalendario) => void;
+  apagado: (i: ItemDoCalendario) => boolean;
 }) {
   if (carregando) return <div className="card" style={{ padding: "1rem", fontSize: "0.85rem" }}><span className="soft">Carregando…</span></div>;
   if (itens.length === 0) {
@@ -336,7 +349,7 @@ function ListaDeProximos({ itens, hoje, carregando, onAbrir }: {
             {rotuloDoDia(dia, hoje)}
           </h3>
           <div style={{ display: "flex", flexDirection: "column", gap: "0.2rem" }}>
-            {lista.map((x) => <LinhaDoItem key={x.chave} item={x} onAbrir={() => onAbrir(x)} />)}
+            {lista.map((x) => <LinhaDoItem key={x.chave} item={x} apagado={apagado(x)} onAbrir={() => onAbrir(x)} />)}
           </div>
         </section>
       ))}

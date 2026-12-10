@@ -2315,9 +2315,13 @@ input[type="checkbox"].mh-switch:focus-visible {
   transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
 .cal-legenda:hover { background: var(--mh-surface-2); }
-/* escondida: esmaece e a bolinha fica cinza */
-.cal-legenda[data-ligado="0"]:not([data-escolha]) { opacity: 0.45; }
-.cal-legenda[data-ligado="0"]:not([data-escolha]) .cal-ponto { background: var(--mh-text-3) !important; }
+/* destaque (LUIZ, 10/12/2026): a categoria clicada ganha contorno e peso; as
+   outras esmaecem, na legenda e no calendário, sem sumir */
+.cal-legenda[data-destaque="1"] { border-color: var(--cor); background: color-mix(in srgb, var(--cor) 14%, transparent); font-weight: 700; }
+.cal-legenda[data-ligado="0"]:not([data-escolha]) { opacity: 0.5; }
+.cal-legenda[data-destaque="1"] .cal-ponto { width: 10px; height: 10px; }
+.cal-item.cal-apagado, .cal-linha.cal-apagado { opacity: 0.28; filter: grayscale(0.85); }
+.cal-ponto.cal-apagado { opacity: 0.25; }
 /* no formulário: as não escolhidas neutras; a escolhida colorida e com contorno */
 .cal-legenda[data-escolha="1"] { border-color: var(--border); background: var(--mh-surface-1); border-radius: 999px; padding: 0.28rem 0.65rem; font-size: 0.78rem; }
 .cal-legenda[data-escolha="1"][data-ligado="0"] { color: var(--mh-text-2); }
