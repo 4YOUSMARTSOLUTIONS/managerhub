@@ -272,10 +272,21 @@ export function ComunicadoEditor({
             {/* público */}
             <div style={secao}>
               <p style={tituloSecao}>Quem recebe</p>
-              <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.86rem", opacity: enviado ? 0.6 : 1 }}>
-                <input type="checkbox" className="mh-switch" role="switch" checked={todos} disabled={enviado} onChange={(e) => setTodos(e.target.checked)} />
-                Todos da empresa (respeitando as unidades escolhidas abaixo)
-              </label>
+              {/* a escolha à vista (LUIZ, 10/12/2026): com o interruptor, os níveis de
+                  hierarquia só apareciam ao desligá-lo, e ninguém achava */}
+              <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem", opacity: enviado ? 0.6 : 1 }}>
+                <div role="radiogroup" aria-label="Quem recebe" style={{ display: "inline-flex", alignSelf: "flex-start", border: "1px solid var(--mh-border)", borderRadius: "var(--mh-radius-md)", overflow: "hidden" }}>
+                  <button type="button" role="radio" aria-checked={todos} disabled={enviado} onClick={() => setTodos(true)}
+                    className={`btn btn-sm ${todos ? "btn-primary" : "btn-ghost"}`} style={{ borderRadius: 0 }}>Todos da empresa</button>
+                  <button type="button" role="radio" aria-checked={!todos} disabled={enviado} onClick={() => setTodos(false)}
+                    className={`btn btn-sm ${!todos ? "btn-primary" : "btn-ghost"}`} style={{ borderRadius: 0 }}>Escolher o público</button>
+                </div>
+                <span className="soft" style={{ fontSize: "0.78rem" }}>
+                  {todos
+                    ? "Todos da empresa, respeitando as unidades escolhidas abaixo."
+                    : "Escolha por nível de hierarquia, função ou pessoa. Recebe quem estiver em qualquer um dos escolhidos."}
+                </span>
+              </div>
               <fieldset disabled={enviado} style={{ border: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: "0.8rem", opacity: enviado ? 0.6 : 1 }}>
                 {!todos && (
                   <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 220px), 1fr))", gap: "0.8rem" }}>
