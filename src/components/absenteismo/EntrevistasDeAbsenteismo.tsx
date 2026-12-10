@@ -118,9 +118,9 @@ export function EntrevistasDeAbsenteismo({
     <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
       <div style={{ display: "flex", alignItems: "flex-start", gap: "0.6rem", flexWrap: "wrap" }}>
         <p className="soft" style={{ fontSize: "0.8rem", margin: 0, flex: "1 1 420px" }}>
-          No retorno do colaborador de um atestado, falta ou afastamento, o gestor faz a <strong>Entrevista de absenteísmo</strong> no
-          sistema da AMBEV e marca aqui como realizada. O prazo é de 2 dias úteis depois do retorno; depois disso ela fica atrasada,
-          o gestor é lembrado todo dia e o gestor dele é avisado.
+          No retorno do colaborador de um atestado, falta ou afastamento, o gestor deve realizar a <strong>Entrevista de absenteísmo</strong> no
+          sistema da AMBEV e confirmar a realização no Manager HUB. O prazo é de 2 dias úteis depois do retorno do colaborador, após esse
+          prazo, a entrevista ficará atrasada. O gestor é lembrado das pendências diariamente nas notificações e e-mail.
         </p>
         {link && (
           <a href={link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm" style={{ gap: "0.35rem" }}>
@@ -135,7 +135,7 @@ export function EntrevistasDeAbsenteismo({
           <table className="table table-linha">
             <thead>
               <tr>
-                <th style={{ textAlign: "center" }}>Ações</th>
+                <th style={{ width: "1%" }}>Ações</th>
                 <th>Matrícula</th>
                 <th>Colaborador</th>
                 <th>Motivo</th>
@@ -149,13 +149,8 @@ export function EntrevistasDeAbsenteismo({
             <tbody>
               {paraFazer.map((e) => (
                 <tr key={e.id}>
-                  <td style={{ whiteSpace: "nowrap" }}>
-                    <div style={{ display: "flex", gap: "0.3rem", justifyContent: "center" }}>
-                      {link && (
-                        <a href={link} target="_blank" rel="noopener noreferrer" className="btn btn-ghost btn-sm" title="Abrir o formulário da AMBEV">
-                          <ExternalLink size={14} /> AMBEV
-                        </a>
-                      )}
+                  <td style={{ whiteSpace: "nowrap", width: "1%" }}>
+                    <div style={{ display: "flex", gap: "0.3rem" }}>
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => setMarcando(e)} style={{ gap: "0.3rem" }}>
                         <CheckCircle2 size={14} /> Realizada
                       </button>
