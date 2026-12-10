@@ -524,6 +524,8 @@ export type SeriesInput = {
   start_time: string;
   auto_book: boolean;
   is_private: boolean;
+  /** aparece no Calendário da empresa (as reuniões gerais; LUIZ, 10/12/2026) */
+  no_calendario?: boolean;
   objetivo: string;
   owner: string;
   owner_user_id: string;
@@ -590,6 +592,15 @@ export async function saveSeries(input: SeriesInput): Promise<ActionState & { av
     if (!input.how_to?.some((r) => r?.trim())) return { error: "Informe ao menos um item em Como Realizar." };
     const { data: seriesId, error } = await supabase.rpc("save_meeting_series", { p_data: input });
     if (error) return { error: error.message };
+
+    // no Calendário da empresa (LUIZ, 10/12/2026): reunião privada nunca aparece
+    if (seriesId && input.no_calendario !== undefined) {
+      const { error: eCal } = await supabase.rpc("reuniao_no_calendario", {
+        p_series: seriesId as string, p_ligado: !!input.no_calendario && !input.is_private,
+      });
+      if (eCal) return { error: `A reunião foi salva, mas não entrou no Calendário: ${eCal.message}` };
+      revalidatePath("/calendario");
+    }
 
     // Auto-reserva de sala + convite recorrente (Outlook). Best-effort: não
     // bloqueia o salvamento da série se a reserva/convite falhar.

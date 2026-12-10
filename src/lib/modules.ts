@@ -13,7 +13,7 @@
 
 export type ModuleKey =
   // base: sempre liberados, fora da venda
-  | "dashboard" | "auditoria" | "configuracoes" | "admin" | "minha_equipe" | "conhecimento" | "sugestoes" | "comunicados" | "pessoas"
+  | "dashboard" | "auditoria" | "configuracoes" | "admin" | "minha_equipe" | "conhecimento" | "sugestoes" | "comunicados" | "pessoas" | "calendario"
   // vendáveis
   | "reunioes" | "acoes" | "salas"
   | "agenda_diario" | "agendas" | "agenda_equipe" | "agenda_historico" | "tempos_movimentos" | "planner"
@@ -61,6 +61,10 @@ export const MODULES: ModuleDef[] = [
   // colaborador (/pessoas/<id>), abertos pelo nome no Feed. Todos veem, a
   // empresa toda, fora do acesso por nível (FORA_DA_REGRA), como o Feed.
   { key: "pessoas", label: "Pessoas", href: "/pessoas", group: null, core: true },
+  // Calendário (LUIZ, 10/12/2026): eventos e datas importantes da empresa, no
+  // lugar da planilha anual. Todos veem (FORA_DA_REGRA); cadastra a hierarquia
+  // de Supervisão para cima, conferido no banco (calendario_pode_cadastrar).
+  { key: "calendario", label: "Calendário", href: "/calendario", group: null, core: true },
 
   { key: "reunioes", label: "Reuniões", href: "/reunioes", group: "g_reunioes" },
   // Item de topo, e não mais filho de "Gestão de reuniões": ação nasce de

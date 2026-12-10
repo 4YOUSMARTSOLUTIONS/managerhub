@@ -53,6 +53,8 @@ export type SeriesData = {
   unitIds: string[];
   unitNames: string[];
   isPrivate: boolean;
+  /** aparece no Calendário da empresa (as reuniões gerais) */
+  noCalendario?: boolean;
 };
 
 const PERIOD_OPTS = Object.entries(PERIODICITY) as [string, string][];
@@ -162,6 +164,7 @@ export function SeriesDialog({
   const [dadosNiveis, setDadosNiveis] = useState<NiveisDeReuniao | null>(null);
   const [unitIds, setUnitIds] = useState<string[]>([]);
   const [isPrivate, setIsPrivate] = useState(false);
+  const [noCalendario, setNoCalendario] = useState(false);
   const [error, setError] = useState("");
   /** salvou, e há o que a pessoa precise saber: a tela fica aberta com os avisos */
   const [avisos, setAvisos] = useState<string[]>([]);
@@ -194,6 +197,7 @@ export function SeriesDialog({
       setFora(series?.foraIds ?? []);
       setUnitIds(series?.unitIds ?? []);
       setIsPrivate(series?.isPrivate ?? false);
+      setNoCalendario(series?.noCalendario ?? false);
       setError(""); setImported(""); setAvisos([]);
     }
     // só ao abrir: com a tela aberta, a página pode se atualizar sozinha, e isso
@@ -343,6 +347,7 @@ export function SeriesDialog({
         name, periodicity, next_date: nextDate, next_date_antes: series ? series.nextDate ?? "" : undefined,
         start_time: startTime, auto_book: autoBook,
         is_private: isPrivate,
+        no_calendario: noCalendario && !isPrivate,
         objetivo, owner, owner_user_id: ownerUserId,
         room_ids: roomIds, is_online: isOnline, participants_text: participantsText,
         duration_min: durationMin, duration_unit: durationUnit,
@@ -400,6 +405,19 @@ export function SeriesDialog({
                 ? "Privada: apenas os participantes, o dono e gerentes veem esta reunião e as ações vinculadas a ela."
                 : "Pública: todos os usuários da empresa podem ver esta reunião e suas ações."}
             </p>
+            {/* Calendário da empresa (LUIZ, 10/12/2026): só as reuniões gerais
+                (Kick off, CIPA, OBZ); as do dia a dia ficam fora */}
+            {!isPrivate && (
+              <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", fontSize: "0.85rem", cursor: "pointer", marginTop: "0.6rem" }}>
+                <input type="checkbox" className="mh-switch" role="switch" checked={noCalendario} onChange={(e) => setNoCalendario(e.target.checked)} />
+                <span>
+                  Mostrar no Calendário da empresa
+                  <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
+                    Para as reuniões gerais (Kick off, CIPA, OBZ). As do dia a dia ficam só em Reuniões e Salas.
+                  </span>
+                </span>
+              </label>
+            )}
           </div>
 
           {/* Unidades */}

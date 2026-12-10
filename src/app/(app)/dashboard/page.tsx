@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { BannerComunicados } from "@/components/inicio/BannerComunicados";
 import { InicioFeed } from "@/components/inicio/InicioFeed";
 import { InicioLateral } from "@/components/inicio/InicioLateral";
+import { daUnidade, itensDoPeriodo, somarDias, type DadosDoPeriodo } from "@/lib/calendario";
 import type { SituacaoDasRegras } from "@/components/inicio/RegrasDeUso";
 
 type Supabase = Awaited<ReturnType<typeof createClient>>;
@@ -36,7 +37,7 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
   const verReunioes = state.reunioes !== "hidden";
 
   type RecebidoDb = { comunicado_id: string; visto_em: string | null; comunicados: { titulo: string; enviado_em: string | null; banner_path: string | null; banner_ate: string | null; banner_some_visto: boolean } };
-  const [pagina, aberta, membros, { data: perfil }, { data: regrasDb }, { data: paraVoceDb }, reunioes, { data: recebidosDb }, { data: datasDb }] = await Promise.all([
+  const [pagina, aberta, membros, { data: perfil }, { data: regrasDb }, { data: paraVoceDb }, reunioes, { data: recebidosDb }, { data: datasDb }, { data: calendarioDb }] = await Promise.all([
     paginaDoFeed(null),
     abrir ? publicacaoDoFeed(abrir) : Promise.resolve(null),
     getMembers(tenant.id),
@@ -48,7 +49,17 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
       .select("comunicado_id, visto_em, comunicados!inner(titulo, enviado_em, banner_path, banner_ate, banner_some_visto, status)")
       .eq("user_id", user.id).eq("tenant_id", tenant.id).eq("comunicados.status", "enviado"),
     supabase.rpc("inicio_datas_proximas", { p_tenant: tenant.id, p_dias: 7 }),
+    // Calendário da empresa (LUIZ, 10/12/2026): os próximos 30 dias
+    supabase.rpc("calendario_periodo", { p_tenant: tenant.id, p_de: hoje, p_ate: somarDias(hoje, 30) }),
   ]);
+  // os da unidade da pessoa (o Feed não usa o seletor do topo); owner e admin veem todos
+  const minhasUnidades = ctx.unitScope.unrestricted ? null : ctx.unitScope.allowedUnitIds;
+  const proximosEventos = calendarioDb
+    ? itensDoPeriodo(calendarioDb as unknown as DadosDoPeriodo)
+        .filter((i) => daUnidade(i, minhasUnidades) && i.fim >= hoje)
+        .slice(0, 5)
+        .map((i) => ({ chave: i.chave, titulo: i.titulo, cor: i.cor, categoria: i.rotuloCategoria, quando: rotuloDoDia(i.inicio < hoje ? hoje : i.inicio, hoje), hora: i.hora }))
+    : [];
 
   const nome = perfil?.full_name?.trim() || user.email?.split("@")[0] || "Usuário";
   const eu = { id: user.id, nome, avatar: perfil?.avatar_url ?? null };
@@ -120,7 +131,7 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
             destaque={aberta}
           />
         </div>
-        <InicioLateral paraVoce={paraVoce} reunioes={reunioes} comunicados={comunicados} datas={datas} />
+        <InicioLateral paraVoce={paraVoce} reunioes={reunioes} comunicados={comunicados} datas={datas} eventos={proximosEventos} />
       </div>
     </div>
   );

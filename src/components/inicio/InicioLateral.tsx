@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { Cake, CalendarDays, ChevronRight, Megaphone, Sparkles, Video } from "lucide-react";
+import { Cake, CalendarDays, CalendarRange, ChevronRight, Megaphone, Sparkles, Video } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { ComunicadoModal } from "@/components/comunicados/ComunicadoModal";
@@ -17,8 +17,11 @@ const DATAS_NA_LISTA = 6;
  * as próximas reuniões dela, os comunicados recentes, os aniversariantes da
  * semana e, separado, quem completa tempo de casa. Cada bloco some quando não tem nada.
  */
+/** Um item do Calendário da empresa, na lateral (LUIZ, 10/12/2026). */
+export type EventoProximo = { chave: string; titulo: string; cor: string; categoria: string; quando: string; hora: string | null };
+
 export function InicioLateral({
-  paraVoce, reunioes, comunicados, datas,
+  paraVoce, reunioes, comunicados, datas, eventos = [],
 }: {
   /** null quando a pessoa não vê a tela de Ações */
   paraVoce: ParaVoce | null;
@@ -26,6 +29,8 @@ export function InicioLateral({
   reunioes: ReuniaoProxima[] | null;
   comunicados: ComunicadoRecente[];
   datas: DataProxima[];
+  /** os próximos do Calendário da empresa (até 5) */
+  eventos?: EventoProximo[];
 }) {
   const [aberto, setAberto] = useState<string | null>(null);
   const [vistos, setVistos] = useState<Set<string>>(new Set());
@@ -63,6 +68,20 @@ export function InicioLateral({
                 <span className="soft" style={{ fontSize: "0.76rem", display: "inline-flex", alignItems: "center", gap: 4 }}>
                   {r.quando}{r.online && <><span>·</span><Video size={12} aria-hidden /> on-line</>}
                 </span>
+              </span>
+            </Link>
+          ))}
+        </Bloco>
+      )}
+
+      {eventos.length > 0 && (
+        <Bloco icone={<CalendarRange size={15} />} titulo="Próximos eventos" link={{ href: "/calendario", rotulo: "Calendário" }}>
+          {eventos.map((e) => (
+            <Link key={e.chave} href="/calendario" className="inicio-linha" title={`${e.titulo} (${e.categoria})`}>
+              <span aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: e.cor, flexShrink: 0 }} />
+              <span style={{ flex: 1, minWidth: 0 }}>
+                <span className="cell-trunc" style={{ display: "block", fontWeight: 600 }}>{e.titulo}</span>
+                <span className="soft" style={{ fontSize: "0.76rem" }}>{e.quando}{e.hora ? `, ${e.hora}` : ""}</span>
               </span>
             </Link>
           ))}

@@ -607,7 +607,7 @@ export type Database = {
       // base_date, last_slot, last_held_on e next_time são do banco: a próxima
       // data sai deles (ver 20261201170000_reunioes_salas_por_unidade.sql)
       meeting_series: {
-        Row: { id: string; tenant_id: string; name: string; periodicity: Database["public"]["Enums"]["meeting_periodicity"]; next_date: string | null; start_time: string | null; auto_book: boolean; ics_sequence: number; objetivo: string | null; owner: string | null; owner_user_id: string | null; room_id: string | null; room_ids: string[]; base_date: string | null; last_slot: string | null; last_held_on: string | null; next_time: string | null; is_online: boolean; participants_text: string | null; duration_min: number | null; duration_unit: string; content: Json; general_rules: Json; how_to: Json; is_active: boolean; is_private: boolean; deleted_at: string | null; created_by: string | null; created_at: string }
+        Row: { id: string; tenant_id: string; name: string; periodicity: Database["public"]["Enums"]["meeting_periodicity"]; next_date: string | null; start_time: string | null; auto_book: boolean; ics_sequence: number; objetivo: string | null; owner: string | null; owner_user_id: string | null; room_id: string | null; room_ids: string[]; base_date: string | null; last_slot: string | null; last_held_on: string | null; next_time: string | null; is_online: boolean; participants_text: string | null; duration_min: number | null; duration_unit: string; content: Json; general_rules: Json; how_to: Json; is_active: boolean; is_private: boolean; no_calendario: boolean; deleted_at: string | null; created_by: string | null; created_at: string }
         Insert: { id?: string; tenant_id: string; name: string; periodicity?: Database["public"]["Enums"]["meeting_periodicity"]; next_date?: string | null; start_time?: string | null; auto_book?: boolean; ics_sequence?: number; objetivo?: string | null; owner?: string | null; owner_user_id?: string | null; room_id?: string | null; room_ids?: string[]; base_date?: string | null; last_slot?: string | null; last_held_on?: string | null; next_time?: string | null; is_online?: boolean; participants_text?: string | null; duration_min?: number | null; duration_unit?: string; content?: Json; general_rules?: Json; how_to?: Json; is_active?: boolean; is_private?: boolean; deleted_at?: string | null; created_by?: string | null; created_at?: string }
         Update: { id?: string; tenant_id?: string; name?: string; periodicity?: Database["public"]["Enums"]["meeting_periodicity"]; next_date?: string | null; start_time?: string | null; auto_book?: boolean; ics_sequence?: number; objetivo?: string | null; owner?: string | null; owner_user_id?: string | null; room_id?: string | null; room_ids?: string[]; base_date?: string | null; last_slot?: string | null; last_held_on?: string | null; next_time?: string | null; is_online?: boolean; participants_text?: string | null; duration_min?: number | null; duration_unit?: string; content?: Json; general_rules?: Json; how_to?: Json; is_active?: boolean; is_private?: boolean; deleted_at?: string | null; created_by?: string | null; created_at?: string }
         Relationships: []
@@ -2194,6 +2194,14 @@ export type Database = {
         Update: never
         Relationships: []
       }
+      // Calendário da empresa (10/12/2026): só leitura; escreve-se por
+      // calendario_salvar / calendario_excluir, e a tela lê por calendario_periodo
+      calendario_eventos: {
+        Row: { id: string; tenant_id: string; titulo: string; categoria: string; descricao: string | null; local: string | null; inicio: string; fim: string; hora_inicio: string | null; hora_fim: string | null; unidades: string[]; anual: boolean; avisar_vespera: boolean; responsavel_id: string | null; created_by: string | null; created_at: string; updated_at: string; updated_by: string | null; label: string }
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       // Sindicatos (09/12/2026): catálogo criado pela importação do Domínio. O app
       // só lê e troca a regra de início das férias (owner/admin/DP, pela RLS).
       sindicatos: {
@@ -2645,6 +2653,11 @@ export type Database = {
       // Perfil do colaborador e diretório "Pessoas" (09/12/2026)
       pessoa_perfil: { Args: { p_tenant: string; p_user: string }; Returns: Json }
       pessoas_diretorio: { Args: { p_tenant: string }; Returns: Json }
+      calendario_periodo: { Args: { p_tenant: string; p_de: string; p_ate: string }; Returns: Json }
+      calendario_salvar: { Args: { p_tenant: string; p_id: string | null; p_dados: Json }; Returns: string }
+      calendario_excluir: { Args: { p_id: string }; Returns: undefined }
+      calendario_pode_cadastrar: { Args: { p_tenant: string }; Returns: boolean }
+      reuniao_no_calendario: { Args: { p_series: string; p_ligado: boolean }; Returns: undefined }
       perfil_publico_salvar: { Args: { p_tenant: string; p_ramal: string; p_sobre: string }; Returns: undefined }
       feed_pagina_da_pessoa: { Args: { p_tenant: string; p_user: string; p_filtro: string; p_antes: string | null; p_limite: number }; Returns: Json }
       feed_excluir: { Args: { p_post: string }; Returns: undefined }

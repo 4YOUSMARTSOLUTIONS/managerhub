@@ -2295,3 +2295,65 @@ input[type="checkbox"].mh-switch:checked {
 input[type="checkbox"].mh-switch:focus-visible {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--mh-primary-500) 30%, transparent);
 }
+
+/* ── Calendário da empresa (LUIZ, 10/12/2026) ─────────────────────────────
+   Grade do mês (segunda a domingo) com o item de corpo neutro e a cor da
+   categoria numa borda à esquerda (DESIGN.md: categoria é taxonomia, a cor
+   vira marcador). No celular, a célula mostra só os pontos e o toque abre o dia. */
+.cal-ponto { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; display: inline-block; }
+.cal-legenda {
+  display: inline-flex; align-items: center; gap: 0.4rem;
+  padding: 0.28rem 0.65rem; border-radius: 999px; font-size: 0.78rem; cursor: pointer;
+  border: 1px solid var(--border); background: var(--mh-surface-1); color: var(--mh-text-1);
+  transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
+}
+.cal-legenda:hover { border-color: var(--border-strong); }
+.cal-legenda[data-ligado="0"]:not([data-escolha]) { opacity: 0.45; }
+.cal-legenda[data-ligado="0"]:not([data-escolha]) .cal-ponto { background: var(--mh-text-3) !important; }
+/* no formulário, a categoria escolhida ganha o contorno da marca */
+.cal-legenda[data-escolha="1"][data-ligado="0"] { color: var(--mh-text-2); }
+.cal-legenda[data-escolha="1"][data-ligado="1"] { border-color: var(--mh-primary-500); background: color-mix(in srgb, var(--mh-primary-500) 8%, transparent); }
+
+.cal-mes { padding: 0; overflow: hidden; }
+.cal-cabeca, .cal-semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.cal-cabeca > div {
+  padding: 0.5rem 0.6rem; font-size: 0.72rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--mh-text-3); border-bottom: 1px solid var(--border);
+}
+.cal-dia {
+  min-height: 112px; padding: 0.35rem 0.4rem 0.45rem; border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border); cursor: pointer; display: flex; flex-direction: column; gap: 0.25rem;
+  min-width: 0; outline: none;
+}
+.cal-semana > .cal-dia:last-child { border-right: none; }
+.cal-semana:last-child > .cal-dia { border-bottom: none; }
+.cal-dia:hover, .cal-dia:focus-visible { background: color-mix(in srgb, var(--mh-primary-500) 4%, transparent); }
+.cal-fds { background: var(--mh-surface-2); }
+.cal-fora .cal-num, .cal-fora .cal-itens { opacity: 0.45; }
+.cal-num { font-size: 0.8rem; font-weight: 600; color: var(--mh-text-2); align-self: flex-start; padding: 0 0.2rem; border-radius: 999px; }
+.cal-hoje .cal-num { background: var(--mh-primary-500); color: #fff !important; padding: 0.05rem 0.45rem; }
+.cal-itens { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.cal-item {
+  display: flex; align-items: baseline; gap: 0.3rem; width: 100%; min-width: 0; text-align: left;
+  padding: 0.2rem 0.4rem; border: none; border-left: 3px solid var(--mh-text-3); border-radius: 5px;
+  background: var(--mh-surface-1); box-shadow: inset 0 0 0 1px var(--border);
+  font-size: 0.74rem; line-height: 1.25; color: var(--mh-text-1); cursor: pointer;
+}
+.cal-item:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
+.cal-hora { font-weight: 700; color: var(--mh-text-2); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.cal-titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cal-mais { font-size: 0.72rem; color: var(--mh-text-3); padding-left: 0.3rem; }
+.cal-pontos { display: none; gap: 3px; flex-wrap: wrap; }
+.cal-linha {
+  display: flex; align-items: center; gap: 0.6rem; width: 100%; text-align: left;
+  padding: 0.45rem 0.5rem; border: none; border-radius: 8px; background: none; cursor: pointer; color: inherit;
+  font-size: 0.86rem; min-width: 0;
+}
+.cal-linha:hover { background: var(--mh-surface-2); }
+@media (max-width: 720px) {
+  .cal-dia { min-height: 58px; padding: 0.3rem; }
+  .cal-itens { display: none; }
+  .cal-pontos { display: flex; }
+  .cal-cabeca > div { padding: 0.4rem 0.2rem; text-align: center; }
+  .cal-num { align-self: center; }
+}

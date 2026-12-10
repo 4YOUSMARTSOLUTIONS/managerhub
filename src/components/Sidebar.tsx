@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   ClipboardList,
-  AlertTriangle, CalendarCheck, ChevronDown, ClipboardCheck, DoorOpen, Lock,
+  AlertTriangle, CalendarCheck, CalendarDays, ChevronDown, ClipboardCheck, DoorOpen, Lock,
   Contact, House, LayoutGrid, Layers, MessageCircle, NotebookPen, Settings, ShieldCheck, Headset, Users, Wrench,
   Boxes, BookMarked, Presentation, Store, MessageSquareWarning, HeartPulse, Triangle,
 } from "lucide-react";
@@ -34,6 +34,7 @@ const MODULE_ICONS: Partial<Record<ModuleKey, React.ReactNode>> = {
   acoes: <ClipboardList size={SZ} />,
   dashboard: <House size={SZ} />,
   pessoas: <Contact size={SZ} />,
+  calendario: <CalendarDays size={SZ} />,
   chamados: <Headset size={SZ} />,
   chat: <MessageCircle size={SZ} />,
   venda_interna: <Store size={SZ} />,

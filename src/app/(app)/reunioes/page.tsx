@@ -141,6 +141,7 @@ export default async function MeetingRecordsPage() {
     unitNames: (unitsBySeries.get(s.id) ?? []).map((id) => unitById.get(id)).filter((x): x is string => !!x),
     isActive: s.is_active,
     isPrivate: s.is_private,
+    noCalendario: s.no_calendario,
     lastHeldDate: lastHeldBySeries.get(s.id) ?? null,
   }));
 
