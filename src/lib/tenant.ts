@@ -63,6 +63,11 @@ export type ActiveContext = {
    */
   veAusentes: boolean;
   /**
+   * marca "Envia comunicados" (`memberships.is_envia_comunicados`, LUIZ
+   * 10/12/2026): escreve, envia e acompanha comunicados sem ser administrador
+   */
+  enviaComunicados: boolean;
+  /**
    * equipe de segurança (`seg_equipe`): vê a segurança da empresa inteira e, por
    * isso, não fica travada na própria unidade (LUIZ, 18/11/2026)
    */
@@ -102,7 +107,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
     getIsSuperAdmin(),
     supabase
       .from("memberships")
-      .select("id, role, tenant_id, is_active, is_hr, is_gente, is_avaliador_blitz, is_ajusta_equipe, is_ve_ausentes, tenants(*)")
+      .select("id, role, tenant_id, is_active, is_hr, is_gente, is_avaliador_blitz, is_ajusta_equipe, is_ve_ausentes, is_envia_comunicados, tenants(*)")
       .eq("user_id", user.id)
       .order("created_at", { ascending: true })
       .limit(1),
@@ -117,6 +122,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
   let isAvaliadorBlitz = false;
   let isAjustaEquipe = false;
   let veAusentes = false;
+  let enviaComunicados = false;
   let isAdmin: boolean;
   let membershipId: string | null = null;
 
@@ -141,6 +147,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
     isAvaliadorBlitz = membership.is_avaliador_blitz === true;
     isAjustaEquipe = membership.is_ajusta_equipe === true;
     veAusentes = membership.is_ve_ausentes === true;
+    enviaComunicados = membership.is_envia_comunicados === true;
     isAdmin = role === "owner" || role === "admin";
     membershipId = membership.id;
   }
@@ -219,6 +226,7 @@ export const requireContext = cache(async function requireContext(): Promise<Act
     isAvaliadorBlitz,
     isAjustaEquipe,
     veAusentes,
+    enviaComunicados,
     isSeguranca,
     unitScope: { units: allowed, todas: allUnits, allowedUnitIds, unrestricted, activeUnitId, locked: allowed.length === 1 },
     isSuperAdmin,

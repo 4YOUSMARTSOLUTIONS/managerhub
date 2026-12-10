@@ -23,13 +23,17 @@ const MIMES_BANNER = ["image/jpeg", "image/png", "image/webp"];
 const TAMANHO_BANNER = 5 * 1024 * 1024;
 
 const mensagem = (e: unknown) => (e instanceof Error ? e.message : "Algo deu errado. Tente de novo.");
-const gere = (role: string) => role === "owner" || role === "admin";
+/** owner, admin ou a marca "Envia comunicados" (10/12/2026); a mesma regra do banco */
+async function gere(supabase: Awaited<ReturnType<typeof actionContext>>["supabase"], tenantId: string): Promise<boolean> {
+  const { data } = await supabase.rpc("comunicados_pode_gerir", { p_tenant: tenantId });
+  return data === true;
+}
 
 /** O banner sobe antes de salvar; o salvar confere que o arquivo chegou. */
 export async function enviarBannerDoComunicado(formData: FormData): Promise<{ path?: string; url?: string; error?: string }> {
   try {
-    const { tenantId, userId, role } = await actionContext();
-    if (!gere(role)) return { error: "Só o proprietário e o administrador escrevem comunicados." };
+    const { supabase, tenantId, userId } = await actionContext();
+    if (!(await gere(supabase, tenantId))) return { error: "Só o proprietário, o administrador e quem envia comunicados escrevem comunicados." };
     const arquivo = await arquivoDoFormulario(formData, "banner", userId);
     if (!arquivo || arquivo.size === 0) return { error: "Escolha a imagem do banner." };
     const recusa = recusaDeUpload(arquivo, TAMANHO_BANNER, MIMES_BANNER);
@@ -53,8 +57,8 @@ export async function salvarComunicado(
   bannerAnterior: string | null,
 ): Promise<{ id?: string; error?: string }> {
   try {
-    const { supabase, tenantId, role } = await actionContext();
-    if (!gere(role)) return { error: "Só o proprietário e o administrador escrevem comunicados." };
+    const { supabase, tenantId } = await actionContext();
+    if (!(await gere(supabase, tenantId))) return { error: "Só o proprietário, o administrador e quem envia comunicados escrevem comunicados." };
     const { data, error } = await supabase.rpc("comunicado_salvar", {
       p_tenant: tenantId, p_id: id, p_dados: dados as unknown as Json,
     });
@@ -146,8 +150,8 @@ function avisoDosEmails(r: { enviados: number; invalidos: number; error?: string
  */
 export async function enviarComunicado(id: string): Promise<{ destinatarios?: number; emails?: number; avisoEmail?: string; error?: string }> {
   try {
-    const { supabase, tenantId, role } = await actionContext();
-    if (!gere(role)) return { error: "Só o proprietário e o administrador enviam comunicados." };
+    const { supabase, tenantId } = await actionContext();
+    if (!(await gere(supabase, tenantId))) return { error: "Só o proprietário, o administrador e quem envia comunicados enviam comunicados." };
     const { data, error } = await supabase.rpc("comunicado_enviar", { p_id: id });
     if (error) return { error: error.message };
     const r = data as { destinatarios: number; emails: { user_id: string; email: string }[] };
@@ -167,8 +171,8 @@ export async function enviarComunicado(id: string): Promise<{ destinatarios?: nu
  */
 export async function reenviarEmailsDoComunicado(id: string): Promise<{ enviados?: number; avisoEmail?: string; error?: string }> {
   try {
-    const { supabase, tenantId, role } = await actionContext();
-    if (!gere(role)) return { error: "Só o proprietário e o administrador enviam comunicados." };
+    const { supabase, tenantId } = await actionContext();
+    if (!(await gere(supabase, tenantId))) return { error: "Só o proprietário, o administrador e quem envia comunicados enviam comunicados." };
     const { data: c } = await supabase.from("comunicados").select("status, por_email").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
     if (!c || c.status !== "enviado") return { error: "Só um comunicado enviado tem e-mail para reenviar." };
     if (!c.por_email) return { error: "Este comunicado não foi enviado por e-mail." };
@@ -191,8 +195,8 @@ export async function reenviarEmailsDoComunicado(id: string): Promise<{ enviados
 
 export async function retirarComunicado(id: string): Promise<{ ok?: true; error?: string }> {
   try {
-    const { supabase, role } = await actionContext();
-    if (!gere(role)) return { error: "Só o proprietário e o administrador retiram comunicados." };
+    const { supabase, tenantId } = await actionContext();
+    if (!(await gere(supabase, tenantId))) return { error: "Só o proprietário, o administrador e quem envia comunicados retiram comunicados." };
     const { error } = await supabase.rpc("comunicado_retirar", { p_id: id });
     if (error) return { error: error.message };
     revalidatePath("/comunicados");
@@ -204,8 +208,8 @@ export async function retirarComunicado(id: string): Promise<{ ok?: true; error?
 
 export async function apagarComunicado(id: string): Promise<{ ok?: true; error?: string }> {
   try {
-    const { supabase, tenantId, role } = await actionContext();
-    if (!gere(role)) return { error: "Só o proprietário e o administrador apagam comunicados." };
+    const { supabase, tenantId } = await actionContext();
+    if (!(await gere(supabase, tenantId))) return { error: "Só o proprietário, o administrador e quem envia comunicados apagam comunicados." };
     const { data, error } = await supabase.rpc("comunicado_apagar", { p_id: id });
     if (error) return { error: error.message };
     const banner = data as string | null;
@@ -248,8 +252,8 @@ export async function abrirComunicado(id: string): Promise<ComunicadoAberto | { 
 /** O link (1 h) de um banner ainda no editor, antes de salvar. */
 export async function urlDoBannerDoComunicado(path: string): Promise<string | null> {
   try {
-    const { tenantId, role } = await actionContext();
-    if (!gere(role) || !path.startsWith(`${tenantId}/`)) return null;
+    const { supabase, tenantId } = await actionContext();
+    if (!(await gere(supabase, tenantId)) || !path.startsWith(`${tenantId}/`)) return null;
     const { data } = await createServiceClient().storage.from(BUCKET).createSignedUrl(path, 60 * 60);
     return data?.signedUrl ?? null;
   } catch {
@@ -283,8 +287,8 @@ export type DestinatarioDoComunicado = { userId: string; nome: string; vistoEm: 
 /** Quem recebeu um comunicado e quem já viu (só quem gere). */
 export async function destinatariosDoComunicado(id: string): Promise<{ pessoas: DestinatarioDoComunicado[] } | { error: string }> {
   try {
-    const { supabase, tenantId, role } = await actionContext();
-    if (!gere(role)) return { error: "Só o proprietário e o administrador acompanham os comunicados." };
+    const { supabase, tenantId } = await actionContext();
+    if (!(await gere(supabase, tenantId))) return { error: "Só o proprietário, o administrador e quem envia comunicados acompanham os comunicados." };
     const { data, error } = await fetchAll(() => supabase.from("comunicado_destinatarios")
       .select("user_id, visto_em, email_em, profiles!comunicado_destinatarios_user_id_fkey(full_name)")
       .eq("comunicado_id", id).eq("tenant_id", tenantId).order("user_id"));

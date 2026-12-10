@@ -39,6 +39,8 @@ export type EmployeeData = {
   isAjustaEquipe?: boolean;
   /** "Vê os ausentes do momento" (07/12/2026) */
   isVeAusentes?: boolean;
+  /** "Envia comunicados" (10/12/2026) */
+  isEnviaComunicados?: boolean;
   /** usa o sistema sem ser empregado da folha (sócios diretores, LUIZ 27/11/2026) */
   foraDaFolha?: boolean;
   /** sindicato atual (09/12/2026): decide a regra de início das férias */
@@ -377,6 +379,19 @@ export function EmployeeDialog({
                       Abre Absenteísmos só na aba Ausentes agora: quem está fora numa data, na empresa toda, com o
                       tipo da ausência e a volta. Não vê lançamentos, atestados nem motivos. A tela entra mesmo
                       para quem tem acesso restrito.
+                    </span>
+                  </span>
+                </label>
+                {/* Envia comunicados (LUIZ, 10/12/2026): escreve, envia e acompanha
+                    comunicados sem ser administrador. A trava é no banco
+                    (comunicados_pode_gerir), e só owner/admin concedem. */}
+                <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
+                  <input type="checkbox" className="mh-switch" role="switch" name="is_envia_comunicados" value="1" defaultChecked={employee?.isEnviaComunicados ?? false} style={{ marginTop: 3 }} />
+                  <span>
+                    <strong>Envia comunicados</strong>
+                    <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
+                      Escreve, envia, retira e acompanha os comunicados da empresa, como o administrador, sem ter
+                      o perfil de administrador. Pode enviar para a empresa toda.
                     </span>
                   </span>
                 </label>

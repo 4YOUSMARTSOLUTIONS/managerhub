@@ -481,6 +481,7 @@ export default async function SettingsPage({
       isAvaliadorBlitz: m.is_avaliador_blitz,
       isAjustaEquipe: m.is_ajusta_equipe,
       isVeAusentes: m.is_ve_ausentes,
+      isEnviaComunicados: m.is_envia_comunicados,
       foraDaFolha: m.fora_da_folha,
       sindicatoId: m.sindicato_id,
       sindicatoName: m.sindicato_id ? sindicatoById.get(m.sindicato_id) ?? null : null,

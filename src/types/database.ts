@@ -418,6 +418,8 @@ export type Database = {
           is_ajusta_equipe: boolean
           /** "Vê os ausentes do momento" (07/12/2026): a aba Ausentes agora. Só owner/admin concedem. */
           is_ve_ausentes: boolean
+          /** "Envia comunicados" (10/12/2026): gere os comunicados sem ser admin. Só owner/admin concedem. */
+          is_envia_comunicados: boolean
           fora_da_folha: boolean
           /** Sindicato atual (09/12/2026): decide a regra de início das férias. Só owner/admin/DP definem. */
           sindicato_id: string | null
@@ -445,6 +447,7 @@ export type Database = {
           is_avaliador_blitz?: boolean
           is_ajusta_equipe?: boolean
           is_ve_ausentes?: boolean
+          is_envia_comunicados?: boolean
           fora_da_folha?: boolean
           sindicato_id?: string | null
           manager_id?: string | null
@@ -471,6 +474,7 @@ export type Database = {
           is_avaliador_blitz?: boolean
           is_ajusta_equipe?: boolean
           is_ve_ausentes?: boolean
+          is_envia_comunicados?: boolean
           fora_da_folha?: boolean
           sindicato_id?: string | null
           manager_id?: string | null
@@ -2653,6 +2657,7 @@ export type Database = {
       // Perfil do colaborador e diretório "Pessoas" (09/12/2026)
       pessoa_perfil: { Args: { p_tenant: string; p_user: string }; Returns: Json }
       pessoas_diretorio: { Args: { p_tenant: string }; Returns: Json }
+      comunicados_pode_gerir: { Args: { p_tenant: string }; Returns: boolean }
       calendario_periodo: { Args: { p_tenant: string; p_de: string; p_ate: string }; Returns: Json }
       calendario_salvar: { Args: { p_tenant: string; p_id: string | null; p_dados: Json }; Returns: string }
       calendario_excluir: { Args: { p_id: string }; Returns: undefined }

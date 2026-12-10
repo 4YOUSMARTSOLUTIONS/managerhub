@@ -383,6 +383,7 @@ export function UsersManager({
                       {e.isGente && <Badge variant="quiet">Área de Gente</Badge>}
                       {e.isAjustaEquipe && <Badge variant="quiet">Ajusta equipes</Badge>}
                       {e.isVeAusentes && <Badge variant="quiet">Vê ausentes</Badge>}
+                      {e.isEnviaComunicados && <Badge variant="quiet">Envia comunicados</Badge>}
                       {e.foraDaFolha && <Badge variant="quiet">Fora da folha</Badge>}
                     </span>
                   </td>

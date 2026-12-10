@@ -17,9 +17,10 @@ import type { OpcoesPublico } from "@/lib/formularios";
  */
 export default async function ComunicadosPage({ searchParams }: { searchParams: Promise<{ abrir?: string }> }) {
   await exigirTelaBase("comunicados");
-  const { tenant, user, role } = await requireContext();
+  const { tenant, user, role, enviaComunicados } = await requireContext();
   const supabase = await createClient();
-  const gere = role === "owner" || role === "admin";
+  // a marca "Envia comunicados" (10/12/2026) gere como o administrador; o banco confere
+  const gere = role === "owner" || role === "admin" || enviaComunicados;
   const { abrir } = await searchParams;
 
   type RecebidoDb = { comunicado_id: string; visto_em: string | null; comunicados: { titulo: string; enviado_em: string | null; status: string } };
