@@ -93,9 +93,10 @@ export function EntrevistasDeAbsenteismo({
       {seletorDoMes}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(118px, 1fr))", gap: "0.6rem" }}>
         <StatCard label="Devidas" value={ind.devidas} hint="retornos no mês" tone="gray" />
-        <StatCard label="Realizadas" value={ind.realizadas} tone="green" />
-        <StatCard label="Pendentes no prazo" value={ind.pendentes} tone="amber" />
-        <StatCard label="Atrasadas" value={ind.atrasadas} tone="red" />
+        {/* a cor da situação, em transparência (LUIZ, 10/12/2026); só quando há o que contar */}
+        <StatCard label="Realizadas" value={ind.realizadas} tone="green" destaque={ind.realizadas > 0 ? "green" : undefined} />
+        <StatCard label="Pendentes no prazo" value={ind.pendentes} tone="amber" destaque={ind.pendentes > 0 ? "amber" : undefined} />
+        <StatCard label="Atrasadas" value={ind.atrasadas} tone="red" destaque={ind.atrasadas > 0 ? "red" : undefined} />
         <StatCard label="Aderência" value={pct(ind.aderencia)} hint="realizadas ÷ devidas" tone="blue" />
         <StatCard label="No prazo" value={pct(ind.noPrazo)} hint="realizadas até o prazo" tone="blue" />
         <StatCard label="Tempo médio" value={ind.tempoMedio === null ? "—" : `${ind.tempoMedio} d`} hint="do retorno à entrevista" tone="gray" />
