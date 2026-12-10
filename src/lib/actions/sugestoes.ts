@@ -5,7 +5,7 @@ import { actionContext } from "./context";
 import { recusaDeUpload } from "@/lib/uploads";
 import { MODULE_BY_KEY } from "@/lib/modules";
 import {
-  BUCKET_SUGESTOES, MAX_PRINTS_SUGESTAO, MIMES_PRINT_SUGESTAO, TAMANHO_PRINT_SUGESTAO,
+  BUCKET_SUGESTOES, EXTENSOES_DOC_SUGESTAO, MAX_PRINTS_SUGESTAO, MIMES_IMAGEM_SUGESTAO, MIMES_PRINT_SUGESTAO, TAMANHO_PRINT_SUGESTAO,
   type ComentarioSugestao, type SugestaoStatus,
 } from "@/lib/sugestoes";
 import { arquivoDoFormulario } from "@/lib/receber-arquivos";
@@ -41,7 +41,7 @@ export async function criarSugestao(input: {
     const { supabase } = await actionContext();
     const recusa = validar(input.titulo, input.descricao, input.modulo);
     if (recusa) return { error: recusa };
-    if (input.imagens.length > MAX_PRINTS_SUGESTAO) return { error: `Até ${MAX_PRINTS_SUGESTAO} prints por sugestão.` };
+    if (input.imagens.length > MAX_PRINTS_SUGESTAO) return { error: `Até ${MAX_PRINTS_SUGESTAO} anexos por sugestão.` };
     const { data, error } = await supabase.rpc("sugestao_criar", {
       p_titulo: input.titulo, p_descricao: input.descricao, p_modulo: input.modulo, p_imagens: input.imagens,
     });
@@ -170,20 +170,47 @@ export async function moderarSugestao(id: string, ocultar: boolean, motivo: stri
   } catch (e) { return erro(e); }
 }
 
-/** Sobe um print na pasta da própria pessoa e devolve o arquivo e o link para a prévia. */
+/**
+ * Sobe um anexo na pasta da própria pessoa e devolve o arquivo e o link para a
+ * prévia. Imagem em `<uid>/<uuid>.png`; documento (LUIZ, 10/12/2026) em
+ * `<uid>/<uuid>/<nome>.pdf`, para a ficha mostrar o nome de quem enviou.
+ */
 export async function enviarPrintSugestao(formData: FormData): Promise<{ error?: string; arquivo?: string; url?: string }> {
   try {
     const { supabase, userId } = await actionContext();
     const file = await arquivoDoFormulario(formData, "file", userId);
-    if (!file) return { error: "Escolha a imagem." };
+    if (!file) return { error: "Escolha o arquivo." };
     const recusa = recusaDeUpload(file, TAMANHO_PRINT_SUGESTAO, MIMES_PRINT_SUGESTAO);
     if (recusa) return { error: recusa };
-    const ext = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" } as Record<string, string>)[
-      (file.type || "").toLowerCase()
-    ] ?? "png";
-    const arquivo = `${userId}/${crypto.randomUUID()}.${ext}`;
+    const tipo = (file.type || "").toLowerCase();
+    let arquivo: string;
+    let contentType = tipo;
+    if (MIMES_IMAGEM_SUGESTAO.includes(tipo)) {
+      const ext = ({ "image/png": "png", "image/jpeg": "jpg", "image/webp": "webp", "image/gif": "gif" } as Record<string, string>)[tipo] ?? "png";
+      arquivo = `${userId}/${crypto.randomUUID()}.${ext}`;
+    } else {
+      const ponto = file.name.lastIndexOf(".");
+      const ext = (ponto > 0 ? file.name.slice(ponto + 1) : "").toLowerCase();
+      if (!EXTENSOES_DOC_SUGESTAO.includes(ext)) {
+        return { error: "Envie uma imagem ou um documento (PDF, Word, Excel, PowerPoint, TXT ou CSV)." };
+      }
+      // o nome fica legível e sem acento, que é o que o caminho aceita
+      const base = (ponto > 0 ? file.name.slice(0, ponto) : file.name)
+        .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^A-Za-z0-9 ._()-]+/g, "_").replace(/\s+/g, " ").trim().slice(0, 100) || "documento";
+      arquivo = `${userId}/${crypto.randomUUID()}/${base}.${ext}`;
+      if (!contentType) {
+        contentType = ({
+          pdf: "application/pdf", doc: "application/msword", xls: "application/vnd.ms-excel", ppt: "application/vnd.ms-powerpoint",
+          docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+          pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+          txt: "text/plain", csv: "text/csv",
+        } as Record<string, string>)[ext];
+      }
+    }
     const { error } = await supabase.storage.from(BUCKET_SUGESTOES)
-      .upload(arquivo, file, { contentType: file.type || "image/png", upsert: false });
+      .upload(arquivo, file, { contentType: contentType || "application/octet-stream", upsert: false });
     if (error) return { error: error.message };
     const { data } = await supabase.storage.from(BUCKET_SUGESTOES).createSignedUrl(arquivo, 3600);
     return { arquivo, url: data?.signedUrl };
@@ -194,7 +221,7 @@ export async function enviarPrintSugestao(formData: FormData): Promise<{ error?:
 export async function descartarPrintSugestao(arquivo: string): Promise<{ error?: string }> {
   try {
     const { supabase, userId } = await actionContext();
-    if (!arquivo.startsWith(`${userId}/`)) return { error: "Imagem inválida." };
+    if (!arquivo.startsWith(`${userId}/`)) return { error: "Anexo inválido." };
     await apagarPrints(supabase, [arquivo]);
     return {};
   } catch (e) { return erro(e); }

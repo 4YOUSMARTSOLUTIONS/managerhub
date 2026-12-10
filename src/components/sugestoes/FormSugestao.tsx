@@ -2,11 +2,11 @@
 
 import { useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { ImagePlus, Info, ThumbsUp, X } from "lucide-react";
+import { FileText, Info, Paperclip, ThumbsUp, X } from "lucide-react";
 import { DetailModal } from "@/components/ui/DetailModal";
 import { criarSugestao, descartarPrintSugestao, editarSugestao, enviarPrintSugestao } from "@/lib/actions/sugestoes";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
-import { MAX_PRINTS_SUGESTAO, MIMES_PRINT_SUGESTAO, parecidas, type Sugestao } from "@/lib/sugestoes";
+import { ACEITA_ANEXO_SUGESTAO, MAX_PRINTS_SUGESTAO, anexoAceito, ehImagemDaSugestao, nomeDoAnexo, parecidas, type Sugestao } from "@/lib/sugestoes";
 import { MODULES, MODULE_GROUPS, modulesInGroup } from "@/lib/modules";
 
 const SOLTOS = MODULES.filter((m) => m.group === null && m.key !== "admin")
@@ -47,9 +47,9 @@ export function FormSugestao({ inicial, urlsIniciais, todas, onFechar, onAbrir, 
 
   const subir = (files: File[]) => {
     const vagas = MAX_PRINTS_SUGESTAO - prints.length;
-    const imagens = files.filter((f) => MIMES_PRINT_SUGESTAO.includes(f.type)).slice(0, Math.max(0, vagas));
-    if (vagas <= 0) { setErro(`Até ${MAX_PRINTS_SUGESTAO} prints por sugestão.`); return; }
-    if (!imagens.length) { setErro("Escolha uma imagem (PNG, JPG, WEBP ou GIF)."); return; }
+    const imagens = files.filter(anexoAceito).slice(0, Math.max(0, vagas));
+    if (vagas <= 0) { setErro(`Até ${MAX_PRINTS_SUGESTAO} anexos por sugestão.`); return; }
+    if (!imagens.length) { setErro("Escolha uma imagem ou um documento (PDF, Word, Excel, PowerPoint, TXT ou CSV)."); return; }
     setErro("");
     setEnviandoPrint(true);
     void (async () => {
@@ -58,7 +58,7 @@ export function FormSugestao({ inicial, urlsIniciais, todas, onFechar, onAbrir, 
         const naoFoi = await juntarArquivos(fd, [{ campo: "file", arquivos: [f] }]);
         if (naoFoi) { setErro(naoFoi); break; }
         const r = await enviarPrintSugestao(fd);
-        if (r.error || !r.arquivo) { setErro(r.error ?? "Não foi possível enviar a imagem."); break; }
+        if (r.error || !r.arquivo) { setErro(r.error ?? "Não foi possível enviar o arquivo."); break; }
         setPrints((p) => [...p, { arquivo: r.arquivo as string, url: r.url ?? null }]);
       }
       setEnviandoPrint(false);
@@ -168,16 +168,24 @@ export function FormSugestao({ inicial, urlsIniciais, todas, onFechar, onAbrir, 
       </div>
 
       <div>
-        <label className="label">Prints <span className="soft" style={{ textTransform: "none", fontWeight: 400 }}>(até {MAX_PRINTS_SUGESTAO}, opcional)</span></label>
+        <label className="label">Anexos <span className="soft" style={{ textTransform: "none", fontWeight: 400 }}>(até {MAX_PRINTS_SUGESTAO}, imagens ou documentos, opcional)</span></label>
         <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
           {prints.map((p) => (
             <span key={p.arquivo} style={{ position: "relative", display: "inline-flex" }}>
-              {p.url
+              {!ehImagemDaSugestao(p.arquivo)
+                // documento (LUIZ, 10/12/2026): ícone e nome
+                ? (
+                  <span title={nomeDoAnexo(p.arquivo)} style={{ width: 120, height: 80, display: "inline-flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, padding: "0 0.4rem", border: "1px solid var(--border)", borderRadius: 8, background: "var(--mh-surface-2)", fontSize: "0.72rem", textAlign: "center" }}>
+                    <FileText size={20} style={{ color: "var(--mh-primary-500)" }} aria-hidden />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }}>{nomeDoAnexo(p.arquivo)}</span>
+                  </span>
+                )
+                : p.url
                 // eslint-disable-next-line @next/next/no-img-element
                 ? <img src={p.url} alt="Print da sugestão" style={{ width: 120, height: 80, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)" }} />
                 : <span className="soft" style={{ width: 120, height: 80, display: "inline-flex", alignItems: "center", justifyContent: "center", border: "1px dashed var(--border)", borderRadius: 8, fontSize: "0.75rem" }}>Print</span>}
               <button
-                type="button" className="icon-btn" aria-label="Tirar o print" title="Tirar o print"
+                type="button" className="icon-btn" aria-label="Tirar o anexo" title="Tirar o anexo"
                 onClick={() => tirar(p)}
                 style={{ position: "absolute", top: 4, right: 4, width: 24, height: 24, background: "var(--surface)" }}
               >
@@ -187,16 +195,16 @@ export function FormSugestao({ inicial, urlsIniciais, todas, onFechar, onAbrir, 
           ))}
           {prints.length < MAX_PRINTS_SUGESTAO && (
             <button type="button" className="btn btn-ghost btn-sm" disabled={enviandoPrint} onClick={() => seletor.current?.click()}>
-              <ImagePlus size={15} /> {enviandoPrint ? "Enviando…" : "Adicionar print"}
+              <Paperclip size={15} /> {enviandoPrint ? "Enviando…" : "Adicionar anexo"}
             </button>
           )}
           <input
-            ref={seletor} type="file" hidden multiple accept={MIMES_PRINT_SUGESTAO.join(",")}
-            aria-label="Escolher print da sugestão"
+            ref={seletor} type="file" hidden multiple accept={ACEITA_ANEXO_SUGESTAO}
+            aria-label="Escolher anexo da sugestão"
             onChange={(e) => { const fs = [...(e.target.files ?? [])]; if (fs.length) subir(fs); e.target.value = ""; }}
           />
         </div>
-        <p className="soft" style={{ fontSize: "0.74rem", margin: "0.35rem 0 0" }}>Dica: copie o print e cole com Ctrl+V na descrição.</p>
+        <p className="soft" style={{ fontSize: "0.74rem", margin: "0.35rem 0 0" }}>Imagens (PNG, JPG, WEBP, GIF) ou documentos (PDF, Word, Excel, PowerPoint, TXT, CSV), até 10 MB cada. Dica: copie o print e cole com Ctrl+V na descrição.</p>
       </div>
 
       {erro && <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0 }}>{erro}</p>}

@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Bell, BellOff, BookOpen, EyeOff, MessageSquare, Pencil, ThumbsUp, Trash2 } from "lucide-react";
+import { Bell, BellOff, BookOpen, EyeOff, FileText, MessageSquare, Pencil, ThumbsUp, Trash2 } from "lucide-react";
 import { DetailModal } from "@/components/ui/DetailModal";
 import { Badge } from "@/components/ui/Badge";
 import { confirmDialog } from "@/components/ui/confirm";
@@ -14,7 +14,7 @@ import {
   lerFichaSugestao, moderarComentarioSugestao, moderarSugestao, seguirSugestao, triarSugestao,
 } from "@/lib/actions/sugestoes";
 import {
-  ORDEM_STATUS, STATUS_SUGESTAO, STATUS_SUGESTAO_TONE, aceitaCurtida,
+  ORDEM_STATUS, STATUS_SUGESTAO, STATUS_SUGESTAO_TONE, aceitaCurtida, ehImagemDaSugestao, nomeDoAnexo,
   type ComentarioSugestao, type Sugestao, type SugestaoStatus,
 } from "@/lib/sugestoes";
 import { MODULE_BY_KEY, type ModuleKey } from "@/lib/modules";
@@ -125,14 +125,31 @@ export function FichaSugestao({ s, todas, meuId, podeTriar, artigos, zIndex = 60
 
       <p style={{ margin: 0, whiteSpace: "pre-wrap", fontSize: "0.92rem", lineHeight: 1.6 }}>{s.descricao}</p>
 
-      {s.imagens.length > 0 && (
+      {s.imagens.some(ehImagemDaSugestao) && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(200px, 1fr))", gap: "0.6rem" }}>
-          {s.imagens.map((a, i) => (
+          {s.imagens.filter(ehImagemDaSugestao).map((a, i) => (
             <figure key={a} className="mh-artigo-figura" style={{ margin: 0 }}>
               {urls[a]
                 ? <FiguraDoArtigo url={urls[a]} legenda={`Print ${i + 1} da sugestão`} />
                 : <div className="mh-artigo-sem-imagem">Carregando…</div>}
             </figure>
+          ))}
+        </div>
+      )}
+
+      {/* documentos (LUIZ, 10/12/2026): o nome, que abre o arquivo numa aba nova */}
+      {s.imagens.some((a) => !ehImagemDaSugestao(a)) && (
+        <div style={{ display: "flex", flexDirection: "column", gap: "0.35rem" }}>
+          {s.imagens.filter((a) => !ehImagemDaSugestao(a)).map((a) => (
+            urls[a] ? (
+              <a key={a} href={urls[a]} target="_blank" rel="noopener noreferrer"
+                style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", alignSelf: "flex-start", padding: "0.45rem 0.7rem", border: "1px solid var(--border)", borderRadius: 8, fontSize: "0.85rem", color: "var(--mh-text-1)", textDecoration: "none", background: "var(--mh-surface-2)" }}>
+                <FileText size={16} style={{ color: "var(--mh-primary-500)" }} aria-hidden />
+                {nomeDoAnexo(a)}
+              </a>
+            ) : (
+              <span key={a} className="soft" style={{ fontSize: "0.85rem" }}>{nomeDoAnexo(a)} (carregando…)</span>
+            )
           ))}
         </div>
       )}

@@ -8,9 +8,36 @@ import type { Tone } from "@/lib/constants";
 export type SugestaoStatus = Enums<"sugestao_status">;
 
 export const BUCKET_SUGESTOES = "sugestoes";
-export const TAMANHO_PRINT_SUGESTAO = 5 * 1024 * 1024;
-export const MIMES_PRINT_SUGESTAO = ["image/png", "image/jpeg", "image/webp", "image/gif"];
-export const MAX_PRINTS_SUGESTAO = 3;
+/**
+ * Anexos (LUIZ, 10/12/2026: documentos também, não só imagens). A imagem fica em
+ * `<uid>/<uuid>.png`; o documento guarda o nome em `<uid>/<uuid>/<nome>.pdf`.
+ * O banco confere o caminho em `sugestao_imagens_ok` (a coluna segue `imagens`).
+ */
+export const TAMANHO_PRINT_SUGESTAO = 10 * 1024 * 1024;
+export const MIMES_IMAGEM_SUGESTAO = ["image/png", "image/jpeg", "image/webp", "image/gif"];
+export const EXTENSOES_DOC_SUGESTAO = ["pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "csv"];
+export const MIMES_PRINT_SUGESTAO = [
+  ...MIMES_IMAGEM_SUGESTAO,
+  "application/pdf",
+  "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.ms-powerpoint", "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain", "text/csv",
+];
+/** o que o seletor de arquivo oferece (o tipo e a extensão, para o Windows achar o .docx) */
+export const ACEITA_ANEXO_SUGESTAO = [...MIMES_PRINT_SUGESTAO, ...EXTENSOES_DOC_SUGESTAO.map((e) => `.${e}`)].join(",");
+export const MAX_PRINTS_SUGESTAO = 5;
+
+/** o anexo é imagem (miniatura) ou documento (ícone e nome)? */
+export const ehImagemDaSugestao = (caminho: string) => /\.(png|jpg|webp|gif)$/i.test(caminho);
+/** o nome do documento, que fica na última parte do caminho */
+export const nomeDoAnexo = (caminho: string) => caminho.split("/").pop() ?? caminho;
+/** o arquivo escolhido serve? pelo tipo ou, se o navegador não disser, pela extensão */
+export function anexoAceito(f: { type: string; name: string }): boolean {
+  if (MIMES_PRINT_SUGESTAO.includes(f.type)) return true;
+  const ext = f.name.split(".").pop()?.toLowerCase() ?? "";
+  return !f.type && EXTENSOES_DOC_SUGESTAO.includes(ext);
+}
 
 export const STATUS_SUGESTAO: Record<SugestaoStatus, string> = {
   nova: "Nova",
