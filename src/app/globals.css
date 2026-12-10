@@ -2301,18 +2301,25 @@ input[type="checkbox"].mh-switch:focus-visible {
    categoria numa borda à esquerda (DESIGN.md: categoria é taxonomia, a cor
    vira marcador). No celular, a célula mostra só os pontos e o toque abre o dia. */
 .cal-ponto { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; display: inline-block; }
+/* a legenda em grade de 5 colunas, cada uma com a cor da categoria, igual ao evento */
+.cal-legendas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0.4rem; }
 .cal-legenda {
-  display: inline-flex; align-items: center; gap: 0.4rem;
-  padding: 0.28rem 0.65rem; border-radius: 999px; font-size: 0.78rem; cursor: pointer;
-  border: 1px solid var(--border); background: var(--mh-surface-1); color: var(--mh-text-1);
+  display: flex; align-items: center; gap: 0.45rem; min-width: 0; text-align: left;
+  padding: 0.38rem 0.65rem; border-radius: 8px; font-size: 0.8rem; font-weight: 600; cursor: pointer;
+  border: 1px solid color-mix(in srgb, var(--cor, var(--mh-text-3)) 45%, transparent);
+  background: color-mix(in srgb, var(--cor, var(--mh-text-3)) 22%, var(--mh-surface-1));
+  color: var(--mh-text-1);
   transition: opacity 0.15s ease, border-color 0.15s ease, background-color 0.15s ease;
 }
-.cal-legenda:hover { border-color: var(--border-strong); }
-.cal-legenda[data-ligado="0"]:not([data-escolha]) { opacity: 0.45; }
+.cal-legenda:hover { background: color-mix(in srgb, var(--cor, var(--mh-text-3)) 30%, var(--mh-surface-1)); }
+/* escondida: perde a cor e esmaece */
+.cal-legenda[data-ligado="0"]:not([data-escolha]) { opacity: 0.5; background: var(--mh-surface-1); border-color: var(--border); font-weight: 500; }
 .cal-legenda[data-ligado="0"]:not([data-escolha]) .cal-ponto { background: var(--mh-text-3) !important; }
-/* no formulário, a categoria escolhida ganha o contorno da marca */
-.cal-legenda[data-escolha="1"][data-ligado="0"] { color: var(--mh-text-2); }
-.cal-legenda[data-escolha="1"][data-ligado="1"] { border-color: var(--mh-primary-500); background: color-mix(in srgb, var(--mh-primary-500) 8%, transparent); }
+/* no formulário: as não escolhidas ficam neutras; a escolhida, colorida e com contorno */
+.cal-legenda[data-escolha="1"][data-ligado="0"] { background: var(--mh-surface-1); border-color: var(--border); font-weight: 500; color: var(--mh-text-2); }
+.cal-legenda[data-escolha="1"][data-ligado="1"] { border-color: var(--cor); box-shadow: 0 0 0 1px var(--cor); }
+@media (max-width: 1000px) { .cal-legendas { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .cal-legendas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 .cal-mes { padding: 0; overflow: hidden; }
 .cal-cabeca, .cal-semana { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
@@ -2333,14 +2340,15 @@ input[type="checkbox"].mh-switch:focus-visible {
 .cal-num { font-size: 0.8rem; font-weight: 600; color: var(--mh-text-2); align-self: flex-start; padding: 0 0.2rem; border-radius: 999px; }
 .cal-hoje .cal-num { background: var(--mh-primary-500); color: #fff !important; padding: 0.05rem 0.45rem; }
 .cal-itens { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+/* o evento colorido inteiro com a cor da categoria (LUIZ, 10/12/2026) */
 .cal-item {
   display: flex; align-items: baseline; gap: 0.3rem; width: 100%; min-width: 0; text-align: left;
-  padding: 0.2rem 0.4rem; border: none; border-left: 3px solid var(--mh-text-3); border-radius: 5px;
-  background: var(--mh-surface-1); box-shadow: inset 0 0 0 1px var(--border);
-  font-size: 0.74rem; line-height: 1.25; color: var(--mh-text-1); cursor: pointer;
+  padding: 0.22rem 0.45rem; border: none; border-left: 3px solid var(--cor, var(--mh-text-3)); border-radius: 5px;
+  background: color-mix(in srgb, var(--cor, var(--mh-text-3)) 26%, var(--mh-surface-1));
+  font-size: 0.74rem; font-weight: 500; line-height: 1.25; color: var(--mh-text-1); cursor: pointer;
 }
-.cal-item:hover { box-shadow: inset 0 0 0 1px var(--border-strong); }
-.cal-hora { font-weight: 700; color: var(--mh-text-2); flex-shrink: 0; font-variant-numeric: tabular-nums; }
+.cal-item:hover { background: color-mix(in srgb, var(--cor, var(--mh-text-3)) 38%, var(--mh-surface-1)); }
+.cal-hora { font-weight: 700; color: var(--mh-text-1); flex-shrink: 0; font-variant-numeric: tabular-nums; }
 .cal-titulo { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .cal-mais { font-size: 0.72rem; color: var(--mh-text-3); padding-left: 0.3rem; }
 .cal-pontos { display: none; gap: 3px; flex-wrap: wrap; }

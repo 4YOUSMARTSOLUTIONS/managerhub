@@ -178,7 +178,7 @@ export function CalendarioEmpresa({
       </div>
 
       {/* legenda que também filtra */}
-      <div style={{ display: "flex", gap: "0.4rem", flexWrap: "wrap" }} role="group" aria-label="Categorias">
+      <div className="cal-legendas" role="group" aria-label="Categorias">
         {[...CATEGORIAS.map((c) => ({ chave: c.chave as FiltroDoCalendario, rotulo: c.rotulo, cor: c.cor })),
           { chave: "feriado" as FiltroDoCalendario, rotulo: "Feriado", cor: COR_FERIADO }].map((c) => {
           const ligado = !ocultos.has(c.chave);
@@ -187,6 +187,7 @@ export function CalendarioEmpresa({
               key={c.chave} type="button" aria-pressed={ligado} onClick={() => alternar(c.chave)}
               className="cal-legenda" data-ligado={ligado ? "1" : "0"}
               title={ligado ? `Esconder ${c.rotulo}` : `Mostrar ${c.rotulo}`}
+              style={{ "--cor": c.cor } as React.CSSProperties}
             >
               <span className="cal-ponto" style={{ background: c.cor }} />
               {c.rotulo}
@@ -220,7 +221,7 @@ export function CalendarioEmpresa({
                       {lista.slice(0, NA_CELULA).map((x) => (
                         <button
                           key={x.chave} type="button" className="cal-item" title={`${x.titulo} (${x.rotuloCategoria})`}
-                          style={{ borderLeftColor: x.cor }}
+                          style={{ "--cor": x.cor } as React.CSSProperties}
                           onClick={(e) => { e.stopPropagation(); setAberto(x); }}
                         >
                           {x.hora && <span className="cal-hora">{x.hora}</span>}
@@ -467,6 +468,7 @@ function FormularioDoEvento({ id, inicial, unidades, pessoas, onFechar, onSalvo 
               <button
                 key={c.chave} type="button" className="cal-legenda" data-ligado={d.categoria === c.chave ? "1" : "0"}
                 data-escolha="1" aria-pressed={d.categoria === c.chave} onClick={() => trocarCategoria(c.chave)}
+                style={{ "--cor": c.cor } as React.CSSProperties}
               >
                 <span className="cal-ponto" style={{ background: c.cor }} />{c.rotulo}
               </button>
