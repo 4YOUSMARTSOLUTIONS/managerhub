@@ -1,5 +1,6 @@
 import { getPlatformOpenAI } from "@/lib/platform-integrations";
 import { CATEGORIAS_CNH, dataIso, numeroDaCnh } from "@/lib/seg-documentos";
+import { pngDePixels } from "@/lib/png-simples";
 
 /*
  * Leitura da CNH com IA (LUIZ, 11/12/2026). Módulo de servidor sem "use
@@ -10,6 +11,13 @@ import { CATEGORIAS_CNH, dataIso, numeroDaCnh } from "@/lib/seg-documentos";
  * mesmo arquivo em paralelo, e um campo só entra quando os três leram igual,
  * sem nenhum com certeza baixa. O que não fecha vai para a conferência da
  * Segurança, nunca é "completado".
+ *
+ * O PDF do app CNH do Brasil é uma página A4 com a CNH DENTRO de imagens
+ * (963x680), e o texto do PDF não tem nenhum dado. Mandado inteiro, a OpenAI vê
+ * a página reduzida e os três modelos "leram" coisas diferentes com certeza
+ * alta (teste do LUIZ, 11/12/2026). Por isso as imagens saem do PDF no tamanho
+ * original (`imagensDoPdf`) e vão sozinhas; o PDF inteiro só se não houver
+ * imagem nenhuma.
  */
 
 export type CnhLidaPorIA = {
@@ -52,7 +60,7 @@ const SISTEMA =
 
 type Leitura = Record<string, unknown>;
 
-async function lerCom(model: string, apiKey: string, documento: unknown): Promise<{ lido?: Leitura; error?: string }> {
+async function lerCom(model: string, apiKey: string, documento: unknown[]): Promise<{ lido?: Leitura; error?: string }> {
   const resp = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
@@ -62,7 +70,7 @@ async function lerCom(model: string, apiKey: string, documento: unknown): Promis
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: SISTEMA },
-        { role: "user", content: [{ type: "text", text: "Leia esta CNH e devolva o JSON." }, documento] },
+        { role: "user", content: [{ type: "text", text: "Leia esta CNH e devolva o JSON." }, ...documento] },
       ],
     }),
   });
@@ -103,16 +111,60 @@ function campoDe(lido: Leitura, chave: string): { valor: string | null; alta: bo
 const comparavel = (v: string) =>
   v.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 
+/**
+ * As imagens de dentro do PDF, no tamanho original, em PNG. Só as grandes (a
+ * CNH), até 4; QR code e brasões ficam de fora. pdfjs SÓ por import dinâmico
+ * dentro da função: no topo do módulo ele derruba as actions em produção.
+ */
+async function imagensDoPdf(bytes: ArrayBuffer): Promise<Buffer[]> {
+  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true, isEvalSupported: false }).promise;
+  const saida: Buffer[] = [];
+  try {
+    for (let p = 1; p <= Math.min(doc.numPages, 3) && saida.length < 4; p++) {
+      const page = await doc.getPage(p);
+      const ops = await page.getOperatorList();
+      for (let i = 0; i < ops.fnArray.length && saida.length < 4; i++) {
+        if (ops.fnArray[i] !== pdfjs.OPS.paintImageXObject) continue;
+        const nome = ops.argsArray[i][0] as string;
+        const img = await new Promise<{ width: number; height: number; kind: number; data?: Uint8ClampedArray } | null>((ok) => {
+          const desiste = setTimeout(() => ok(null), 5000);
+          try { page.objs.get(nome, (o: unknown) => { clearTimeout(desiste); ok(o as never); }); } catch { clearTimeout(desiste); ok(null); }
+        });
+        // kind 2 = RGB, 3 = RGBA; a CNH tem 963x680, QR code e brasões são menores
+        if (!img?.data || (img.kind !== 2 && img.kind !== 3) || img.width < 400 || img.height < 250) continue;
+        saida.push(pngDePixels(img.width, img.height, img.data, img.kind === 3 ? 4 : 3));
+      }
+    }
+  } finally {
+    await doc.destroy();
+  }
+  return saida;
+}
+
 /** Manda a CNH à OpenAI e devolve o que os três leitores leram igual, com certeza. */
 export async function lerCnhNaOpenAI(arquivo: { bytes: ArrayBuffer; tipo: string; nome: string }): Promise<{ data?: CnhLidaPorIA; error?: string }> {
   const { bytes, tipo, nome } = arquivo;
   const { apiKey, visionModel } = await getPlatformOpenAI();
   if (!apiKey) return { error: "A leitura automática não está configurada. Fale com a Segurança." };
 
-  const base64 = Buffer.from(bytes).toString("base64");
-  const documento = tipo === "application/pdf"
-    ? { type: "file", file: { filename: nome, file_data: `data:application/pdf;base64,${base64}` } }
-    : { type: "image_url", image_url: { url: `data:${tipo};base64,${base64}`, detail: "high" } };
+  let documento: unknown[];
+  let imagens: Buffer[] = [];
+  if (tipo === "application/pdf") {
+    try {
+      imagens = await imagensDoPdf(bytes);
+    } catch (e) {
+      console.error("[cnh-ia] imagens do PDF:", (e as Error).message);
+    }
+  }
+  if (imagens.length > 0) {
+    documento = imagens.map((b) => ({ type: "image_url", image_url: { url: `data:image/png;base64,${b.toString("base64")}`, detail: "high" } }));
+  } else {
+    const base64 = Buffer.from(bytes).toString("base64");
+    documento = [tipo === "application/pdf"
+      ? { type: "file", file: { filename: nome, file_data: `data:application/pdf;base64,${base64}` } }
+      : { type: "image_url", image_url: { url: `data:${tipo};base64,${base64}`, detail: "high" } }];
+  }
 
   const [a, ...outras] = await Promise.all([visionModel, ...conferentes(visionModel)].map((m) => lerCom(m, apiKey, documento)));
   if (!a.lido) return { error: a.error ?? "A leitura falhou." };

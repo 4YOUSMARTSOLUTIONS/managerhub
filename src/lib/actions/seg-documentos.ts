@@ -276,8 +276,11 @@ export async function enviarMinhaCnh(fd: FormData): Promise<ResultadoDoEnvio> {
       if (!lida.numero || !numeroDaCnhValido(lida.numero)) motivos.push("o número de registro não foi confirmado");
       if (!lida.categoria) motivos.push("a categoria não foi confirmada");
       if (!lida.validade) motivos.push("a validade não foi confirmada");
-      if (lida.validade && atual?.vencimento && lida.validade < atual.vencimento) {
-        motivos.push("a validade é anterior à que já está cadastrada");
+      // CNH antiga tem a validade ANOS antes; poucos dias de diferença é erro de
+      // digitação na planilha do DP (o caso do teste do LUIZ: 13/07 no documento,
+      // 17/07 na base), e aí vale o documento
+      if (lida.validade && atual?.vencimento && diasEntre(lida.validade, atual.vencimento) > 180) {
+        motivos.push("a validade é bem anterior à que já está cadastrada (CNH antiga?)");
       }
       if (lida.emissao && lida.validade && lida.emissao > lida.validade) motivos.push("a emissão está depois da validade");
     }
