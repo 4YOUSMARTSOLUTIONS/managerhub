@@ -92,7 +92,7 @@ export default async function SettingsPage({
   searchParams: Promise<{ aba?: string; sub?: string }>;
 }) {
   const { aba, sub } = await searchParams;
-  const { tenant, role, user, isSuperAdmin, unitScope, isHr: marcaRh, isGente: marcaGente, isAjustaEquipe: marcaAjusta } = await requireContext();
+  const { tenant, role, user, isSuperAdmin, unitScope, isHr: marcaRh, isGente: marcaGente, isAjustaEquipe: marcaAjusta, isSeguranca } = await requireContext();
   // acesso por nível: quem não tem Configurações liberada vai para a tela dele
   await exigirTelaBase("configuracoes");
 
@@ -139,6 +139,18 @@ export default async function SettingsPage({
     return <EquipesDoSetorSoMarca supabase={await createClient()} tenantId={tenant.id} userId={user.id} />;
   }
 
+  // Sexto caminho (LUIZ, 11/12/2026): a Equipe de Segurança sem nenhum dos
+  // perfis acima. Vê SÓ Segurança > CNH e Toxicológico (os parâmetros saíram da
+  // tela da Segurança para cá); nenhuma consulta das outras abas sai para ela.
+  if (!canView && isSeguranca) {
+    return (
+      <div>
+        <PageHeader title="Configurações" subtitle="Segurança > CNH e Toxicológico" />
+        <ParametrosDaCnh />
+      </div>
+    );
+  }
+
   if (!canView) {
     return (
       <div>
@@ -169,7 +181,9 @@ export default async function SettingsPage({
     "empresa", "estrutura", "usuarios", "sdpo", "chamados", "rv", "feedbacks",
     "punicoes", "absenteismos", "ferias", "seguranca", "salas", "feriados",
   ];
-  const DP_TABS = new Set(["usuarios", "rv", "punicoes", "absenteismos", "ferias"]);
+  // o DP também vê Segurança, mas só a subaba CNH e Toxicológico (LUIZ, 11/12/2026)
+  const DP_TABS = new Set(["usuarios", "rv", "punicoes", "absenteismos", "ferias", "seguranca"]);
+  const segurancaSoCnh = isHr && !isGerencial;
   const abasDaPessoa = isHr && !isGerencial
     ? ABAS.filter((id) => DP_TABS.has(id))
     : isGente && !isGerencial ? ["usuarios"] : ABAS;
@@ -177,7 +191,7 @@ export default async function SettingsPage({
   const veAcesso = !(isGente && !isGerencial);
   const abaAtiva = aba && abasDaPessoa.includes(aba) ? aba : abasDaPessoa[0];
   /** a consulta só sai quando uma das abas que a usam está aberta */
-  const em = (...ids: string[]) => ids.includes(abaAtiva);
+  const em = (...ids: string[]) => ids.includes(abaAtiva) && !(abaAtiva === "seguranca" && segurancaSoCnh);
   // o que fica no lugar da consulta que não sai: `data` nulo, que as abas já
   // tratam como lista vazia (`?? []`)
   const nada = Promise.resolve({ data: null, count: null });
@@ -1874,7 +1888,9 @@ export default async function SettingsPage({
     {
       id: "seguranca",
       label: "Segurança",
-      content: (
+      content: segurancaSoCnh ? (
+        <Tabs variant="sub" tabs={[{ id: "seg-cnh", label: "CNH e Toxicológico", content: <ParametrosDaCnh /> }]} />
+      ) : (
         <Tabs
           variant="sub"
           initialId={aba === "seguranca" ? sub : undefined}

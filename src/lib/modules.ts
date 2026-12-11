@@ -245,6 +245,8 @@ export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolea
     // gestor, Gerencial, DP, proprietário e administrador (LUIZ, 03/12/2026)
     case "team_lead_hr": return canLeadTeam || p.isHr || (p.isGente === true && m.key !== "punicoes" && m.key !== "resultados_equipe")
       || (p.isAjustaEquipe === true && m.key === "configuracoes")
+      // Equipe de Segurança (LUIZ, 11/12/2026): só Configurações > Segurança > CNH e Toxicológico
+      || (p.isSeguranca === true && m.key === "configuracoes")
       // "Vê os ausentes do momento" (LUIZ, 07/12/2026): só a aba Ausentes agora
       || (p.veAusentes === true && m.key === "absenteismos");
     // Tamanhos: a empresa para DP, Equipe de Segurança e Gerencial; a cadeia para
