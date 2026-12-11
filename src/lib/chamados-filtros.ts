@@ -10,7 +10,7 @@ import type { TicketRow } from "@/components/TicketsManager";
 
 export type StatusChamado =
   | "aberto" | "em_atendimento" | "aguardando" | "aguardando_acordo" | "atrasado"
-  | "resolvido" | "fechado" | "cancelado";
+  | "aguardando_avaliacao" | "resolvido" | "fechado" | "cancelado";
 
 /** os mesmos nomes que a coluna Status mostra (`ticketStatusView`) */
 export const STATUS_CHAMADO_LABEL: Record<StatusChamado, string> = {
@@ -19,6 +19,7 @@ export const STATUS_CHAMADO_LABEL: Record<StatusChamado, string> = {
   aguardando: "Aguardando",
   aguardando_acordo: "Aguardando de acordo",
   atrasado: "Atrasado",
+  aguardando_avaliacao: "Aguardando avaliação",
   resolvido: "Resolvido",
   fechado: "Fechado",
   cancelado: "Cancelado",
@@ -62,7 +63,19 @@ export const FILTROS_VAZIOS: FiltrosChamado = {
   cumprimento: [], avaliacao: [], anexos: [], origem: [],
 };
 
-export const filtrosPadrao = (): FiltrosChamado => ({ ...FILTROS_VAZIOS, status: [...STATUS_CHAMADO_PADRAO] });
+/**
+ * O padrão muda com o papel (LUIZ, 11/12/2026). Quem atende abre só no que falta
+ * atender. Quem só abre chamados vê também os resolvidos que esperam a nota dele:
+ * sem isso o chamado sumia da lista ao ser resolvido, e quase ninguém avaliava.
+ */
+export const filtrosPadrao = (comAvaliacao = false): FiltrosChamado => ({
+  ...FILTROS_VAZIOS,
+  status: comAvaliacao ? [...STATUS_CHAMADO_PADRAO, "aguardando_avaliacao"] : [...STATUS_CHAMADO_PADRAO],
+});
+
+/** resolvido e sem nota: o chamado importado já veio encerrado e não entra na avaliação */
+export const aguardaAvaliacao = (t: Pick<TicketRow, "status" | "npsScore" | "importado">) =>
+  t.status === "resolved" && t.npsScore == null && !t.importado;
 
 export const OPCOES_CUMPRIMENTO = [
   { value: "dentro", label: "Dentro do prazo" },
@@ -85,8 +98,10 @@ export const OPCOES_ORIGEM = [
 const ENCERRADOS = ["resolved", "closed", "cancelled"];
 
 /** mesma precedência de `ticketStatusView`: o que o filtro chama de Atrasado é o que a linha mostra */
-export function statusDoChamado(t: Pick<TicketRow, "status" | "dueDate" | "approvalRequestedAt">): StatusChamado {
-  if (t.status === "resolved") return "resolvido";
+export function statusDoChamado(
+  t: Pick<TicketRow, "status" | "dueDate" | "approvalRequestedAt" | "npsScore" | "importado">,
+): StatusChamado {
+  if (t.status === "resolved") return aguardaAvaliacao(t) ? "aguardando_avaliacao" : "resolvido";
   if (t.status === "closed") return "fechado";
   if (t.status === "cancelled") return "cancelado";
   if (t.approvalRequestedAt) return "aguardando_acordo";

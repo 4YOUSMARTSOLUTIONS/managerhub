@@ -1671,6 +1671,8 @@ export type Database = {
         Row: {
           approval_requested_at: string | null
           assignee_id: string | null
+          avaliacao_lembrada_em: string | null
+          avaliacao_pedida_em: string | null
           category: Database["public"]["Enums"]["ticket_category"]
           category_id: string | null
           code: string | null
@@ -1701,6 +1703,8 @@ export type Database = {
         Insert: {
           approval_requested_at?: string | null
           assignee_id?: string | null
+          avaliacao_lembrada_em?: string | null
+          avaliacao_pedida_em?: string | null
           category?: Database["public"]["Enums"]["ticket_category"]
           category_id?: string | null
           code?: string | null
@@ -1731,6 +1735,8 @@ export type Database = {
         Update: {
           approval_requested_at?: string | null
           assignee_id?: string | null
+          avaliacao_lembrada_em?: string | null
+          avaliacao_pedida_em?: string | null
           category?: Database["public"]["Enums"]["ticket_category"]
           category_id?: string | null
           code?: string | null

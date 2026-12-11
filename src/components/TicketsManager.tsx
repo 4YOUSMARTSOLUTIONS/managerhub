@@ -10,9 +10,9 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { NewTicketDialog, type SlaOpt } from "@/components/NewTicketDialog";
 import { ImportarChamadosDialog } from "@/components/ImportarChamadosDialog";
 import { BotoesFiltroChamados, PainelFiltrosChamados, useFiltrosChamados } from "@/components/FiltrosChamados";
-import { contarFiltros, filtrarChamados, ordenarPorPrazo } from "@/lib/chamados-filtros";
+import { aguardaAvaliacao, contarFiltros, filtrarChamados, ordenarPorPrazo } from "@/lib/chamados-filtros";
 import { TicketPanel } from "@/components/TicketPanel";
-import { NpsRating } from "@/components/NpsRating";
+import { DialogoDeAvaliacao } from "@/components/AvaliacaoDeChamados";
 import { deleteTicket, decideTicketConclusion, getDescricoesDeChamados } from "@/lib/actions/tickets";
 import { confirmDialog } from "@/components/ui/confirm";
 import { MenuDeLinha } from "@/components/ui/MenuDeLinha";
@@ -125,7 +125,8 @@ export function TicketsManager({
     setSelected(null);
     tirarDaUrl(ABRIR_CHAMADO);
   };
-  const [ratingTicket, setRatingTicket] = useState<TicketRow | null>(null);
+  // a avaliação abre pela estrela da linha ou logo depois do de acordo
+  const [avaliacao, setAvaliacao] = useState<{ t: TicketRow; aposAcordo: boolean } | null>(null);
   const [decideTicket, setDecideTicket] = useState<TicketRow | null>(null);
   const [reopenNote, setReopenNote] = useState("");
   const [decideError, setDecideError] = useState("");
@@ -186,6 +187,8 @@ export function TicketsManager({
     startDecide(async () => {
       const res = await decideTicketConclusion(decideTicket.id, approve, note);
       if (res.error) { setDecideError(res.error); return; }
+      // de acordo dado: é a hora de pedir a nota, com o atendimento ainda fresco
+      if (approve) setAvaliacao({ t: decideTicket, aposAcordo: true });
       setDecideTicket(null);
       setReopenNote("");
     });
@@ -246,9 +249,9 @@ export function TicketsManager({
                 const openish = !terminal;
                 const lastDate = terminal ? (t.resolvedAt ?? t.updatedAt) : t.updatedAt;
                 const awaitingApproval = !!t.approvalRequestedAt;
-                const sv = ticketStatusView(t.status, openish && isOverdue(t.dueDate), awaitingApproval);
-                // solicitante pode avaliar quando o chamado está resolvido/fechado
-                const canRate = !t.importado && t.requesterId === currentUserId && (t.status === "resolved" || t.status === "closed");
+                const sv = ticketStatusView(t.status, openish && isOverdue(t.dueDate), awaitingApproval, aguardaAvaliacao(t));
+                // o solicitante avalia o chamado resolvido; o fechado já passou do prazo
+                const canRate = !t.importado && t.requesterId === currentUserId && t.status === "resolved";
                 // solicitante decide a conclusão (de acordo / reabrir) quando aguardando aprovação
                 const canDecide = t.requesterId === currentUserId && awaitingApproval;
                 return (
@@ -300,7 +303,7 @@ export function TicketsManager({
                             type="button"
                             className="icon-btn"
                             title={t.npsScore != null ? `Avaliação: ${t.npsScore}/10, clique para editar` : "Avaliar chamado"}
-                            onClick={() => setRatingTicket(t)}
+                            onClick={() => setAvaliacao({ t, aposAcordo: false })}
                             style={{ color: "var(--mh-warning)" }}
                           >
                             <svg width="16" height="16" viewBox="0 0 24 24" fill={t.npsScore != null ? "var(--mh-warning)" : "none"} stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
@@ -358,8 +361,13 @@ export function TicketsManager({
         slaMode={slaMode}
         canEdit={!!selected && canEditTicket(selected)}
         canComment={!!selected && (canEditTicket(selected) || selected.requesterId === currentUserId)}
-        canRate={false}
+        canRate={!!selected && !selected.importado && selected.requesterId === currentUserId && selected.status === "resolved"}
         canApprove={!!selected && selected.requesterId === currentUserId && !!selected.approvalRequestedAt}
+        onAprovado={() => {
+          const t = selected;
+          fecharFicha();
+          if (t) setAvaliacao({ t, aposAcordo: true });
+        }}
       />
 
       {decideTicket && (
@@ -388,19 +396,17 @@ export function TicketsManager({
         </div>
       )}
 
-      {ratingTicket && (
-        <div style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "8vh 1rem", zIndex: 70, overflowY: "auto" }}>
-          <div className="card" style={{ width: "100%", maxWidth: 460, boxShadow: "var(--mh-shadow-e3)" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "1rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
-              <h2 style={{ fontSize: "1.02rem", fontWeight: 700, margin: 0 }}>Avaliar chamado {numeroChamado(ratingTicket.code)}</h2>
-              <button type="button" onClick={() => setRatingTicket(null)} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)" }}>×</button>
-            </div>
-            <div style={{ padding: "1.1rem 1.25rem" }}>
-              <div className="muted" style={{ fontSize: "0.75rem", marginBottom: "0.6rem" }}>{ratingTicket.title}</div>
-              <NpsRating ticketId={ratingTicket.id} current={ratingTicket.npsScore} currentComment={ratingTicket.npsComment} onSubmitted={() => setRatingTicket(null)} />
-            </div>
-          </div>
-        </div>
+      {avaliacao && (
+        <DialogoDeAvaliacao
+          fila={[{
+            id: avaliacao.t.id, code: avaliacao.t.code, title: avaliacao.t.title,
+            assigneeName: avaliacao.t.assigneeName, sectorName: avaliacao.t.sectorName,
+            resolvedAt: avaliacao.aposAcordo ? new Date().toISOString() : avaliacao.t.resolvedAt,
+            npsScore: avaliacao.t.npsScore, npsComment: avaliacao.t.npsComment,
+          }]}
+          intro={avaliacao.aposAcordo ? "Você deu o de acordo e o chamado foi encerrado. Agora conte como foi o atendimento." : undefined}
+          onClose={() => setAvaliacao(null)}
+        />
       )}
     </>
   );

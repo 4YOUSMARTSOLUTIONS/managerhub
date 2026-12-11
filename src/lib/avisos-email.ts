@@ -34,7 +34,7 @@ export type EventoDaAcao =
 export type EventoDoChamado =
   | "aberto" | "confirmacao" | "responsavel" | "status" | "classificacao" | "comentario"
   | "aguardando_acordo" | "lembrete_acordo" | "acordo_dado" | "acordo_recusado"
-  | "prazo_proximo" | "prazo_vencido";
+  | "prazo_proximo" | "prazo_vencido" | "avaliar" | "lembrete_avaliar";
 
 /** Uma mudança de campo. Datas em ISO; prioridade e status no valor do banco. */
 export type CampoMudado = {
@@ -199,6 +199,7 @@ type Dizeres = {
 /** Na soma de vários eventos, o mais importante dá o título: menor vem antes. */
 const PESO: Partial<Record<LinhaDoAviso["evento"], number>> = {
   pedido_conclusao: 0, pedido_prazo: 0, pedido_reatribuicao: 0, aguardando_acordo: 0, lembrete_acordo: 0,
+  avaliar: 0, lembrete_avaliar: 0,
   acordo_recusado: 1, conclusao_reprovada: 1, cancelada: 2, aberto: 2, criada: 2, confirmacao: 2,
   concluida: 3, acordo_dado: 3, reaberta: 3,
 };
@@ -398,6 +399,16 @@ function dizeresDoChamado(l: LinhaDoAviso, papel: PapelNoAviso, item: ItemDoAvis
         frase: `O prazo termina em ${dataBr(l.para)}.`,
         pendencia: papel === "gestor_setor" ? SEM_RESPONSAVEL : "Atualize o chamado ou conclua o atendimento até o prazo.",
       };
+    case "avaliar":
+      return {
+        assunto: "como foi o atendimento?", titulo: "Como foi o atendimento?",
+        frase: "O chamado foi resolvido. Conte como foi: toque na nota abaixo, leva 10 segundos.",
+      };
+    case "lembrete_avaliar":
+      return {
+        assunto: "falta a sua avaliação", titulo: "Falta a sua avaliação",
+        frase: `O chamado fecha em ${dataBr(l.para)} sem a sua nota. Toque na nota abaixo, leva 10 segundos.`,
+      };
     case "prazo_vencido":
       return {
         assunto: "prazo vencido", titulo: "O prazo do chamado venceu",
@@ -426,7 +437,7 @@ const ICONE_DA_ACAO: Record<EventoDaAcao, string> = {
 const ICONE_DO_CHAMADO: Record<EventoDoChamado, string> = {
   aberto: "🆕", confirmacao: "📨", responsavel: "👤", status: "📋", classificacao: "📝", comentario: "💬",
   aguardando_acordo: "🤝", lembrete_acordo: "🔔", acordo_dado: "✅", acordo_recusado: "🔁",
-  prazo_proximo: "⏳", prazo_vencido: "🚨",
+  prazo_proximo: "⏳", prazo_vencido: "🚨", avaliar: "⭐", lembrete_avaliar: "🔔",
 };
 /** na mudança de status, o ícone é o do status novo */
 const ICONE_DO_STATUS: Record<"acao" | "chamado", Record<string, string>> = {
@@ -531,6 +542,20 @@ function camposDoItem(a: AvisoDeItem): [string, string, boolean?][] {
   return campos;
 }
 
+/**
+ * A escala de 0 a 10 no próprio e-mail (LUIZ, 11/12/2026): cada nota é um link
+ * que abre a avaliação com a nota já marcada. A pessoa confirma na tela, de
+ * propósito: o antivírus do e-mail corporativo abre os links sozinho, e um link
+ * que gravasse a nota avaliaria o chamado por ela.
+ */
+function escalaDaAvaliacao(url: string): string {
+  const nota = (n: number) =>
+    `<td style="padding:0 2px 0 0"><a href="${esc(`${url}&nota=${n}`)}" style="display:block;width:26px;line-height:30px;text-align:center;border:1px solid ${COR.borda};border-radius:6px;${FONTE};font-size:14px;font-weight:bold;color:${COR.texto};text-decoration:none">${n}</a></td>`;
+  return `<p style="margin:16px 0 8px;font-size:14px;color:${COR.texto}"><strong>De 0 a 10, o quanto você recomendaria o atendimento?</strong></p>
+<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>${Array.from({ length: 11 }, (_, n) => nota(n)).join("")}</tr></table>
+<p style="margin:6px 0 0;font-size:12px;color:${COR.suave}">0 = nada provável &nbsp;&middot;&nbsp; 10 = muito provável</p>`;
+}
+
 /** O e-mail de uma ação ou de um chamado, com tudo o que mudou na janela de 5 minutos. */
 export function montarAvisoDeItem(a: AvisoDeItem, appUrl: string): EmailPronto {
   const ehAcao = a.tipo === "acao";
@@ -558,18 +583,27 @@ export function montarAvisoDeItem(a: AvisoDeItem, appUrl: string): EmailPronto {
   // uma pendência só, a da linha mais importante que tenha uma
   const pendencia = d0.pendencia ?? linhas.map(dizer).find((d) => d.pendencia)?.pendencia;
 
-  const url = ehAcao ? `${appUrl}/acoes?demanda=${a.item.id}` : `${appUrl}/chamados?chamado=${a.item.id}`;
-  const rotuloDoBotao = ehAcao ? "Abrir a ação" : "Abrir o chamado";
+  // o pedido de avaliação leva à avaliação, não à ficha do chamado
+  const avaliacao = !ehAcao && (principal.evento === "avaliar" || principal.evento === "lembrete_avaliar");
+  const url = ehAcao ? `${appUrl}/acoes?demanda=${a.item.id}`
+    : avaliacao ? `${appUrl}/chamados?avaliar=${a.item.id}`
+    : `${appUrl}/chamados?chamado=${a.item.id}`;
+  const rotuloDoBotao = ehAcao ? "Abrir a ação" : avaliacao ? "Avaliar o atendimento" : "Abrir o chamado";
   const tituloDoItem = cortar(a.item.titulo.trim(), 400);
-  const campos = camposDoItem(a);
+  // na avaliação, prazo e prioridade não dizem nada: fica quem atendeu e onde
+  const campos = avaliacao
+    ? camposDoItem(a).filter(([r]) => r !== "Prazo" && r !== "Prioridade" && r !== "Solicitante")
+    : camposDoItem(a);
 
   const corpo = `<p style="margin:0 0 14px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">${icone}&nbsp; ${esc(titulo)}</p>
 ${pendencia ? quadroDePendencia(pendencia) : ""}
 <p style="margin:0 0 2px;font-size:13px;color:${COR.suave}">${nomeDoItem} ${esc(a.item.numero)}</p>
 <p style="margin:0 0 4px;font-size:15px;font-weight:bold">${esc(tituloDoItem).replace(/\r?\n/g, "<br>")}</p>
-${tituloDeSecao(varias ? "O que mudou" : "Detalhe")}
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${linhas.map((l) => linhaEmHtml(l, dizer(l), iconeDe(l, a.tipo, a.papel))).join("")}</table>
-${tituloDeSecao("Como está agora")}
+${avaliacao
+    ? `<p style="margin:12px 0 0;font-size:14px;line-height:1.5;color:${COR.texto}">${esc(d0.frase)}</p>${escalaDaAvaliacao(url)}`
+    : `${tituloDeSecao(varias ? "O que mudou" : "Detalhe")}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${linhas.map((l) => linhaEmHtml(l, dizer(l), iconeDe(l, a.tipo, a.papel))).join("")}</table>`}
+${tituloDeSecao(avaliacao ? "O chamado" : "Como está agora")}
 <table role="presentation" cellpadding="0" cellspacing="0" border="0">${campos.map(([r, v, perigo]) =>
     `<tr><td valign="top" style="padding:3px 16px 3px 0;${FONTE};font-size:14px;color:${COR.suave};white-space:nowrap">${esc(r)}</td><td style="padding:3px 0;${FONTE};font-size:14px;color:${perigo ? COR.perigo : COR.texto}"><strong>${esc(v)}</strong></td></tr>`).join("")}</table>
 ${botao(url, rotuloDoBotao)}`;
@@ -582,8 +616,8 @@ ${botao(url, rotuloDoBotao)}`;
     `${icone} ${titulo}`, "",
     ...(pendencia ? [`Depende de você. ${pendencia}`, ""] : []),
     `${nomeDoItem} ${a.item.numero}`, tituloDoItem, "",
-    varias ? "O que mudou:" : "Detalhe:",
-    ...linhas.flatMap((l) => {
+    ...(avaliacao ? [d0.frase, "De 0 a 10, o quanto você recomendaria o atendimento?", ""] : [varias ? "O que mudou:" : "Detalhe:"]),
+    ...(avaliacao ? [] : linhas).flatMap((l) => {
       const d = dizer(l);
       return [
         `${iconeDe(l, a.tipo, a.papel)} ${l.parte ? `${l.parte} ` : ""}${l.ator ? `${nomeProprio(l.ator)} ` : ""}${d.frase} (${dataBr(l.quando)})`,
@@ -595,7 +629,7 @@ ${botao(url, rotuloDoBotao)}`;
         ...(l.anexos?.length ? [`  ${rotuloDosAnexos(l.anexos)}`] : []),
       ];
     }),
-    "", "Como está agora:", ...campos.map(([r, v]) => `${r}: ${v}`),
+    "", avaliacao ? "O chamado:" : "Como está agora:", ...campos.map(([r, v]) => `${r}: ${v}`),
     "", `${rotuloDoBotao}: ${url}`,
     "", `Você recebeu este e-mail porque ${porque}.`,
     `E-mail automático: as respostas não são lidas. Para responder, ${comentar}.`,

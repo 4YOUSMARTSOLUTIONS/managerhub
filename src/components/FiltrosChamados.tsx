@@ -31,8 +31,12 @@ const Ctx = createContext<Contexto | null>(null);
  * e ir ao Dashboard e voltar não pode devolver a lista ao padrão. Ao sair da tela
  * de Chamados ele some junto, e a próxima entrada abre no padrão de novo.
  */
-export function FiltrosChamadosProvider({ children }: { children: React.ReactNode }) {
-  const [filtros, setFiltros] = useState<FiltrosChamado>(filtrosPadrao);
+export function FiltrosChamadosProvider({ children, comAvaliacao = false }: {
+  children: React.ReactNode;
+  /** quem só abre chamados vê também os resolvidos que esperam a nota dele */
+  comAvaliacao?: boolean;
+}) {
+  const [filtros, setFiltros] = useState<FiltrosChamado>(() => filtrosPadrao(comAvaliacao));
   const [pagina, setPagina] = useState(1);
   const [painelAberto, setPainelAberto] = useState(true);
   const [adicionados, setAdicionados] = useState<Set<CampoKey>>(new Set());

@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { CircleAlert, CircleCheck, Clock, Layers, Star, Ticket, TrendingUp, UserX } from "lucide-react";
+import { CircleAlert, CircleCheck, Clock, Hourglass, Layers, MessageSquareHeart, Star, Ticket, TrendingUp, UserX } from "lucide-react";
 import { StatCard } from "@/components/ui/StatCard";
 import { Badge } from "@/components/ui/Badge";
 import { MonthInput } from "@/components/ui/MonthInput";
 import { TICKET_STATUS, TICKET_STATUS_TONE } from "@/lib/constants";
-import { formatDuration } from "@/lib/format";
+import { formatDuration, shortName } from "@/lib/format";
 import { computeNps } from "@/lib/nps";
+import { aguardaAvaliacao } from "@/lib/chamados-filtros";
 import type { Enums } from "@/types/database";
 import type { TicketRow, Opt } from "./TicketsManager";
 
@@ -16,6 +17,33 @@ function nowMonth() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
 const OPENISH: Enums<"ticket_status">[] = ["open", "in_progress", "waiting"];
+
+/** "4,35%": a aderência com 2 casas, como nas outras telas */
+const pct2 = (v: number) => `${v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`;
+/** a cor da aderência: a partir de 70% está bom, abaixo de 40% pede ação */
+const corDaAderencia = (v: number | null) =>
+  v == null ? "var(--border)" : v >= 70 ? "var(--mh-success)" : v >= 40 ? "var(--mh-warning)" : "var(--mh-danger)";
+
+type LinhaDeAvaliacao = { nome: string; concluidos: number; avaliados: number; pct: number | null };
+
+function ListaDeAderencia({ titulo, linhas }: { titulo: string; linhas: LinhaDeAvaliacao[] }) {
+  return (
+    <div className="card card-pad">
+      <h3 style={{ fontSize: "0.9rem", fontWeight: 700, margin: "0 0 0.7rem" }}>{titulo}</h3>
+      {linhas.length === 0 ? <p className="soft" style={{ fontSize: "0.82rem", margin: 0 }}>Nenhum chamado concluído no período.</p> : linhas.map((l) => (
+        <div key={l.nome} style={{ marginBottom: "0.6rem" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: "0.5rem", fontSize: "0.82rem", marginBottom: "0.25rem" }}>
+            <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={l.nome}>
+              {l.nome} <span className="soft">· {l.avaliados} de {l.concluidos}</span>
+            </span>
+            <span style={{ fontWeight: 600, whiteSpace: "nowrap" }}>{l.pct == null ? "—" : `${Math.round(l.pct)}%`}</span>
+          </div>
+          <div className="progress-track"><div className="progress-fill" style={{ width: `${l.pct ?? 0}%`, background: corDaAderencia(l.pct) }} /></div>
+        </div>
+      ))}
+    </div>
+  );
+}
 
 export function TicketsDashboard({ tickets, sectors }: { tickets: TicketRow[]; sectors: Opt[] }) {
   const [month, setMonth] = useState(nowMonth());
@@ -54,6 +82,29 @@ export function TicketsDashboard({ tickets, sectors }: { tickets: TicketRow[]; s
 
     const nps = computeNps(cohort.filter((t) => t.npsScore != null).map((t) => t.npsScore as number));
 
+    // aderência da avaliação: avaliados sobre concluídos (resolvidos e fechados sem
+    // nota). O importado já veio encerrado do sistema anterior e não entra na conta.
+    const concluidos = cohort.filter((t) => !t.importado && (t.status === "resolved" || t.status === "closed"));
+    const avaliados = concluidos.filter((t) => t.npsScore != null).length;
+    const aderencia = concluidos.length ? (avaliados * 100) / concluidos.length : null;
+    const aderenciaPor = (chave: (t: TicketRow) => string, rotulo: (k: string) => string): LinhaDeAvaliacao[] => {
+      const m = new Map<string, LinhaDeAvaliacao>();
+      for (const t of concluidos) {
+        const k = chave(t);
+        const cur = m.get(k) ?? { nome: rotulo(k), concluidos: 0, avaliados: 0, pct: null };
+        cur.concluidos += 1;
+        if (t.npsScore != null) cur.avaliados += 1;
+        m.set(k, cur);
+      }
+      return [...m.values()]
+        .map((l) => ({ ...l, pct: (l.avaliados * 100) / l.concluidos }))
+        .sort((a, b) => b.concluidos - a.concluidos || a.nome.localeCompare(b.nome, "pt-BR"));
+    };
+    const avaliacaoPorSetor = aderenciaPor((t) => t.sectorName ?? "Sem setor", (k) => k);
+    const avaliacaoPorAtendente = aderenciaPor((t) => t.assigneeName ?? "", (k) => (k ? shortName(k) : "Sem responsável"));
+    // estado atual, fora do filtro de mês: o que ainda espera a nota
+    const semNota = tickets.filter((t) => aguardaAvaliacao(t) && matchFilters(t)).length;
+
     // agrupa por uma dimensão (setor/categoria) por NOME — evita duplicar (ex.: TI
     // configurável + TI legado). Retorna volume + %SLA.
     const groupBy = (nameOf: (t: TicketRow) => string) => {
@@ -85,6 +136,7 @@ export function TicketsDashboard({ tickets, sectors }: { tickets: TicketRow[]; s
     return {
       total: cohort.length, resolved: resolved.length, openCohort,
       within, outside, pctWithin, pctOutside, avgDur, nps, bySector, byCategory, byStatus,
+      concluidos: concluidos.length, avaliados, aderencia, avaliacaoPorSetor, avaliacaoPorAtendente, semNota,
       taxaResolucao: cohort.length ? Math.round((resolved.length / cohort.length) * 100) : null,
       backlog, semResp,
     };
@@ -125,15 +177,23 @@ export function TicketsDashboard({ tickets, sectors }: { tickets: TicketRow[]; s
         </div>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: "1rem", marginBottom: "1.2rem" }}>
+      <div className="grade-indicadores" style={{ marginBottom: "1.2rem" }}>
         <StatCard label="Chamados no período" value={String(data.total)} hint={`${data.resolved} resolvidos · ${data.openCohort} em aberto`} tone="blue" icon={<Ticket size={17} />} />
         <StatCard label="Dentro do SLA" value={data.pctWithin == null ? "—" : `${data.pctWithin}%`} hint={`${data.within} no prazo`} tone="green" icon={<CircleCheck size={17} />} />
         <StatCard label="Fora do SLA" value={data.pctOutside == null ? "—" : `${data.pctOutside}%`} hint={`${data.outside} fora do prazo`} tone="red" icon={<CircleAlert size={17} />} />
         <StatCard label="NPS" value={data.nps.total === 0 ? "—" : String(data.nps.nps)} hint={`média ${data.nps.media}/10 · ${data.nps.total} aval.`} tone={npsTone} icon={<Star size={17} />} />
+        <StatCard
+          label="Aderência da avaliação"
+          value={data.aderencia == null ? "—" : pct2(data.aderencia)}
+          hint={`${data.avaliados} de ${data.concluidos} concluídos avaliados`}
+          tone={data.aderencia == null ? "gray" : data.aderencia >= 70 ? "green" : data.aderencia >= 40 ? "amber" : "red"}
+          icon={<MessageSquareHeart size={17} />}
+        />
         <StatCard label="Tempo médio" value={data.avgDur == null ? "—" : formatDuration(data.avgDur)} hint="resolução (abertura→conclusão)" tone="purple" icon={<Clock size={17} />} />
         <StatCard label="Taxa de resolução" value={data.taxaResolucao == null ? "—" : `${data.taxaResolucao}%`} hint={`${data.resolved}/${data.total} da coorte`} tone="amber" icon={<TrendingUp size={17} />} />
         <StatCard label="Backlog (abertos)" value={String(data.backlog)} hint="estado atual" tone="blue" icon={<Layers size={17} />} />
         <StatCard label="Sem responsável" value={String(data.semResp)} hint="abertos sem dono" tone={data.semResp > 0 ? "red" : "gray"} icon={<UserX size={17} />} />
+        <StatCard label="Aguardando avaliação" value={String(data.semNota)} hint="resolvidos sem a nota, hoje" tone={data.semNota > 0 ? "amber" : "gray"} icon={<Hourglass size={17} />} />
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: "1rem" }}>
@@ -182,6 +242,9 @@ export function TicketsDashboard({ tickets, sectors }: { tickets: TicketRow[]; s
             </div>
           )}
         </div>
+
+        <ListaDeAderencia titulo="Aderência da avaliação por setor" linhas={data.avaliacaoPorSetor} />
+        <ListaDeAderencia titulo="Aderência da avaliação por atendente" linhas={data.avaliacaoPorAtendente} />
 
         <div className="card card-pad">
           <h3 style={{ fontSize: "0.9rem", fontWeight: 700, margin: "0 0 0.7rem" }}>Satisfação (NPS)</h3>

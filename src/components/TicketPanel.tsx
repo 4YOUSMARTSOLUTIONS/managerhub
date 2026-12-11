@@ -42,7 +42,7 @@ function QuadroDeAnexo({ url, filename, contentType, lado = 80 }: {
 }
 
 export function TicketPanel({
-  open, onClose, ticket, sectors, categories, members, slaMode, canEdit, canComment, canRate, canApprove,
+  open, onClose, ticket, sectors, categories, members, slaMode, canEdit, canComment, canRate, canApprove, onAprovado,
 }: {
   open: boolean;
   onClose: () => void;
@@ -55,6 +55,8 @@ export function TicketPanel({
   canComment: boolean;
   canRate: boolean;
   canApprove: boolean;
+  /** depois do de acordo: quem abriu a ficha pede a avaliação (sem isso, só fecha) */
+  onAprovado?: () => void;
 }) {
   const [status, setStatus] = useState<Enums<"ticket_status">>("open");
   const [priority, setPriority] = useState<Enums<"priority_level">>("medium");
@@ -195,7 +197,7 @@ export function TicketPanel({
     start(async () => {
       const res = await decideTicketConclusion(ticket.id, true, "");
       if (res.error) { setError(res.error); return; }
-      onClose();
+      if (onAprovado) onAprovado(); else onClose();
     });
   };
   const reopen = () => {
@@ -238,6 +240,18 @@ export function TicketPanel({
         </div>
 
         <div style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1rem" }}>
+          {/* o chamado resolvido abre já na avaliação, para o solicitante não procurar */}
+          {canRate && (
+            <div style={{ border: "1px solid var(--mh-primary)", background: "var(--mh-primary-soft)", borderRadius: 10, padding: "0.8rem 0.9rem" }}>
+              <NpsRating ticketId={ticket.id} current={ticket.npsScore} currentComment={ticket.npsComment} onSaved={() => router.refresh()} />
+            </div>
+          )}
+          {ticket.status === "closed" && !ticket.importado && (
+            <p className="soft" style={{ margin: 0, fontSize: "0.8rem" }}>
+              Fechado sem avaliação: passaram 7 dias do pedido de avaliação sem a nota do solicitante.
+            </p>
+          )}
+
           {descricao && (
             <div>
               <label className="label">Descrição</label>
@@ -313,10 +327,8 @@ export function TicketPanel({
             <p className="soft" style={{ fontSize: "0.85rem", margin: 0 }}>Somente o gestor de chamados (ou owner/admin) pode tratar este chamado.</p>
           )}
 
-          {/* Avaliação (NPS) */}
-          {canRate ? (
-            <NpsRating ticketId={ticket.id} current={ticket.npsScore} currentComment={ticket.npsComment} />
-          ) : ticket.npsScore != null ? (
+          {/* Avaliação (NPS): quem avalia vê a escala no topo; os outros, a nota dada */}
+          {!canRate && ticket.npsScore != null ? (
             <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", fontSize: "0.85rem" }}>
               <span className="label" style={{ margin: 0 }}>Avaliação do solicitante:</span>
               <span style={{ fontWeight: 700, color: npsColor(ticket.npsScore) }}>{npsFace(ticket.npsScore)} {ticket.npsScore}/10</span>

@@ -6,6 +6,7 @@ import type { Tab } from "@/components/ui/Tabs";
 import { AbasDosChamados, TicketsManager, type TicketRow } from "@/components/TicketsManager";
 import { TicketsDashboard } from "@/components/TicketsDashboard";
 import { FiltrosChamadosProvider } from "@/components/FiltrosChamados";
+import { AvaliacoesPendentes, type ChamadoParaAvaliar } from "@/components/AvaliacaoDeChamados";
 import { TICKET_CATEGORY } from "@/lib/constants";
 import { moduleGate } from "@/lib/module-gate";
 import { ABRIR_CHAMADO } from "@/lib/notificacao-destino";
@@ -65,7 +66,19 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     return (escopo ? q.or(escopo) : q).maybeSingle();
   };
 
-  const [{ data: tickets }, members, { data: sectors }, { data: categories }, { data: units }, { data: slas }, { data: atts }, { data: pedidoAvulso }] =
+  // os resolvidos que esperam a nota desta pessoa, de qualquer unidade: a faixa
+  // do topo e o aviso do sino não podem depender do seletor de unidade
+  const montarPendentes = () => supabase
+    .from("tickets")
+    .select("id, code, title, resolved_at, nps_score, nps_comment, assignee:profiles!assignee_id(full_name), sector:ticket_sectors(name)")
+    .eq("tenant_id", tenant.id)
+    .eq("requester_id", user.id)
+    .eq("status", "resolved")
+    .is("nps_score", null)
+    .is("origem_id", null)
+    .order("resolved_at", { ascending: true });
+
+  const [{ data: tickets }, members, { data: sectors }, { data: categories }, { data: units }, { data: slas }, { data: atts }, { data: pedidoAvulso }, { data: semNota }] =
     await Promise.all([
       fetchAll(montarChamados),
       getMembers(tenant.id),
@@ -78,6 +91,7 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
       // os da abertura; os de comentário aparecem embaixo do comentário
       fetchAll(() => supabase.from("ticket_attachments").select("id, ticket_id, path, filename, content_type").is("comment_id", null).order("id")),
       montarPedido(),
+      montarPendentes(),
     ]);
 
   const attByTicket = new Map<string, TicketRow["attachments"]>();
@@ -119,6 +133,20 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
     ? rows.find((r) => r.id === abrirId) ?? (pedidoAvulso ? paraLinha(pedidoAvulso) : null)
     : null;
 
+  const pendentes: ChamadoParaAvaliar[] = (semNota ?? []).map((t) => ({
+    id: t.id,
+    code: t.code,
+    title: t.title,
+    assigneeName: (t.assignee as unknown as { full_name: string | null } | null)?.full_name ?? null,
+    sectorName: (t.sector as unknown as { name: string } | null)?.name ?? null,
+    resolvedAt: t.resolved_at,
+    npsScore: t.nps_score,
+    npsComment: t.nps_comment,
+  }));
+  // quem atende abre a lista só no que falta atender; quem só abre chamados vê
+  // também os resolvidos que esperam a nota dele
+  const atende = fullAccess || managedSectorIds.length > 0;
+
   const members2 = members
     .map((m) => ({ id: m.profile?.id ?? "", name: m.profile?.full_name ?? "—" }))
     .filter((m) => m.id)
@@ -159,7 +187,8 @@ export default async function TicketsPage({ searchParams }: { searchParams: Prom
   return (
     <div>
       <PageHeader title="Chamados" subtitle="Solicitações de TI, Serviços Gerais e outras áreas." />
-      <FiltrosChamadosProvider>
+      <AvaliacoesPendentes pendentes={pendentes} />
+      <FiltrosChamadosProvider comAvaliacao={!atende}>
         <AbasDosChamados tabs={tabs} />
       </FiltrosChamadosProvider>
     </div>

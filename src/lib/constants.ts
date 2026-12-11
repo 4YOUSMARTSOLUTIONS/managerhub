@@ -118,7 +118,12 @@ export function ticketStatusView(
   status: Enums<"ticket_status">,
   overdue: boolean,
   awaitingApproval = false,
+  /** resolvido e ainda sem a nota do solicitante (os importados não entram) */
+  awaitingRating = false,
 ): { label: string; tone: Tone } {
+  if (awaitingRating && status === "resolved") {
+    return { label: "Aguardando avaliação", tone: "purple" };
+  }
   // aguardando o "de acordo" do solicitante para concluir definitivamente
   if (awaitingApproval && !["resolved", "closed", "cancelled"].includes(status)) {
     return { label: "Aguardando de acordo", tone: "amber" };

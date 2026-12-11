@@ -412,7 +412,8 @@ export async function rateTicket(input: { ticket_id: string; score: number; comm
     if (e0) return { error: e0.message };
     if (!t) return { error: "Chamado não encontrado." };
     if (t.requester_id !== userId) return { error: "Apenas o solicitante pode avaliar o chamado." };
-    if (t.status !== "resolved" && t.status !== "closed") return { error: "Avalie o chamado apenas após ser resolvido." };
+    if (t.status === "closed") return { error: "O prazo para avaliar este chamado terminou." };
+    if (t.status !== "resolved") return { error: "Avalie o chamado apenas após ser resolvido." };
 
     const { error } = await supabase
       .from("tickets")

@@ -5,6 +5,11 @@
  */
 export const ABRIR_CHAMADO = "chamado";
 export const ABRIR_DEMANDA = "demanda";
+/** `?avaliar=<id>` abre a avaliação daquele chamado; `?avaliar=todos`, a fila inteira */
+export const ABRIR_AVALIACAO = "avaliar";
+export const AVALIAR_TODOS = "todos";
+/** `&nota=9`: a nota que a pessoa tocou no e-mail, já marcada (ela confirma na tela) */
+export const NOTA_DO_EMAIL = "nota";
 
 /**
  * Para onde uma notificação leva. O sino e o aviso no celular usam o mesmo
@@ -24,6 +29,8 @@ export function destinoDaNotificacao(n: {
   if (n.comunicadoId) return `/comunicados?abrir=${n.comunicadoId}`;
   // publicação do Início (reconhecimento, curtida, comentário, denúncia): abre no topo do feed
   if (n.feedPostId) return `/dashboard?publicacao=${n.feedPostId}`;
+  // pedido de avaliação: abre a avaliação direto, sem passar pela ficha do chamado
+  if (n.type === "ticket_avaliar") return `/chamados?${ABRIR_AVALIACAO}=${n.ticketId ?? AVALIAR_TODOS}`;
   // a notificação sabe para onde aponta: quadro do Planner, chamado ou ação
   if (n.plannerBoardId) return `/planner?quadro=${n.plannerBoardId}`;
   if (n.ticketId) return `/chamados?${ABRIR_CHAMADO}=${n.ticketId}`;
