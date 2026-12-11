@@ -163,7 +163,7 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
                   <PilulaDaSituacao l={l} doc={doc} hoje={hoje} />
                 </span>
                 <span className="soft" style={{ fontSize: "0.78rem" }}>
-                  {[l.matricula, l.funcao, doc === "cnh" && l.cnh?.categoria ? `Cat. ${l.cnh.categoria}` : null,
+                  {[l.unidades, l.matricula, l.funcao, doc === "cnh" && l.cnh?.categoria ? `Cat. ${l.cnh.categoria}` : null,
                     registro(l)?.vencimento ? `vence ${dataBr(registro(l)!.vencimento)}` : null].filter(Boolean).join(" · ")}
                 </span>
               </button>
@@ -174,7 +174,8 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
             <table className="table table-linha">
               <thead>
                 <tr>
-                  <th>Matrícula</th><th>Colaborador</th><th>Função</th><th>Unidade</th>
+                  {/* ordem pedida pelo LUIZ (11/12/2026): Unidade, Matrícula, Colaborador, Função e o resto */}
+                  <th>Unidade</th><th>Matrícula</th><th>Colaborador</th><th>Função</th>
                   {doc === "cnh" ? <th>Categoria</th> : <th>Último exame</th>}
                   <th>Vencimento</th><th>Situação</th><th>Origem</th>
                   {gere && <th style={{ width: "1%" }}></th>}
@@ -185,10 +186,10 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
                   const r = registro(l);
                   return (
                     <tr key={l.user_id} style={{ cursor: "pointer" }} onClick={() => setAberta(l.user_id)}>
+                      <td className="muted">{l.unidades ?? "—"}</td>
                       <td className="muted">{l.matricula ?? "—"}</td>
                       <td><span className="cell-trunc" title={l.nome} style={{ fontWeight: 600 }}>{shortName(l.nome)}</span></td>
                       <td className="muted"><span className="cell-trunc" title={l.funcao ?? ""}>{l.funcao ?? "—"}</span></td>
-                      <td className="muted">{l.unidades ?? "—"}</td>
                       {doc === "cnh" ? (
                         <td className="muted" title={l.categoria_minima ? `A função exige ${l.categoria_minima}` : undefined}>
                           {l.cnh?.categoria ?? "—"}{l.exige_cnh && l.categoria_minima ? <span className="soft"> / exige {l.categoria_minima}</span> : null}
