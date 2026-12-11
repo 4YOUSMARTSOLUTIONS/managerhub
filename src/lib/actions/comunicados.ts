@@ -101,12 +101,23 @@ async function mandarEmails(
   supabase: ClienteDaAction, tenantId: string, id: string,
   destinos: { user_id: string; email: string }[], chave: string,
 ): Promise<{ enviados: number; invalidos: number; error?: string }> {
-  const { data: c } = await supabase.from("comunicados").select("titulo, texto").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
+  const { data: c } = await supabase.from("comunicados").select("titulo, texto, banner_path").eq("id", id).eq("tenant_id", tenantId).maybeSingle();
   const { apiKey } = await getPlatformResend();
   const link = `${appUrl()}/comunicados?${ABRIR_COMUNICADO}=${id}`;
   const titulo = c?.titulo ?? "Comunicado";
+  // o banner vai no topo do e-mail (LUIZ, 11/12/2026). O bucket é privado e o
+  // link de sempre vale 1 h: no e-mail aberto no dia seguinte a imagem sumiria,
+  // então aqui o link vale 1 ano. É só a arte do comunicado, nada pessoal.
+  let bannerUrl: string | null = null;
+  if (c?.banner_path && c.banner_path.startsWith(`${tenantId}/`)) {
+    const { data: assinado } = await createServiceClient().storage.from(BUCKET).createSignedUrl(c.banner_path, 60 * 60 * 24 * 365);
+    bannerUrl = assinado?.signedUrl ?? null;
+  }
+  const banner = bannerUrl
+    ? `<a href="${link}" style="display:block;margin:0 0 20px"><img src="${escaparHtml(bannerUrl)}" alt="${escaparHtml(titulo)}" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0;border-radius:12px"></a>\n`
+    : "";
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;color:#1f2430;max-width:600px;margin:0 auto;padding:24px">
-<p style="margin:0 0 6px;color:#6b7280;font-size:13px">Comunicado · Manager HUB</p>
+${banner}<p style="margin:0 0 6px;color:#6b7280;font-size:13px">Comunicado · Manager HUB</p>
 <h1 style="margin:0 0 18px;font-size:21px">${escaparHtml(titulo)}</h1>
 ${textoEmHtml(c?.texto ?? "")}
 <p style="margin:22px 0 0"><a href="${link}" style="background:#7c5cff;color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;display:inline-block;font-weight:bold">Abrir no Manager HUB</a></p>
