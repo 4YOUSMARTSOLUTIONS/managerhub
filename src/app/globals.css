@@ -687,6 +687,14 @@ a {
   /* respostas Sim / Não / Não se aplica: três colunas iguais, na linha de baixo da pergunta */
   .grade-3-no-celular { display: grid !important; grid-template-columns: repeat(3, minmax(0, 1fr)); flex-basis: 100% !important; }
   .grade-3-no-celular > * { min-height: 44px !important; padding-left: 0.3rem !important; padding-right: 0.3rem !important; white-space: nowrap; }
+  /* linha que no computador fica lado a lado (pergunta | respostas) e no
+     celular empilha: cada filho ocupa a linha inteira */
+  .quebra-no-celular { flex-wrap: wrap !important; }
+  .quebra-no-celular > * { flex-basis: 100% !important; }
+  /* no rodapé da folha, o botão principal cresce e ocupa o que sobra da linha */
+  .cresce-no-celular { flex: 1 1 auto; }
+  /* "Observação" e "Foto" do checklist: viram botões de dedo dentro da folha */
+  .mh-folha .mh-mini-action { min-height: 40px; padding: 0 0.8rem; border: 1px solid var(--border); border-radius: 999px; }
   /* botões do rodapé de folha e opções de busca de pessoa: altura de polegar */
   .mh-folha-rodape .btn { min-height: 48px; }
   .people-picker-opcao { min-height: 46px; }

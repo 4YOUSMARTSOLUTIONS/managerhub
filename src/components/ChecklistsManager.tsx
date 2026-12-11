@@ -1,13 +1,13 @@
 "use client";
 
 import { Fragment, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/Badge";
 import { MonthInput } from "@/components/ui/MonthInput";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Tabs, type Tab } from "@/components/ui/Tabs";
 import { SearchSelect } from "@/components/SearchSelect";
-import { MessageSquarePlus, Paperclip, X, Eye, Pencil, CalendarClock, Power, Trash2 } from "lucide-react";
+import { MessageSquarePlus, Camera, X, Eye, Pencil, CalendarClock, Power, Trash2 } from "lucide-react";
 import {
   createChecklist, updateChecklist, deleteChecklist, toggleChecklistActive,
   saveSchedule, deleteSchedule, submitRun, saveDraftRun, deleteRun, getChecklistPhotoUrls,
@@ -84,6 +84,7 @@ export function ChecklistsManager(props: {
   const [runTarget, setRunTarget] = useState<{ checklist: ChecklistTemplate; scheduleId: string | null; periodKey: string | null; unitId: string | null } | null>(null);
   const [scheduleFor, setScheduleFor] = useState<{ checklist: ChecklistTemplate; schedule: ScheduleRow | null } | null>(null);
   const [runView, setRunView] = useState<RunRow | null>(null);
+  const [aba, setAba] = useState<string | null>(null);
   const detail = detailId ? clById.get(detailId) ?? null : null;
 
   // ----- pendências (calculadas no cliente) -----
@@ -124,7 +125,26 @@ export function ChecklistsManager(props: {
     {
       id: "pendentes", label: `Pendentes${pending.length ? ` (${pending.length})` : ""}`,
       content: pending.length === 0 ? <EmptyState title="Nenhum checklist pendente" description="Quando houver checklists agendados para você, eles aparecem aqui." /> : (
-        <div className="card" style={{ overflowX: "auto" }}>
+        <>
+        {/* celular: um cartão por pendência, com o botão na largura toda */}
+        <div className="so-celular" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+          {pending.map((p, i) => {
+            const hasDraft = !!findDraft(p.checklist.id, p.occ.periodKey);
+            return (
+              <div key={i} className="card" style={{ padding: "0.8rem 0.9rem", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+                  <strong style={{ fontSize: "0.95rem" }}>{p.checklist.name}</strong>
+                  <Badge tone={p.occ.overdue ? "red" : "amber"}>{p.occ.overdue ? "Atrasado" : "Pendente"}</Badge>
+                </div>
+                <div className="soft" style={{ fontSize: "0.8rem" }}>
+                  {CHECKLIST_FREQUENCY_LABEL[p.schedule.frequency]} · até {formatDateTime(p.occ.dueAt.toISOString())}{hasDraft ? " · rascunho salvo" : ""}
+                </div>
+                <button type="button" className="btn btn-primary" style={{ minHeight: 46 }} onClick={() => openRunForPending(p)}>{hasDraft ? "Continuar" : "Executar"}</button>
+              </div>
+            );
+          })}
+        </div>
+        <div className="card so-desktop" style={{ overflowX: "auto" }}>
           <table className="table"><thead><tr><th>Checklist</th><th>Frequência</th><th>Prazo</th><th>Status</th><th></th></tr></thead>
             <tbody>{pending.map((p, i) => {
               const hasDraft = !!findDraft(p.checklist.id, p.occ.periodKey);
@@ -140,6 +160,7 @@ export function ChecklistsManager(props: {
             })}</tbody>
           </table>
         </div>
+        </>
       ),
     },
     {
@@ -162,10 +183,11 @@ export function ChecklistsManager(props: {
 
   return (
     <div>
-      {/* o Dashboard é a primeira aba, mas está vazio: por ora a tela abre em
-          Checklists para ninguém cair numa tela em branco. Remover quando ele
-          tiver conteúdo. */}
-      <Tabs tabs={tabs} initialId="modelos" />
+      {/* o Dashboard é a primeira aba, mas está vazio: a tela abre em Pendentes
+          quando há checklist agendado para a pessoa (quem executa no celular cai
+          direto no que tem a fazer) e em Checklists quando não há. A pendência é
+          calculada depois de montar, por isso a escolha só vale até o 1º clique. */}
+      <Tabs tabs={tabs} active={aba ?? (pending.length > 0 ? "pendentes" : "modelos")} onActiveChange={setAba} />
       {builder && (
         <ChecklistBuilderDialog mode={builder.mode} row={builder.row}
           departments={departments} subdepartments={subdepartments} positions={positions} units={units} members={members}
@@ -255,7 +277,30 @@ function ModelsView({ checklists, runs, departments, subdepartments, canEdit, on
         <div style={{ marginLeft: "auto" }}><button type="button" className="btn btn-primary" onClick={onNew}>+ Novo checklist</button></div>
       </div>
       {filtered.length === 0 ? <EmptyState title="Nenhum checklist" description="Use “+ Novo checklist” para criar o primeiro modelo." /> : (
-        <div className="card" style={{ overflowX: "auto" }}>
+        <>
+        <div className="so-celular" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+          {filtered.map((c) => {
+            const s = stat(c.id);
+            return (
+              <div key={c.id} className="card" style={{ padding: "0.8rem 0.9rem", display: "flex", flexDirection: "column", gap: "0.45rem" }}>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+                  <strong style={{ fontSize: "0.95rem" }}>{c.name}</strong>
+                  {!c.active && <Badge variant="quiet" tone="gray">Inativo</Badge>}
+                </div>
+                <div className="soft" style={{ fontSize: "0.8rem" }}>
+                  {[c.deptName, c.unitName ?? "Todas as unidades", `${c.items.length} ${c.items.length === 1 ? "item" : "itens"}`, s.execs ? `${s.execs} execuç${s.execs === 1 ? "ão" : "ões"}` : null, s.pct != null ? `${s.pct}% conforme` : null].filter(Boolean).join(" · ")}
+                </div>
+                <div style={{ display: "flex", gap: "0.4rem", alignItems: "center" }}>
+                  <button type="button" className="btn btn-primary" style={{ flex: 1, minHeight: 46 }} disabled={!c.active} onClick={() => onRun(c)}>Executar</button>
+                  <button type="button" className="btn btn-ghost" style={{ minHeight: 46 }} title="Ver checklist" aria-label="Ver checklist" onClick={() => onOpen(c)}><Eye size={16} /></button>
+                  {canEdit(c) && <button type="button" className="btn btn-ghost" style={{ minHeight: 46 }} title="Agendar checklist" aria-label="Agendar checklist" onClick={() => onSchedule(c)}><CalendarClock size={16} /></button>}
+                  {canEdit(c) && <button type="button" className="btn btn-ghost" style={{ minHeight: 46 }} title="Editar checklist" aria-label="Editar checklist" onClick={() => onEdit(c)}><Pencil size={16} /></button>}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="card so-desktop" style={{ overflowX: "auto" }}>
           <table className="table"><thead><tr><th>Nome</th><th>Setor / Subsetor</th><th>Unidade</th><th>Criador</th><th style={{ textAlign: "right" }}>Itens</th><th style={{ textAlign: "right" }}>Execuções</th><th style={{ minWidth: 150 }}>Conformidade</th><th>Ativo</th><th></th></tr></thead>
             <tbody>{filtered.map((c) => {
               const s = stat(c.id);
@@ -293,6 +338,7 @@ function ModelsView({ checklists, runs, departments, subdepartments, canEdit, on
             })}</tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );
@@ -315,7 +361,25 @@ function HistoryView({ runs, clById, departments, onOpen }: {
         <div><label className="label">Mês</label><MonthInput value={month} onChange={setMonth} /></div>
       </div>
       {filtered.length === 0 ? <EmptyState title="Sem execuções" description="Checklists concluídos aparecem aqui." /> : (
-        <div className="card" style={{ overflowX: "auto" }}>
+        <>
+        <div className="so-celular" style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+          {filtered.map((r) => {
+            const c = clById.get(r.checklistId);
+            return (
+              <button key={r.id} type="button" className="card" onClick={() => onOpen(r)}
+                style={{ display: "flex", flexDirection: "column", gap: "0.3rem", width: "100%", padding: "0.75rem 0.85rem", textAlign: "left", cursor: "pointer", color: "inherit", font: "inherit" }}>
+                <span style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem", width: "100%" }}>
+                  <strong style={{ fontSize: "0.92rem" }}>{c?.name ?? "—"}</strong>
+                  <strong style={{ color: r.score == null ? "var(--text-muted)" : r.score >= 90 ? "var(--mh-success)" : r.score >= 70 ? "var(--mh-warning)" : "var(--mh-danger)", whiteSpace: "nowrap" }}>{r.score == null ? "—" : `${r.score}%`}</strong>
+                </span>
+                <span className="soft" style={{ fontSize: "0.78rem" }}>
+                  {[r.completedAt ? formatDateTime(r.completedAt) : null, shortName(r.executorName), r.unitName].filter(Boolean).join(" · ")}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+        <div className="card so-desktop" style={{ overflowX: "auto" }}>
           <table className="table"><thead><tr><th>Início</th><th>Conclusão</th><th>Duração</th><th>Checklist</th><th>Executor</th><th>Unidade</th><th>Setor</th><th style={{ textAlign: "right" }}>Conformidade</th><th></th></tr></thead>
             <tbody>{filtered.map((r) => {
               const c = clById.get(r.checklistId);
@@ -336,22 +400,26 @@ function HistoryView({ runs, clById, departments, onOpen }: {
             })}</tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );
 }
 
 // ---------------- Modal base ----------------
+// No celular (mh-folha*) o diálogo ocupa a tela toda, com o título e o rodapé
+// fixos: quem executa o checklist no pátio não precisa rolar até o fim para
+// achar o "Concluir".
 function Modal({ title, onClose, children, footer, wide, maxWidth }: { title: string; onClose: () => void; children: React.ReactNode; footer: React.ReactNode; wide?: boolean; maxWidth?: number }) {
   return (
-    <div style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex: 60, overflowY: "auto" }}>
-      <div className="card" style={{ width: "100%", maxWidth: maxWidth ?? (wide ? 760 : 560), boxShadow: "var(--mh-shadow-e3)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "1rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
+    <div className="mh-folha-fundo" style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex: 60, overflowY: "auto" }}>
+      <div className="card mh-folha" style={{ width: "100%", maxWidth: maxWidth ?? (wide ? 760 : 560), boxShadow: "var(--mh-shadow-e3)" }}>
+        <div className="mh-folha-topo" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "0.5rem", padding: "0.9rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
           <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: 0 }}>{title}</h2>
-          <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)" }}>×</button>
+          <button type="button" onClick={onClose} aria-label="Fechar" style={{ background: "none", border: "none", fontSize: "1.4rem", cursor: "pointer", lineHeight: 1, color: "var(--text-muted)", minWidth: 40, minHeight: 40, flexShrink: 0 }}>×</button>
         </div>
-        <div style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "0.9rem" }}>{children}</div>
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem", padding: "1rem 1.25rem", borderTop: "1px solid var(--border)" }}>{footer}</div>
+        <div className="mh-folha-corpo" style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "0.9rem" }}>{children}</div>
+        <div className="mh-folha-rodape" style={{ display: "flex", flexWrap: "wrap", justifyContent: "flex-end", alignItems: "center", gap: "0.6rem", padding: "0.9rem 1.25rem", borderTop: "1px solid var(--border)" }}>{footer}</div>
       </div>
     </div>
   );
@@ -725,6 +793,7 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
   const [startedAt] = useState<string>(() => draft?.startedAt ?? new Date().toISOString());
   const [error, setError] = useState<string | null>(null);
   const [draftSaved, setDraftSaved] = useState(false);
+  const [semConexao, setSemConexao] = useState(false);
   const skipAutosave = useRef(true); // não regravar logo após hidratar o rascunho
   const [pending, start] = useTransition();
   const router = useRouter();
@@ -736,8 +805,17 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
     setPreparando(true);
     const { aceitos, recusas } = await prepararArquivos(escolhidas, TAMANHO_FOTO, MIMES_FOTO);
     setPreparando(false);
-    if (aceitos.length) set(itemId, { files: aceitos });
+    // soma às fotos que o item já tem: no celular a câmera devolve uma foto por
+    // vez, e trocar a lista apagava a anterior a cada clique
+    if (aceitos.length) setAns((s) => {
+      const atual = s[itemId] ?? { files: [] as File[] };
+      return { ...s, [itemId]: { ...atual, files: [...(atual.files ?? []), ...aceitos] } };
+    });
     for (const r of recusas) toast.error(r);
+  };
+  const tirarFoto = (itemId: string, indice: number) => {
+    soltarFoto(ans[itemId]?.files?.[indice]);
+    setAns((s) => ({ ...s, [itemId]: { ...(s[itemId] ?? { files: [] as File[] }), files: (s[itemId]?.files ?? []).filter((_, i) => i !== indice) } }));
   };
   const toggleNote = (itemId: string) => setNoteOpen((s) => {
     const open = !s[itemId];
@@ -749,6 +827,18 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
   const conf = conformDone.filter((i) => ans[i.id]?.conformidade === "conforme").length;
   const nconf = conformDone.filter((i) => ans[i.id]?.conformidade === "nao_conforme").length;
   const parcial = conf + nconf > 0 ? Math.round((conf / (conf + nconf)) * 100) : null;
+  const respondido = (it: ItemRow) => {
+    const a = ans[it.id];
+    return (it.type === "conformidade" || it.type === "sim_nao") ? !!a?.conformidade
+      : it.type === "texto" ? !!a?.text?.trim() : it.type === "numero" ? !!a?.number?.trim() : !!a?.option;
+  };
+  const respondidos = checklist.items.filter(respondido).length;
+  // o erro fica no rodapé fixo e a tela rola até o item: no celular a mensagem
+  // no fim da lista ficava fora da vista
+  const falha = (itemId: string, msg: string) => {
+    setError(msg);
+    document.querySelector(`[data-item="${itemId}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
 
   const buildAnswers = () => checklist.items.map((it) => {
     const a = ans[it.id] ?? { files: [] };
@@ -776,8 +866,15 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
     if (skipAutosave.current) { skipAutosave.current = false; return; }
     if (!hasContent && !runId) return;
     const t = setTimeout(async () => {
-      const r = await persistDraft();
-      if (!r?.error) { setDraftSaved(true); setTimeout(() => setDraftSaved(false), 1500); }
+      // sem sinal (pátio, câmara fria) a gravação cai: avisa e segue, as respostas
+      // continuam na tela e a próxima resposta tenta de novo
+      try {
+        const r = await persistDraft();
+        setSemConexao(false);
+        if (!r?.error) { setDraftSaved(true); setTimeout(() => setDraftSaved(false), 1500); }
+      } catch {
+        setSemConexao(true);
+      }
     }, 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -785,7 +882,7 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
 
   // fecha garantindo a gravação do que ficou na janela do debounce
   const closeSavingDraft = () => {
-    if (hasContent || runId) void persistDraft().then(() => router.refresh());
+    if (hasContent || runId) void persistDraft().then(() => router.refresh(), () => undefined);
     onClose();
   };
 
@@ -805,64 +902,93 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
   const submit = () => {
     for (const it of checklist.items) {
       const a = ans[it.id];
-      if (it.required) {
-        const filled = (it.type === "conformidade" || it.type === "sim_nao") ? !!a?.conformidade
-          : it.type === "texto" ? !!a?.text?.trim() : it.type === "numero" ? !!a?.number?.trim() : !!a?.option;
-        if (!filled) { setError(`Responda o item obrigatório: “${it.label}”.`); return; }
-      }
+      if (it.required && !respondido(it)) { falha(it.id, `Responda o item obrigatório: “${it.label}”.`); return; }
       // exigências da não conformidade (definidas no cadastro do item)
       const isNc = a?.conformidade === "nao_conforme";
       if (!isNc) continue;
-      if (it.requireNoteOnNc && !(a?.note ?? "").trim()) { setError(`Informe a observação da não conformidade em: “${it.label}”.`); return; }
-      if (it.requirePhotoOnNc && (a?.files?.length ?? 0) === 0) { setError(`Anexe uma foto da não conformidade em: “${it.label}”.`); return; }
+      if (it.requireNoteOnNc && !(a?.note ?? "").trim()) { falha(it.id, `Informe a observação da não conformidade em: “${it.label}”.`); return; }
+      if (it.requirePhotoOnNc && (a?.files?.length ?? 0) === 0) { falha(it.id, `Anexe uma foto da não conformidade em: “${it.label}”.`); return; }
     }
+    setError(null);
     const fd = new FormData();
     fd.set("payload", JSON.stringify({ checklist_id: checklist.id, run_id: runId, schedule_id: scheduleId, unit_id: unitId, period_key: periodKey, started_at: startedAt, answers: buildAnswers() }));
     start(async () => {
-      const naoFoi = await juntarArquivos(fd, checklist.items.map((it) => ({ campo: `photo:${it.id}`, arquivos: ans[it.id]?.files ?? [] })));
-      if (naoFoi) { setError(naoFoi); return; }
-      const r = await submitRun(fd);
-      if (r?.error) { setError(r.error); return; }
-      if (r.warning) toast.warning(r.warning);
-      onClose(); router.refresh();
+      // sem conexão, a action lança em vez de devolver erro: sem o try a tela
+      // quebrava e levava junto as respostas e as fotos que só existem no aparelho
+      try {
+        const naoFoi = await juntarArquivos(fd, checklist.items.map((it) => ({ campo: `photo:${it.id}`, arquivos: ans[it.id]?.files ?? [] })));
+        if (naoFoi) { setError(naoFoi); return; }
+        const r = await submitRun(fd);
+        if (r?.error) { setError(r.error); return; }
+        if (r.warning) toast.warning(r.warning);
+        onClose(); router.refresh();
+      } catch (e) {
+        unstable_rethrow(e);
+        setError("Não foi possível falar com o servidor (sem sinal?). Suas respostas e fotos continuam aqui: tente concluir de novo.");
+      }
     });
   };
 
+  const TOM_DA_RESPOSTA = { conforme: "var(--mh-success)", nao_conforme: "var(--mh-danger)", na: "var(--mh-text-3)" } as const;
+  const total = checklist.items.length;
+
   return (
-    <Modal maxWidth={480} title={`Executar · ${checklist.name}`} onClose={onClose} footer={<>
-      <span style={{ marginRight: "auto", display: "inline-flex", alignItems: "center", gap: "0.75rem" }}>
-        {parcial != null && <span className="soft" style={{ fontSize: "0.85rem" }}>Conformidade parcial: <strong>{parcial}%</strong></span>}
-        <span style={{ fontSize: "0.76rem", color: "var(--mh-success)", opacity: draftSaved ? 1 : 0, transition: "opacity 0.2s" }}>✓ Rascunho salvo</span>
-      </span>
+    <Modal maxWidth={560} title={`Executar · ${checklist.name}`} onClose={onClose} footer={<>
+      {/* linha de progresso: quanto falta e a conformidade até aqui */}
+      <div style={{ flexBasis: "100%", display: "flex", alignItems: "center", gap: "0.6rem", fontSize: "0.8rem" }}>
+        <div aria-hidden style={{ flex: 1, height: 6, borderRadius: 999, background: "var(--border)", overflow: "hidden" }}>
+          <div style={{ height: "100%", width: `${total ? Math.round((respondidos / total) * 100) : 0}%`, background: "var(--mh-brand-gradient)", borderRadius: 999, transition: "width 0.2s" }} />
+        </div>
+        <span className="soft" style={{ whiteSpace: "nowrap" }}><strong>{respondidos}</strong> de {total} respondidos</span>
+        {parcial != null && <span className="soft" style={{ whiteSpace: "nowrap" }}>· <strong>{parcial}%</strong> conforme</span>}
+        <span aria-live="polite" title="Rascunho salvo" style={{ color: "var(--mh-success)", opacity: draftSaved ? 1 : 0, transition: "opacity 0.2s", whiteSpace: "nowrap" }}>✓ salvo</span>
+      </div>
+      {semConexao
+        && <div role="status" style={{ flexBasis: "100%", fontSize: "0.76rem", color: "var(--mh-warning)" }}>Sem conexão: o rascunho não foi salvo agora. Continue respondendo, ele tenta de novo.</div>}
+      {error && <p role="alert" style={{ flexBasis: "100%", color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0 }}>{error}</p>}
       {(hasContent || runId) && <button type="button" className="btn btn-ghost" style={{ color: "var(--mh-danger)" }} disabled={pending} onClick={discardDraft}>Descartar</button>}
       <button type="button" className="btn btn-ghost" disabled={pending} onClick={closeSavingDraft}>Fechar</button>
-      <button type="button" className="btn btn-primary" disabled={pending || preparando} onClick={submit}>{preparando ? "Preparando a foto…" : "Concluir"}</button>
+      <button type="button" className="btn btn-primary cresce-no-celular" disabled={pending || preparando} onClick={submit}>{preparando ? "Preparando a foto…" : pending ? "Concluindo…" : "Concluir"}</button>
     </>}>
       {checklist.description && <div className="soft" style={{ fontSize: "0.85rem" }}>{checklist.description}</div>}
       {checklist.autoOpenTasks && <div className="soft" style={{ fontSize: "0.78rem" }}>Itens marcados como “Não conforme” abrem automaticamente uma tarefa para o responsável tratar.</div>}
       <div className="soft" style={{ fontSize: "0.78rem" }}>
         {draft ? "Rascunho retomado. " : ""}O preenchimento é salvo sozinho enquanto você responde. As fotos não ficam no rascunho e ele expira em 1 hora.
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
       {groupBySection(checklist.items).map(({ item: it, n, sectionHeader, first }) => {
         const a = ans[it.id];
-        const inline = it.type === "conformidade" || it.type === "sim_nao" || it.type === "selecao" || it.type === "nota";
+        const ehConformidade = it.type === "conformidade" || it.type === "sim_nao";
+        const inline = ehConformidade || it.type === "selecao" || it.type === "nota";
         // marcado como "Não conforme" / "Não": chama atenção (pulso) p/ observação e foto
         const isNc = a?.conformidade === "nao_conforme";
         const noteVisible = !!noteOpen[it.id] || (isNc && it.requireNoteOnNc);
         const noteMissing = isNc && !(a?.note ?? "").trim();
         const photoMissing = isNc && (a?.files?.length ?? 0) === 0;
-        const btnStyle = { cursor: "pointer", border: "none", padding: "0.2rem 0.55rem", fontSize: "0.78rem" } as const;
+        const opcoes = it.allowNa ? (["conforme", "nao_conforme", "na"] as const) : (["conforme", "nao_conforme"] as const);
+        // a borda conta a resposta: dá para conferir de relance o que falta
+        const borda = a?.conformidade ? TOM_DA_RESPOSTA[a.conformidade as keyof typeof TOM_DA_RESPOSTA] ?? "var(--border)" : "var(--border)";
         const control = (
           <>
             {/* Sim/Não usa o mesmo controle de três estados da conformidade, só com outro
                 rótulo: é o que faz "Não" contar como não conformidade */}
-            {(it.type === "conformidade" || it.type === "sim_nao") && (it.allowNa ? (["conforme", "nao_conforme", "na"] as const) : (["conforme", "nao_conforme"] as const)).map((v) => (
-              <button key={v} type="button" onClick={() => set(it.id, { conformidade: v })}
-                className={a?.conformidade === v ? `badge badge-${CHECKLIST_CONFORMIDADE_TONE[v]}` : "badge badge-gray"} style={btnStyle}>
-                {a?.conformidade === v ? "✓ " : ""}{checklistAnswerLabel(it.type)[v]}
-              </button>
-            ))}
+            {ehConformidade && opcoes.map((v) => {
+              const on = a?.conformidade === v;
+              const tom = TOM_DA_RESPOSTA[v];
+              return (
+                <button key={v} type="button" aria-pressed={on} onClick={() => set(it.id, { conformidade: v })}
+                  style={{
+                    minHeight: 34, padding: "0.25rem 0.7rem", cursor: "pointer", fontSize: "0.8rem", whiteSpace: "nowrap",
+                    display: "inline-flex", alignItems: "center", justifyContent: "center", gap: "0.25rem",
+                    fontWeight: on ? 700 : 500, borderRadius: 999,
+                    background: on ? `color-mix(in srgb, ${tom} 16%, transparent)` : "var(--mh-surface-1)",
+                    border: "1px solid " + (on ? tom : "var(--border)"),
+                    color: on ? tom : "var(--mh-text-2)",
+                  }}>
+                  {on ? "✓ " : ""}{checklistAnswerLabel(it.type)[v]}
+                </button>
+              );
+            })}
             {(it.type === "selecao" || it.type === "nota") && (
               <select className="select" value={a?.option ?? ""} onChange={(e) => set(it.id, { option: e.target.value })} style={{ padding: "0.25rem 0.5rem", height: "auto", fontSize: "0.82rem" }}>
                 <option value="">Selecione…</option>{(it.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
@@ -873,26 +999,31 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
         return (
           <Fragment key={it.id}>
           {sectionHeader && <SectionSeparator label={sectionHeader} first={first} />}
-          <div className="card" style={{ display: "flex", flexDirection: "column", gap: "0.3rem", padding: "0.5rem 0.65rem" }}>
-            {/* nowrap + quebra do texto: os controles ficam sempre à direita, mesmo com pergunta longa */}
-            <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", justifyContent: "space-between", flexWrap: "nowrap" }}>
-              <div style={{ fontWeight: 600, fontSize: "0.88rem", flex: "1 1 auto", minWidth: 0, overflowWrap: "anywhere" }}>
+          <div className="card" data-item={it.id} style={{ display: "flex", flexDirection: "column", gap: "0.45rem", padding: "0.6rem 0.75rem", borderColor: borda, scrollMarginTop: 80, scrollMarginBottom: 170 }}>
+            {/* no computador: pergunta à esquerda e respostas à direita, com a pergunta
+                quebrando; no celular: a pergunta na largura toda e as respostas embaixo,
+                em botões iguais de dedo */}
+            <div className="quebra-no-celular" style={{ display: "flex", gap: "0.6rem", alignItems: "center", justifyContent: "space-between", flexWrap: "nowrap" }}>
+              <div style={{ fontWeight: 600, fontSize: "0.9rem", flex: "1 1 auto", minWidth: 0, overflowWrap: "break-word" }}>
                 <span className="soft" style={{ fontWeight: 400 }}>{n}.</span> {it.label}{it.required && <span style={{ color: "var(--mh-danger)" }}> *</span>}
-                {it.help && <div className="soft" style={{ fontSize: "0.76rem", fontWeight: 400 }}>{it.help}</div>}
+                {it.help && <div className="soft" style={{ fontSize: "0.78rem", fontWeight: 400 }}>{it.help}</div>}
               </div>
-              {inline && <div style={{ display: "flex", gap: "0.35rem", flexShrink: 0, alignItems: "center" }}>{control}</div>}
+              {inline && (
+                <div className={ehConformidade ? (opcoes.length === 3 ? "grade-3-no-celular" : "grade-2-no-celular") : undefined}
+                  style={{ display: "flex", gap: "0.35rem", flexShrink: 0, alignItems: "center" }}>{control}</div>
+              )}
             </div>
             {it.type === "texto" && <textarea className="input" rows={2} value={a?.text ?? ""} onChange={(e) => set(it.id, { text: e.target.value })} />}
             {it.type === "numero" && <input className="input" inputMode="decimal" value={a?.number ?? ""} onChange={(e) => set(it.id, { number: e.target.value })} />}
-            <div style={{ display: "flex", gap: "0.75rem", alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: "0.5rem 0.75rem", alignItems: "center", flexWrap: "wrap" }}>
               {!noteVisible && (
                 <button type="button" onClick={() => toggleNote(it.id)} className={`mh-mini-action${noteMissing ? " mh-attn" : ""}`}>
-                  <MessageSquarePlus size={12} /> Observação{isNc && it.requireNoteOnNc ? " *" : ""}
+                  <MessageSquarePlus size={13} /> Observação{isNc && it.requireNoteOnNc ? " *" : ""}
                 </button>
               )}
               {it.allowPhoto && (
                 <label className={`mh-mini-action${photoMissing ? " mh-attn" : ""}`} style={{ cursor: preparando ? "default" : "pointer" }}>
-                  <Paperclip size={12} /> Foto{isNc && it.requirePhotoOnNc ? " *" : ""}
+                  <Camera size={13} /> {(a?.files?.length ?? 0) > 0 ? "Outra foto" : "Foto"}{isNc && it.requirePhotoOnNc ? " *" : ""}
                   <input
                     type="file" accept="image/*" multiple hidden disabled={preparando}
                     // a lista do navegador esvazia junto com o campo: guardada antes de limpar
@@ -900,20 +1031,17 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
                   />
                 </label>
               )}
-              {(a?.files?.length ?? 0) > 0 && (
-                <span className="soft" style={{ fontSize: "0.72rem", display: "inline-flex", alignItems: "center", gap: "0.25rem" }}>
-                  {a?.files.length} foto(s)
-                  <button type="button" className="mh-mini-action" title="Remover as fotos deste item" aria-label="Remover as fotos deste item" onClick={() => set(it.id, { files: [] })}>
-                    <X size={12} />
-                  </button>
-                </span>
-              )}
             </div>
+            {(a?.files?.length ?? 0) > 0 && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: "0.45rem" }}>
+                {a!.files.map((f, i) => <MiniaturaDaFoto key={`${f.name}-${f.size}-${i}`} file={f} onTirar={() => tirarFoto(it.id, i)} />)}
+              </div>
+            )}
             {noteVisible && (
               <div style={{ display: "flex", gap: "0.3rem", alignItems: "center" }}>
                 <input className="input" placeholder={isNc && it.requireNoteOnNc ? "Descreva a não conformidade (obrigatório)" : "Observação"} value={a?.note ?? ""} onChange={(e) => set(it.id, { note: e.target.value })} autoFocus style={{ flex: 1 }} />
                 {!(isNc && it.requireNoteOnNc) && (
-                  <button type="button" onClick={() => toggleNote(it.id)} title="Remover observação" className="mh-mini-action" style={{ flexShrink: 0 }}>
+                  <button type="button" onClick={() => toggleNote(it.id)} title="Remover observação" aria-label="Remover observação" className="mh-mini-action" style={{ flexShrink: 0 }}>
                     <X size={13} />
                   </button>
                 )}
@@ -924,8 +1052,37 @@ function ChecklistRunDialog({ checklist, scheduleId, periodKey, unitId, draft, o
         );
       })}
       </div>
-      {error && <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0 }}>{error}</p>}
     </Modal>
+  );
+}
+
+/**
+ * Endereço local da foto escolhida, um por arquivo e criado uma vez só (como no
+ * Feed): a miniatura não pisca a cada resposta marcada. Sai ao tirar a foto.
+ */
+const URL_DA_FOTO = new WeakMap<File, string>();
+function urlDaFoto(f: File): string {
+  let u = URL_DA_FOTO.get(f);
+  if (!u) { u = URL.createObjectURL(f); URL_DA_FOTO.set(f, u); }
+  return u;
+}
+function soltarFoto(f: File | undefined) {
+  const u = f ? URL_DA_FOTO.get(f) : undefined;
+  if (u) { URL.revokeObjectURL(u); URL_DA_FOTO.delete(f!); }
+}
+
+/** A foto escolhida, ainda no aparelho: miniatura para conferir e o X para tirar. */
+function MiniaturaDaFoto({ file, onTirar }: { file: File; onTirar: () => void }) {
+  const url = urlDaFoto(file);
+  return (
+    <div style={{ position: "relative", width: 64, height: 64 }}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={file.name} style={{ width: 64, height: 64, objectFit: "cover", borderRadius: 8, border: "1px solid var(--border)", display: "block" }} />
+      <button type="button" onClick={onTirar} aria-label="Tirar esta foto" title="Tirar esta foto"
+        style={{ position: "absolute", top: -8, right: -8, width: 26, height: 26, borderRadius: "50%", border: "2px solid var(--surface)", background: "var(--mh-danger)", color: "var(--mh-surface-1)", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", padding: 0 }}>
+        <X size={13} />
+      </button>
+    </div>
   );
 }
 
@@ -1015,7 +1172,22 @@ function TasksView({ tasks, currentUserId, onOpen }: { tasks: TaskRow[]; current
         </label>
       </div>
       {filtered.length === 0 ? <EmptyState title="Nenhuma tarefa" description="Não conformidades em checklists geram tarefas automaticamente aqui." /> : (
-        <div className="card" style={{ overflowX: "auto" }}>
+        <>
+        <div className="so-celular" style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+          {filtered.map((t) => (
+            <button key={t.id} type="button" className="card" onClick={() => onOpen(t)}
+              style={{ display: "flex", flexDirection: "column", gap: "0.3rem", width: "100%", padding: "0.75rem 0.85rem", textAlign: "left", cursor: "pointer", color: "inherit", font: "inherit" }}>
+              <span style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem", width: "100%" }}>
+                <strong style={{ fontSize: "0.92rem" }}>{t.title}</strong>
+                <Badge tone={CHECKLIST_TASK_STATUS_TONE[t.status]}>{CHECKLIST_TASK_STATUS_LABEL[t.status]}</Badge>
+              </span>
+              <span className="soft" style={{ fontSize: "0.78rem" }}>
+                {[t.checklistName, t.unitName, `aberta ${formatDate(t.createdAt)}`, t.assigneeName ? shortName(t.assigneeName) : null].filter(Boolean).join(" · ")}
+              </span>
+            </button>
+          ))}
+        </div>
+        <div className="card so-desktop" style={{ overflowX: "auto" }}>
           <table className="table"><thead><tr><th>Aberta em</th><th>Checklist</th><th>Item (não conformidade)</th><th>Unidade</th><th>Responsável</th><th>Status</th><th></th></tr></thead>
             <tbody>{filtered.map((t) => (
               <tr key={t.id} style={{ cursor: "pointer" }} onClick={() => onOpen(t)}>
@@ -1030,6 +1202,7 @@ function TasksView({ tasks, currentUserId, onOpen }: { tasks: TaskRow[]; current
             ))}</tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

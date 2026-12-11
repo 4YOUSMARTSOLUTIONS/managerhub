@@ -25,7 +25,12 @@ function isoWeek(d: Date): string {
 
 function atTime(d: Date, runTime: string | null): Date {
   const out = new Date(d);
-  if (runTime) { const [h, m] = runTime.split(":"); out.setHours(Number(h) || 23, Number(m) || 59, 0, 0); }
+  // "18:00" é 18h00: o `|| 59` antigo lia o minuto zero como "sem minuto" e o
+  // prazo virava 18h59 (e a hora zero, 23h)
+  if (runTime) {
+    const [h, m] = runTime.split(":").map((x) => Number.parseInt(x, 10));
+    out.setHours(Number.isFinite(h) ? h : 23, Number.isFinite(m) ? m : 59, 0, 0);
+  }
   else out.setHours(23, 59, 0, 0);
   return out;
 }
