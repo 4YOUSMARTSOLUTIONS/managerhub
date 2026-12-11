@@ -100,7 +100,7 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
   // aderência (LUIZ, 11/12/2026): em dia ÷ quem a função exige. Em dia = com
   // cadastro, não vencido e, na CNH, com a categoria exigida (a vencer ainda vale)
   const emDia = contar((l) => situacao(l) !== "vencido" && situacao(l) !== "sem" && !categoriaAbaixo(l));
-  const aderencia = precisam.length ? Math.round((emDia * 100) / precisam.length) : null;
+  const aderencia = precisam.length ? (emDia * 100) / precisam.length : null;
   const tomDaAderencia = aderencia === null ? "gray" : aderencia >= 95 ? "green" : aderencia >= 80 ? "amber" : "red";
 
   const termo = busca.trim().toLowerCase();
@@ -143,7 +143,7 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
           destaque={TOM_SITUACAO.vence60} onClick={() => alternar("vence60")} acao="Ver os que vencem em 31 a 60 dias" />
         <StatCard label="Sem cadastro" value={n.sem} tone={TOM_SITUACAO.sem} hint="a função exige"
           destaque={TOM_SITUACAO.sem} onClick={() => alternar("sem")} acao="Ver quem está sem cadastro" />
-        <StatCard label="Aderência" value={aderencia === null ? "—" : `${aderencia}%`} tone={tomDaAderencia}
+        <StatCard label="Aderência" value={aderencia === null ? "—" : `${aderencia.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`} tone={tomDaAderencia}
           destaque={tomDaAderencia} hint={`${emDia} de ${precisam.length} em dia`}
           dica={doc === "cnh"
             ? "Quem a função exige e está com a CNH cadastrada, dentro da validade e na categoria exigida. Quem vence em breve ainda conta como em dia."
