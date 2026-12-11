@@ -137,7 +137,7 @@ export function MinhaCnhView({ minha, userId }: { minha: MinhaCnh | null; userId
           </p>
         )}
         <p className="soft" style={{ margin: 0, fontSize: "0.76rem" }}>
-          O arquivo fica guardado só para a Segurança e o departamento pessoal. A CNH precisa ser sua: o CPF é conferido com o do seu cadastro.
+          O arquivo fica guardado em segurança com o departamento pessoal. A CNH precisa ser sua: o CPF é conferido contra CPF do seu cadastro.
         </p>
       </section>
     </div>
