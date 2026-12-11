@@ -25,6 +25,8 @@ export const DESTINOS_DO_BOTAO: { value: string; label: string }[] = [
   // 10/12/2026: a entrevista de absenteísmo e o calendário da empresa
   { value: "/absenteismos?aba=entrevistas", label: "Entrevistas de absenteísmo" },
   { value: "/calendario", label: "Calendário" },
+  // 11/12/2026: o colaborador envia a CNH digital
+  { value: "/minha-cnh", label: "Minha CNH" },
 ];
 
 export type StatusComunicado = "rascunho" | "enviado" | "retirado";
