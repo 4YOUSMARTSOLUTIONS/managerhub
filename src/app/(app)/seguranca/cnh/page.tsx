@@ -23,7 +23,7 @@ export default async function CnhPage({ searchParams }: { searchParams: Promise<
   return (
     <div>
       <PageHeader
-        title="CNH e toxicológico"
+        title="CNH e Toxicológico"
         subtitle="Validade da CNH e do exame toxicológico de quem conduz veículo, com avisos antes de vencer."
       />
       {error || !data ? (

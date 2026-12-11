@@ -25,7 +25,7 @@ export function montarEmailDeDocumento(e: EnvioDeDocumento, appUrl: string): { a
   const assunto = `${icone} ${e.titulo}`;
   const rotuloDoBotao = doColaborador
     ? (e.tipo === "cnh" ? "Abrir Minha CNH" : "Ver o meu exame")
-    : "Abrir CNH e toxicológico";
+    : "Abrir CNH e Toxicológico";
 
   const corpo = `<p style="margin:0 0 6px;font-size:19px;line-height:1.35;font-weight:bold;color:${COR.texto}">${escHtml(e.titulo)}</p>
 <p style="margin:0 0 16px;font-size:14px;color:${COR.texto}">${escHtml(e.corpo)}</p>

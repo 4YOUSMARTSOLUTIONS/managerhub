@@ -168,7 +168,7 @@ export const MODULES: ModuleDef[] = [
   // CNH e toxicológico (LUIZ, 11/12/2026): Segurança, DP e owner/admin veem a
   // empresa e registram; o gestor vê a situação da cadeia (o recorte é do banco,
   // seg_docs_painel). O colaborador vê a própria em /minha-cnh, fora do menu.
-  { key: "seg_cnh", label: "CNH e toxicológico", href: "/seguranca/cnh", group: "g_seguranca", minRole: "seg_docs" },
+  { key: "seg_cnh", label: "CNH e Toxicológico", href: "/seguranca/cnh", group: "g_seguranca", minRole: "seg_docs" },
   { key: "seg_gabaritos", label: "Gabaritos de segurança", href: "/seguranca/gabaritos", group: "g_seguranca" },
 
   // Proprietário e Administrador: o log mostra o de→para de toda alteração da
