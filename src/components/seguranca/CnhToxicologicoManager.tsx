@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { FileText, Pencil } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { ExportButton } from "@/components/ui/ExportButton";
 import { StatCard } from "@/components/ui/StatCard";
 import { Tabs, type Tab } from "@/components/ui/Tabs";
 import { DetailModal } from "@/components/ui/DetailModal";
@@ -167,6 +168,22 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
           </button>
         )}
         <span className="soft" style={{ fontSize: "0.8rem", marginLeft: "auto" }}>{lista.length} {lista.length === 1 ? "pessoa" : "pessoas"}</span>
+        {/* exporta a lista da tela, com os filtros; o número da CNH só para quem gere (o banco já não manda ao gestor) */}
+        <ExportButton
+          label="Exportar para Excel"
+          filename={`${doc === "cnh" ? "cnh" : "toxicologico"}-${hoje}.xlsx`}
+          sheetName={doc === "cnh" ? "CNH" : "Toxicológico"}
+          colunasDeData={doc === "cnh" ? ["Expedição", "Vencimento"] : ["Data do exame", "Vencimento"]}
+          headers={doc === "cnh"
+            ? ["Unidade", "Matrícula", "Colaborador", "Função", "Setor", "Gestor", ...(gere ? ["Número"] : []), "Categoria", "Categoria exigida", "Expedição", "Vencimento", "Situação", "Origem"]
+            : ["Unidade", "Matrícula", "Colaborador", "Função", "Setor", "Gestor", "Data do exame", "Vencimento", "Situação", "Origem"]}
+          rows={lista.map((l) => doc === "cnh"
+            ? [l.unidades, l.matricula, l.nome, l.funcao, l.setor, l.gestor, ...(gere ? [l.cnh?.numero ?? null] : []),
+               l.cnh?.categoria ?? null, l.exige_cnh ? l.categoria_minima : null, l.cnh?.expedicao ?? null, l.cnh?.vencimento ?? null,
+               textoDaSituacao(l, doc, hoje), l.cnh ? ROTULO_ORIGEM[l.cnh.origem] : null]
+            : [l.unidades, l.matricula, l.nome, l.funcao, l.setor, l.gestor, l.toxicologico?.data_exame ?? null, l.toxicologico?.vencimento ?? null,
+               textoDaSituacao(l, doc, hoje), l.toxicologico ? ROTULO_ORIGEM[l.toxicologico.origem] : null])}
+        />
       </div>
 
       {lista.length === 0 ? (
@@ -242,6 +259,20 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
       {linhaAberta && <FichaDaPessoa l={linhaAberta} hoje={hoje} gere={gere} onClose={() => setAberta(null)} />}
     </div>
   );
+}
+
+/** a situação em texto, a mesma da pílula (para a planilha) */
+function textoDaSituacao(l: LinhaDoPainel, doc: Doc, hoje: string): string {
+  const exige = doc === "cnh" ? l.exige_cnh : l.exige_toxicologico;
+  const venc = (doc === "cnh" ? l.cnh : l.toxicologico)?.vencimento ?? null;
+  const s = situacaoDoVencimento(venc, hoje);
+  if (!exige) return "A função não exige";
+  if (s === "sem") return "Sem cadastro";
+  if (s === "vencido") return "Vencido";
+  if (doc === "cnh" && !categoriaAtende(l.cnh?.categoria, l.categoria_minima)) return "Categoria abaixo";
+  const d = diasEntre(hoje, venc!);
+  if (s === "vence30" || s === "vence60") return d === 0 ? "Vence hoje" : `Vence em ${d} ${d === 1 ? "dia" : "dias"}`;
+  return "Em dia";
 }
 
 /** UMA pílula tintada por linha, só para o que pede ação (DESIGN.md) */
