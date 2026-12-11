@@ -1,6 +1,7 @@
 import { getPlatformOpenAI } from "@/lib/platform-integrations";
 import { CATEGORIAS_CNH, dataIso, numeroDaCnh } from "@/lib/seg-documentos";
 import { pngDePixels } from "@/lib/png-simples";
+import { carregarPdfjs } from "@/lib/pdfjs-servidor";
 
 /*
  * Leitura da CNH com IA (LUIZ, 11/12/2026). Módulo de servidor sem "use
@@ -117,7 +118,7 @@ const comparavel = (v: string) =>
  * dentro da função: no topo do módulo ele derruba as actions em produção.
  */
 async function imagensDoPdf(bytes: ArrayBuffer): Promise<Buffer[]> {
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const pdfjs = await carregarPdfjs();
   const doc = await pdfjs.getDocument({ data: new Uint8Array(bytes.slice(0)), useSystemFonts: true, isEvalSupported: false }).promise;
   const saida: Buffer[] = [];
   try {

@@ -468,7 +468,7 @@ export async function parseTorPdf(formData: FormData): Promise<ParseTorResult> {
     if (file.size > 15 * 1024 * 1024) return { ok: false, error: "Arquivo muito grande (máx. 15 MB)." };
 
     const buf = new Uint8Array(await file.arrayBuffer());
-    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const { getDocument } = await (await import("@/lib/pdfjs-servidor")).carregarPdfjs();
     const doc = await getDocument({ data: buf, useSystemFonts: true, isEvalSupported: false }).promise;
 
     const items: TextItem[] = [];
