@@ -236,7 +236,8 @@ function PilulaDaSituacao({ l, doc, hoje }: { l: LinhaDoPainel; doc: Doc; hoje: 
   const d = diasEntre(hoje, venc!);
   if (s === "vence30") return <Badge tone="amber">{d === 0 ? "Vence hoje" : `Vence em ${d} ${d === 1 ? "dia" : "dias"}`}</Badge>;
   if (s === "vence60") return <Badge variant="quiet" tone="amber">{`Vence em ${d} dias`}</Badge>;
-  return <Badge variant="quiet" tone="green">Em dia</Badge>;
+  // "Em dia" pintado de verde como os demais status (pedido do LUIZ, 11/12/2026)
+  return <Badge tone="green">Em dia</Badge>;
 }
 
 // --------------------------------------------------------- ficha da pessoa
