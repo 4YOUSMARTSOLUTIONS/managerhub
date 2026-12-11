@@ -66,13 +66,15 @@ export const ROTULO_SITUACAO: Record<Situacao, string> = {
   valido: "Em dia",
   sem: "Sem cadastro",
 };
+/** cores por criticidade (LUIZ, 11/12/2026): cartões, pílulas da tabela e Minha CNH */
 export const TOM_SITUACAO: Record<Situacao, Tone> = {
-  vencido: "red",
-  vence30: "amber",
+  vencido: "purple",
+  vence30: "red",
   vence60: "amber",
   valido: "green",
-  sem: "gray",
+  sem: "blue",
 };
+export const TOM_CATEGORIA_ABAIXO: Tone = "purple";
 
 /** dias entre duas datas AAAA-MM-DD (b - a), sem fuso */
 export function diasEntre(a: string, b: string): number {

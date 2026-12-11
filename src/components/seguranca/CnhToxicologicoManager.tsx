@@ -12,7 +12,7 @@ import { DetailModal } from "@/components/ui/DetailModal";
 import { DetailSection, Field, FieldGrid } from "@/components/ui/Field";
 import { formatDateTime, shortName } from "@/lib/format";
 import {
-  CATEGORIAS_CNH, CATEGORIAS_MINIMAS, ROTULO_ORIGEM, categoriaAtende, dataBr, diasEntre,
+  CATEGORIAS_CNH, CATEGORIAS_MINIMAS, ROTULO_ORIGEM, TOM_CATEGORIA_ABAIXO, TOM_SITUACAO, categoriaAtende, dataBr, diasEntre,
   situacaoDoVencimento, vencimentoComPrazo, type LinhaDoPainel, type Origem, type Painel, type Situacao,
 } from "@/lib/seg-documentos";
 import {
@@ -120,17 +120,19 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem" }}>
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "0.6rem" }}>
-        <StatCard label={doc === "cnh" ? "Vencidas" : "Vencidos"} value={n.vencido} tone="red"
-          destaque={n.vencido > 0 ? "red" : undefined} onClick={() => alternar("vencido")} acao={`Ver ${nome} vencido`} />
-        <StatCard label="Vencem em até 30 dias" value={n.vence30} tone="amber"
-          destaque={n.vence30 > 0 ? "amber" : undefined} onClick={() => alternar("vence30")} acao="Ver os que vencem em até 30 dias" />
-        <StatCard label="Vencem em 31 a 60 dias" value={n.vence60} tone="amber" onClick={() => alternar("vence60")}
-          acao="Ver os que vencem em 31 a 60 dias" />
-        <StatCard label="Sem cadastro" value={n.sem} tone="gray" hint="a função exige"
-          destaque={n.sem > 0 ? "amber" : undefined} onClick={() => alternar("sem")} acao="Ver quem está sem cadastro" />
+        {/* cores por criticidade (LUIZ, 11/12/2026), sempre pintadas: vencido e
+            categoria abaixo roxo, até 30 dias vermelho, 31 a 60 amarelo, sem cadastro azul */}
+        <StatCard label={doc === "cnh" ? "Vencidas" : "Vencidos"} value={n.vencido} tone={TOM_SITUACAO.vencido}
+          destaque={TOM_SITUACAO.vencido} onClick={() => alternar("vencido")} acao={`Ver ${nome} vencido`} />
+        <StatCard label="Vencem em até 30 dias" value={n.vence30} tone={TOM_SITUACAO.vence30}
+          destaque={TOM_SITUACAO.vence30} onClick={() => alternar("vence30")} acao="Ver os que vencem em até 30 dias" />
+        <StatCard label="Vencem em 31 a 60 dias" value={n.vence60} tone={TOM_SITUACAO.vence60}
+          destaque={TOM_SITUACAO.vence60} onClick={() => alternar("vence60")} acao="Ver os que vencem em 31 a 60 dias" />
+        <StatCard label="Sem cadastro" value={n.sem} tone={TOM_SITUACAO.sem} hint="a função exige"
+          destaque={TOM_SITUACAO.sem} onClick={() => alternar("sem")} acao="Ver quem está sem cadastro" />
         {doc === "cnh" && (
-          <StatCard label="Categoria abaixo" value={n.categoria} tone="purple" hint="da exigida pela função"
-            destaque={n.categoria > 0 ? "purple" : undefined} onClick={() => alternar("categoria")} acao="Ver quem tem categoria abaixo da exigida" />
+          <StatCard label="Categoria abaixo" value={n.categoria} tone={TOM_CATEGORIA_ABAIXO} hint="da exigida pela função"
+            destaque={TOM_CATEGORIA_ABAIXO} onClick={() => alternar("categoria")} acao="Ver quem tem categoria abaixo da exigida" />
         )}
       </div>
 
@@ -230,12 +232,13 @@ function PilulaDaSituacao({ l, doc, hoje }: { l: LinhaDoPainel; doc: Doc; hoje: 
   const venc = (doc === "cnh" ? l.cnh : l.toxicologico)?.vencimento ?? null;
   const s = situacaoDoVencimento(venc, hoje);
   if (!exige) return <Badge variant="quiet" tone="gray">A função não exige</Badge>;
-  if (s === "sem") return <Badge tone="amber">Sem cadastro</Badge>;
-  if (s === "vencido") return <Badge tone="red">Vencido</Badge>;
-  if (doc === "cnh" && !categoriaAtende(l.cnh?.categoria, l.categoria_minima)) return <Badge tone="purple">Categoria abaixo</Badge>;
+  // as mesmas cores dos cartões
+  if (s === "sem") return <Badge tone={TOM_SITUACAO.sem}>Sem cadastro</Badge>;
+  if (s === "vencido") return <Badge tone={TOM_SITUACAO.vencido}>Vencido</Badge>;
+  if (doc === "cnh" && !categoriaAtende(l.cnh?.categoria, l.categoria_minima)) return <Badge tone={TOM_CATEGORIA_ABAIXO}>Categoria abaixo</Badge>;
   const d = diasEntre(hoje, venc!);
-  if (s === "vence30") return <Badge tone="amber">{d === 0 ? "Vence hoje" : `Vence em ${d} ${d === 1 ? "dia" : "dias"}`}</Badge>;
-  if (s === "vence60") return <Badge variant="quiet" tone="amber">{`Vence em ${d} dias`}</Badge>;
+  if (s === "vence30") return <Badge tone={TOM_SITUACAO.vence30}>{d === 0 ? "Vence hoje" : `Vence em ${d} ${d === 1 ? "dia" : "dias"}`}</Badge>;
+  if (s === "vence60") return <Badge tone={TOM_SITUACAO.vence60}>{`Vence em ${d} dias`}</Badge>;
   // "Em dia" pintado de verde como os demais status (pedido do LUIZ, 11/12/2026)
   return <Badge tone="green">Em dia</Badge>;
 }
