@@ -261,7 +261,7 @@ export function AbsenceTypesManager({
               Conta como absenteísmo no indicador
             </label>
             <label style={{ display: "flex", gap: "0.4rem", alignItems: "center", fontSize: "0.82rem" }}
-              title="No retorno do colaborador, o gestor faz a Entrevista de absenteísmo no sistema da AMBEV e marca no Manager HUB">
+              title="No retorno do colaborador, o gestor faz a Entrevista de absenteísmo no sistema da AMBEV e marca no Manager HUB. Atestado em horas não gera entrevista.">
               <input
                 type="checkbox" className="mh-switch" role="switch" checked={rascunho.exigeEntrevista}
                 onChange={(e) => setRascunho((r) => (r ? { ...r, exigeEntrevista: e.target.checked } : r))}
