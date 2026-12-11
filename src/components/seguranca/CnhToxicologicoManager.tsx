@@ -122,6 +122,11 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: "0.6rem" }}>
         {/* cores por criticidade (LUIZ, 11/12/2026), sempre pintadas: vencido e
             categoria abaixo roxo, até 30 dias vermelho, 31 a 60 amarelo, sem cadastro azul */}
+        {/* Categoria abaixo primeiro (LUIZ, 11/12/2026) */}
+        {doc === "cnh" && (
+          <StatCard label="Categoria abaixo" value={n.categoria} tone={TOM_CATEGORIA_ABAIXO} hint="da exigida pela função"
+            destaque={TOM_CATEGORIA_ABAIXO} onClick={() => alternar("categoria")} acao="Ver quem tem categoria abaixo da exigida" />
+        )}
         <StatCard label={doc === "cnh" ? "Vencidas" : "Vencidos"} value={n.vencido} tone={TOM_SITUACAO.vencido}
           destaque={TOM_SITUACAO.vencido} onClick={() => alternar("vencido")} acao={`Ver ${nome} vencido`} />
         <StatCard label="Vencem em até 30 dias" value={n.vence30} tone={TOM_SITUACAO.vence30}
@@ -130,10 +135,6 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
           destaque={TOM_SITUACAO.vence60} onClick={() => alternar("vence60")} acao="Ver os que vencem em 31 a 60 dias" />
         <StatCard label="Sem cadastro" value={n.sem} tone={TOM_SITUACAO.sem} hint="a função exige"
           destaque={TOM_SITUACAO.sem} onClick={() => alternar("sem")} acao="Ver quem está sem cadastro" />
-        {doc === "cnh" && (
-          <StatCard label="Categoria abaixo" value={n.categoria} tone={TOM_CATEGORIA_ABAIXO} hint="da exigida pela função"
-            destaque={TOM_CATEGORIA_ABAIXO} onClick={() => alternar("categoria")} acao="Ver quem tem categoria abaixo da exigida" />
-        )}
       </div>
 
       <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap", alignItems: "center" }}>
