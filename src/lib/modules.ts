@@ -24,7 +24,7 @@ export type ModuleKey =
   | "cinco_s" | "padroes"
   | "portaria" | "multas_avarias"
   | "seg_piramide" | "seg_acidentes" | "seg_relatos" | "seg_epis"
-  | "seg_blitz" | "seg_gabaritos";
+  | "seg_blitz" | "seg_gabaritos" | "seg_cnh";
 
 export type GroupKey = "g_reunioes" | "g_rotina" | "g_pessoas" | "g_ferramentas" | "g_sdpo" | "g_seguranca";
 
@@ -42,7 +42,8 @@ export type ModuleDef = {
   // Nenhum dos tokens antigos servia: `team_lead` esconderia o módulo de quem
   // aprova, e `manager` esconderia de quem lança.
   // `tamanhos` (LUIZ, 04/12/2026): gestor ou acima, DP e Equipe de Segurança.
-  minRole?: "team_lead" | "team_lead_hr" | "tamanhos" | "manager" | "admin" | "owner" | "super";
+  // `seg_docs` (LUIZ, 11/12/2026): CNH e toxicológico, o mesmo público de Tamanhos.
+  minRole?: "team_lead" | "team_lead_hr" | "tamanhos" | "seg_docs" | "manager" | "admin" | "owner" | "super";
 };
 
 export const MODULE_GROUPS: { key: GroupKey; label: string }[] = [
@@ -163,6 +164,10 @@ export const MODULES: ModuleDef[] = [
   { key: "seg_relatos", label: "Relatos", href: "/seguranca/relatos", group: "g_seguranca" },
   { key: "seg_epis", label: "Gestão de EPIs", href: "/seguranca/epis", group: "g_seguranca" },
   { key: "seg_blitz", label: "Blitz de trajeto", href: "/seguranca/blitz", group: "g_seguranca" },
+  // CNH e toxicológico (LUIZ, 11/12/2026): Segurança, DP e owner/admin veem a
+  // empresa e registram; o gestor vê a situação da cadeia (o recorte é do banco,
+  // seg_docs_painel). O colaborador vê a própria em /minha-cnh, fora do menu.
+  { key: "seg_cnh", label: "CNH e toxicológico", href: "/seguranca/cnh", group: "g_seguranca", minRole: "seg_docs" },
   { key: "seg_gabaritos", label: "Gabaritos de segurança", href: "/seguranca/gabaritos", group: "g_seguranca" },
 
   // Proprietário e Administrador: o log mostra o de→para de toda alteração da
@@ -244,6 +249,7 @@ export function permitidoPeloPapel(m: ModuleDef, p: { role: string; isHr: boolea
     // Tamanhos: a empresa para DP, Equipe de Segurança e Gerencial; a cadeia para
     // o gestor (o recorte é da página). A Área de Gente não entrou no público
     case "tamanhos": return canLeadTeam || p.isHr || p.isSeguranca === true;
+    case "seg_docs": return canLeadTeam || p.isHr || p.isSeguranca === true;
     case "manager": return canManage;
     case "admin": return canAdmin;
     // super admin de plataforma entra na empresa já como "owner" (requireContext)

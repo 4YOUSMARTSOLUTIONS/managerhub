@@ -2663,6 +2663,22 @@ export type Database = {
       calendario_excluir: { Args: { p_id: string }; Returns: undefined }
       calendario_pode_cadastrar: { Args: { p_tenant: string }; Returns: boolean }
       checklist_pode_criar: { Args: { p_tenant: string }; Returns: boolean }
+      // CNH e toxicológico (LUIZ, 11/12/2026): tabelas sem grant, tudo por estas RPCs
+      seg_docs_pode_gerir: { Args: { p_tenant: string }; Returns: boolean }
+      seg_docs_painel: { Args: { p_tenant: string; p_unit_ids?: string[] | null }; Returns: Json }
+      seg_doc_minha: { Args: { p_tenant: string }; Returns: Json }
+      seg_cnh_salvar: { Args: { p_tenant: string; p_user: string; p_numero: string | null; p_categoria: string | null; p_expedicao: string | null; p_vencimento: string }; Returns: undefined }
+      seg_toxicologico_salvar: { Args: { p_tenant: string; p_user: string; p_data_exame: string | null; p_vencimento: string | null }; Returns: undefined }
+      seg_docs_historico_da_pessoa: { Args: { p_tenant: string; p_user: string }; Returns: Json }
+      seg_doc_funcoes_listar: { Args: { p_tenant: string }; Returns: Json }
+      seg_doc_funcao_salvar: { Args: { p_tenant: string; p_funcao: string; p_exige_cnh: boolean; p_categoria_minima: string | null; p_exige_toxicologico: boolean }; Returns: undefined }
+      seg_docs_avisos_ligar: { Args: { p_tenant: string; p_ligado: boolean }; Returns: undefined }
+      seg_cnh_importar: { Args: { p_tenant: string; p_linhas: Json; p_simular: boolean }; Returns: Json }
+      seg_cnh_envio_registrar: { Args: { p_tenant: string; p_user: string; p_arquivo: string; p_arquivo_nome: string; p_lido: Json; p_status: string; p_motivo: string | null; p_numero: string | null; p_categoria: string | null; p_expedicao: string | null; p_vencimento: string | null }; Returns: string }
+      seg_cnh_envios_para_conferir: { Args: { p_tenant: string }; Returns: Json }
+      seg_cnh_envio_resolver: { Args: { p_envio: string; p_aplicar: boolean; p_numero: string | null; p_categoria: string | null; p_expedicao: string | null; p_vencimento: string | null; p_motivo: string | null }; Returns: undefined }
+      seg_cnh_envio_arquivo: { Args: { p_envio: string }; Returns: string | null }
+      seg_docs_pegar: { Args: { p_segredo: string }; Returns: Json }
       reuniao_no_calendario: { Args: { p_series: string; p_ligado: boolean }; Returns: undefined }
       perfil_publico_salvar: { Args: { p_tenant: string; p_ramal: string; p_sobre: string }; Returns: undefined }
       feed_pagina_da_pessoa: { Args: { p_tenant: string; p_user: string; p_filtro: string; p_antes: string | null; p_limite: number }; Returns: Json }

@@ -14,6 +14,8 @@ import { TamanhosDialog } from "@/components/TamanhosDialog";
 import { EditorDoPerfilPublico } from "@/components/pessoas/EditorDoPerfilPublico";
 import { linkDoPerfil } from "@/lib/pessoas";
 import { changeOwnPassword, getOwnProfile, removeOwnAvatar, updateOwnAvatar, type OwnProfile } from "@/lib/actions/profile";
+import { getMinhaCnh, type MinhaCnh } from "@/lib/actions/seg-documentos";
+import { dataBr, situacaoDoVencimento, vencimentoComPrazo, ROTULO_SITUACAO, TOM_SITUACAO } from "@/lib/seg-documentos";
 import { initialActionState } from "@/lib/actions/types";
 import { AVATAR_MIMES } from "@/lib/avatar";
 import { ROLE } from "@/lib/constants";
@@ -56,10 +58,13 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
   const [carregando, setCarregando] = useState(true);
   // tamanhos de uniforme e EPI (LUIZ, 04/12/2026): botão no cabeçalho, não no menu
   const [tamanhos, setTamanhos] = useState(false);
+  // CNH e toxicológico (LUIZ, 11/12/2026): o resumo aqui, o envio em /minha-cnh
+  const [cnh, setCnh] = useState<MinhaCnh | null>(null);
 
   useEffect(() => {
     let vivo = true;
     getOwnProfile().then((r) => { if (vivo) { setP(r); setCarregando(false); } });
+    void getMinhaCnh().then((r) => { if (vivo) setCnh(r); });
     return () => { vivo = false; };
   }, []);
 
@@ -120,6 +125,10 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
                 </div>
               </section>
 
+              {cnh && (cnh.exige_cnh || cnh.exige_toxicologico || cnh.cnh || cnh.toxicologico) && (
+                <ResumoDaCnh m={cnh} onAbrir={onClose} />
+              )}
+
               <section style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
                   <p style={sectionTitle}>Para os colegas</p>
@@ -149,6 +158,39 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
         acima dele (70): Esc fecha primeiro a de tamanhos */}
     {tamanhos && <TamanhosDialog zIndex={80} onClose={() => setTamanhos(false)} />}
     </>
+  );
+}
+
+/** Minha CNH: a situação em uma linha e o caminho para atualizar. */
+function ResumoDaCnh({ m, onAbrir }: { m: MinhaCnh; onAbrir: () => void }) {
+  const sCnh = situacaoDoVencimento(m.cnh?.vencimento, m.hoje);
+  const sToxi = situacaoDoVencimento(m.toxicologico?.vencimento, m.hoje);
+  return (
+    <section style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
+        <p style={sectionTitle}>Minha CNH</p>
+        <span style={{ flex: 1 }} />
+        <Link href="/minha-cnh" onClick={onAbrir} style={{ fontSize: "0.8rem", color: "var(--mh-primary-500)" }}>
+          Ver e atualizar
+        </Link>
+      </div>
+      <div style={grid}>
+        <Field label="CNH">
+          <span style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+            <Badge tone={TOM_SITUACAO[sCnh]}>{sCnh === "valido" ? "Em dia" : ROTULO_SITUACAO[sCnh]}</Badge>
+            {m.cnh?.vencimento ? <span className="soft" style={{ fontSize: "0.8rem" }}>{vencimentoComPrazo(m.cnh.vencimento, m.hoje)}</span> : null}
+          </span>
+        </Field>
+        {(m.exige_toxicologico || m.toxicologico) && (
+          <Field label="Exame toxicológico">
+            <span style={{ display: "inline-flex", gap: "0.4rem", alignItems: "center", flexWrap: "wrap" }}>
+              <Badge tone={TOM_SITUACAO[sToxi]}>{sToxi === "valido" ? "Em dia" : ROTULO_SITUACAO[sToxi]}</Badge>
+              {m.toxicologico?.vencimento ? <span className="soft" style={{ fontSize: "0.8rem" }}>{dataBr(m.toxicologico.vencimento)}</span> : null}
+            </span>
+          </Field>
+        )}
+      </div>
+    </section>
   );
 }
 

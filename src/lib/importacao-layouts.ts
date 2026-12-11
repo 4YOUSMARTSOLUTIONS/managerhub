@@ -1,3 +1,4 @@
+import { dataIso } from "@/lib/seg-documentos";
 /**
  * Formatos de arquivo aceitos na importação de colaboradores.
  *
@@ -19,7 +20,13 @@
  */
 
 export type LinhaModelo = Record<string, string>;
-export type LinhaLida = { data: LinhaModelo; dismissed: boolean };
+/**
+ * `cnh`: só no arquivo do Domínio, quando o relatório traz as colunas da CNH
+ * (LUIZ, 11/12/2026). Não vai para a importação de colaboradores: segue à parte
+ * para `seg_cnh_importar`, que só grava o que for mais novo que o do sistema.
+ */
+export type CnhDaLinha = { numero: string; categoria: string; expedicao: string | null; vencimento: string | null };
+export type LinhaLida = { data: LinhaModelo; dismissed: boolean; cnh?: CnhDaLinha };
 
 export type ConfigImportacao = {
   /** código de empresa do Domínio ("Cód Emp") → nome da unidade */
@@ -134,6 +141,11 @@ const DOMINIO = {
   // o sindicato decide a regra de início das férias (LUIZ, 09/12/2026); opcional
   sindicatoCodigo: "cod sind",
   sindicato: "sindicato",
+  // CNH (LUIZ, 11/12/2026); opcionais: sem elas, a CNH só não é atualizada
+  cnhNumero: "cnh",
+  cnhCategoria: "categoria",
+  cnhExpedicao: "expedicao cnh",
+  cnhVencimento: "vencimento",
 } as const;
 
 /** sem elas o arquivo não serve: o Domínio mudou o relatório, ou é outro relatório */
@@ -146,6 +158,7 @@ const ROTULO_DOMINIO: Record<keyof typeof DOMINIO, string> = {
   cargo: "Nome cargo", setor: "Descrição Dpto", cpf: "CPF", nascimento: "Data nascimento",
   sexo: "Sexo", demissao: "Data Demissão", telefone: "Telefone", celular: "Celular", email: "Email",
   sindicatoCodigo: "Cód Sind", sindicato: "Sindicato",
+  cnhNumero: "CNH", cnhCategoria: "Categoria", cnhExpedicao: "Expedição CNH", cnhVencimento: "Vencimento",
 };
 
 export function ehArquivoDoDominio(cabecalhos: string[]): boolean {
@@ -224,7 +237,12 @@ function lerDominio(aoa: unknown[][], config: ConfigImportacao): Leitura {
     if (demissao) data.dismissed_at = demissao;
     // vazio não mexe em nada no banco: não mandar a chave é o mesmo que vazio
     for (const k of Object.keys(data)) if (data[k] === "") delete data[k];
-    linhas.push({ data, dismissed: !!demissao });
+    const cnhNumero = v(r, "cnhNumero");
+    const cnhVencimento = dataIso(v(r, "cnhVencimento"));
+    const cnh: CnhDaLinha | undefined = cnhNumero || cnhVencimento
+      ? { numero: cnhNumero, categoria: v(r, "cnhCategoria").toUpperCase(), expedicao: dataIso(v(r, "cnhExpedicao")), vencimento: cnhVencimento }
+      : undefined;
+    linhas.push({ data, dismissed: !!demissao, ...(cnh ? { cnh } : {}) });
   }
 
   const erros = semUnidade.size > 0

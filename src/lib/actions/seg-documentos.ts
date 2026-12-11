@@ -1,0 +1,345 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { actionContext, actionContextLeitura } from "./context";
+import { createServiceClient } from "@/lib/supabase/admin";
+import { arquivoDoFormulario } from "@/lib/receber-arquivos";
+import { lerCnhNaOpenAI, MIMES_LEITURA_CNH } from "@/lib/cnh-ia";
+import { dataIso, diasEntre, numeroDaCnhValido, type CategoriaMinima } from "@/lib/seg-documentos";
+
+/**
+ * CNH e toxicológico (LUIZ, 11/12/2026). Tudo pelas RPCs seg_* (as tabelas não
+ * têm grant): quem gere (Segurança, DP, owner/admin) registra e configura; o
+ * gestor só lê a cadeia; o colaborador vê a própria e envia o PDF da CNH.
+ */
+
+const BUCKET = "seg-documentos";
+const TAMANHO_MAX = 10 * 1024 * 1024;
+const mensagem = (e: unknown) => (e instanceof Error ? e.message : "Algo deu errado. Tente de novo.");
+const dataOuNulo = (v: string | null | undefined) => (v ? dataIso(v) : null);
+
+function revalidar() {
+  revalidatePath("/seguranca/cnh");
+  revalidatePath("/minha-cnh");
+}
+
+// ----------------------------------------------------------------- registro
+
+export async function salvarCnh(input: {
+  userId: string; numero: string; categoria: string; expedicao: string; vencimento: string;
+}): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContext();
+    const vencimento = dataOuNulo(input.vencimento);
+    if (!vencimento) return { error: "Informe o vencimento da CNH." };
+    const { error } = await supabase.rpc("seg_cnh_salvar", {
+      p_tenant: tenantId, p_user: input.userId, p_numero: input.numero.trim() || null,
+      p_categoria: input.categoria.trim() || null, p_expedicao: dataOuNulo(input.expedicao), p_vencimento: vencimento,
+    });
+    if (error) return { error: error.message };
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+export async function salvarToxicologico(input: {
+  userId: string; dataExame: string; vencimento: string;
+}): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContext();
+    const dataExame = dataOuNulo(input.dataExame);
+    const vencimento = dataOuNulo(input.vencimento);
+    if (!dataExame && !vencimento) return { error: "Informe a data do exame ou o vencimento." };
+    const { error } = await supabase.rpc("seg_toxicologico_salvar", {
+      p_tenant: tenantId, p_user: input.userId, p_data_exame: dataExame, p_vencimento: vencimento,
+    });
+    if (error) return { error: error.message };
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+export type ItemDoHistorico = {
+  tipo: "cnh" | "toxicologico";
+  antes: Record<string, string | null> | null;
+  depois: Record<string, string | null> | null;
+  origem: string;
+  por: string | null;
+  em: string;
+};
+
+export async function historicoDaPessoa(userId: string): Promise<{ data?: ItemDoHistorico[]; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContextLeitura();
+    const { data, error } = await supabase.rpc("seg_docs_historico_da_pessoa", { p_tenant: tenantId, p_user: userId });
+    if (error) return { error: error.message };
+    return { data: (data ?? []) as unknown as ItemDoHistorico[] };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+// --------------------------------------------------------------- parâmetros
+
+export type FuncaoDoParametro = {
+  funcao: string;
+  ativos: number;
+  exige_cnh: boolean;
+  categoria_minima: CategoriaMinima | null;
+  exige_toxicologico: boolean;
+};
+
+export async function listarFuncoes(): Promise<{ data?: FuncaoDoParametro[]; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContextLeitura();
+    const { data, error } = await supabase.rpc("seg_doc_funcoes_listar", { p_tenant: tenantId });
+    if (error) return { error: error.message };
+    return { data: (data ?? []) as unknown as FuncaoDoParametro[] };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+export async function salvarFuncao(input: {
+  funcao: string; exigeCnh: boolean; categoriaMinima: string | null; exigeToxicologico: boolean;
+}): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContext();
+    const { error } = await supabase.rpc("seg_doc_funcao_salvar", {
+      p_tenant: tenantId, p_funcao: input.funcao, p_exige_cnh: input.exigeCnh,
+      p_categoria_minima: input.exigeCnh ? input.categoriaMinima : null, p_exige_toxicologico: input.exigeToxicologico,
+    });
+    if (error) return { error: error.message };
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+export async function ligarAvisos(ligado: boolean): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContext();
+    const { error } = await supabase.rpc("seg_docs_avisos_ligar", { p_tenant: tenantId, p_ligado: ligado });
+    if (error) return { error: error.message };
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+// ------------------------------------------------------- envios do colaborador
+
+export type EnvioParaConferir = {
+  id: string;
+  user_id: string;
+  nome: string;
+  matricula: string | null;
+  arquivo_nome: string | null;
+  lido: LidoGuardado | null;
+  motivo: string | null;
+  criado_em: string;
+  atual: { numero: string | null; categoria: string | null; expedicao: string | null; vencimento: string | null } | null;
+};
+
+/** o que a leitura guardou (o CPF não: só se conferiu ou não) */
+export type LidoGuardado = {
+  nome: string | null;
+  numero: string | null;
+  categoria: string | null;
+  validade: string | null;
+  emissao: string | null;
+  cpf_confere: boolean | null;
+  incertos: string[];
+};
+
+export async function enviosParaConferir(): Promise<{ data?: EnvioParaConferir[]; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContextLeitura();
+    const { data, error } = await supabase.rpc("seg_cnh_envios_para_conferir", { p_tenant: tenantId });
+    if (error) return { error: error.message };
+    return { data: (data ?? []) as unknown as EnvioParaConferir[] };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+export async function resolverEnvio(input: {
+  envioId: string; aplicar: boolean; numero: string; categoria: string; expedicao: string; vencimento: string; motivo: string;
+}): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase } = await actionContext();
+    const { error } = await supabase.rpc("seg_cnh_envio_resolver", {
+      p_envio: input.envioId, p_aplicar: input.aplicar,
+      p_numero: input.numero.trim() || null, p_categoria: input.categoria.trim() || null,
+      p_expedicao: dataOuNulo(input.expedicao), p_vencimento: dataOuNulo(input.vencimento),
+      p_motivo: input.motivo.trim() || null,
+    });
+    if (error) return { error: error.message };
+    revalidar();
+    return { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+/** endereço assinado (5 min) do arquivo de um envio: a RPC confere quem gere ou o dono */
+export async function urlDoArquivoDoEnvio(envioId: string): Promise<{ url?: string; error?: string }> {
+  try {
+    const { supabase } = await actionContextLeitura();
+    const { data: caminho, error } = await supabase.rpc("seg_cnh_envio_arquivo", { p_envio: envioId });
+    if (error) return { error: error.message };
+    if (!caminho) return { error: "Arquivo não encontrado." };
+    const { data, error: e2 } = await createServiceClient().storage.from(BUCKET).createSignedUrl(caminho as string, 300);
+    if (e2 || !data) return { error: "Não foi possível abrir o arquivo." };
+    return { url: data.signedUrl };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+// ------------------------------------------------------------------ Minha CNH
+
+export type MinhaCnh = {
+  hoje: string;
+  funcao: string | null;
+  exige_cnh: boolean;
+  categoria_minima: CategoriaMinima | null;
+  exige_toxicologico: boolean;
+  cnh: { numero: string | null; categoria: string | null; expedicao: string | null; vencimento: string | null; origem: string; atualizado_em: string } | null;
+  toxicologico: { data_exame: string | null; vencimento: string; origem: string; atualizado_em: string } | null;
+  ultimo_envio: { status: "aplicado" | "conferencia" | "recusado"; motivo: string | null; criado_em: string; resolvido_em: string | null } | null;
+};
+
+export async function getMinhaCnh(): Promise<MinhaCnh | null> {
+  try {
+    const { supabase, tenantId } = await actionContextLeitura();
+    const { data } = await supabase.rpc("seg_doc_minha", { p_tenant: tenantId });
+    return (data ?? null) as unknown as MinhaCnh | null;
+  } catch {
+    return null;
+  }
+}
+
+export type ResultadoDoEnvio = {
+  status?: "aplicado" | "conferencia";
+  /** o que mandou para a conferência, em linguagem de gente */
+  motivos?: string[];
+  vencida?: boolean;
+  error?: string;
+};
+
+/**
+ * O colaborador manda o PDF da CNH digital (ou a foto). A IA lê com três
+ * leitores; entra sozinho só quando o CPF da CNH é o do cadastro, o número
+ * fecha os dígitos verificadores e categoria e validade foram confirmadas. O
+ * resto vai para a conferência da Segurança, com o arquivo.
+ */
+export async function enviarMinhaCnh(fd: FormData): Promise<ResultadoDoEnvio> {
+  try {
+    const ctx = await actionContext();
+    const arquivo = await arquivoDoFormulario(fd, "arquivo", ctx.userId);
+    if (!arquivo || arquivo.size === 0) return { error: "Escolha o PDF da CNH digital." };
+    if (arquivo.size > TAMANHO_MAX) return { error: "O arquivo passa de 10 MB." };
+    const tipo = arquivo.type || (/\.pdf$/i.test(arquivo.name) ? "application/pdf" : "");
+    if (!MIMES_LEITURA_CNH.includes(tipo)) return { error: "Envie o PDF exportado do app CNH do Brasil (ou uma foto JPG ou PNG da CNH)." };
+    const bytes = await arquivo.arrayBuffer();
+
+    const leitura = await lerCnhNaOpenAI({ bytes, tipo, nome: arquivo.name });
+    const lida = leitura.data ?? null;
+    if (lida?.ehCnh === false) {
+      return { error: "O arquivo enviado não parece ser uma CNH. No app CNH do Brasil, exporte a sua CNH em PDF e envie aqui." };
+    }
+
+    const [{ data: pessoal }, { data: minha }] = await Promise.all([
+      ctx.supabase.rpc("meu_perfil_pessoal").maybeSingle(),
+      ctx.supabase.rpc("seg_doc_minha", { p_tenant: ctx.tenantId }),
+    ]);
+    const cpfDoCadastro = (pessoal?.cpf ?? "").replace(/\D/g, "");
+    if (lida?.cpf && cpfDoCadastro && lida.cpf !== cpfDoCadastro) {
+      return { error: "O CPF desta CNH não é o seu. Envie a sua própria CNH." };
+    }
+    const atual = (minha as unknown as MinhaCnh | null)?.cnh ?? null;
+    const hoje = (minha as unknown as MinhaCnh | null)?.hoje ?? new Date().toISOString().slice(0, 10);
+
+    const motivos: string[] = [];
+    if (!lida) {
+      motivos.push("a leitura automática não funcionou agora");
+    } else {
+      if (!lida.cpf) motivos.push("o CPF não foi lido com certeza");
+      else if (!cpfDoCadastro) motivos.push("o seu cadastro está sem CPF para comparar");
+      if (!lida.numero || !numeroDaCnhValido(lida.numero)) motivos.push("o número de registro não foi confirmado");
+      if (!lida.categoria) motivos.push("a categoria não foi confirmada");
+      if (!lida.validade) motivos.push("a validade não foi confirmada");
+      if (lida.validade && atual?.vencimento && lida.validade < atual.vencimento) {
+        motivos.push("a validade é anterior à que já está cadastrada");
+      }
+      if (lida.emissao && lida.validade && lida.emissao > lida.validade) motivos.push("a emissão está depois da validade");
+    }
+    const status: "aplicado" | "conferencia" = motivos.length > 0 ? "conferencia" : "aplicado";
+
+    // o arquivo fica guardado nos dois casos: na conferência a Segurança abre ele
+    const ext = tipo === "application/pdf" ? "pdf" : tipo.split("/")[1] ?? "jpg";
+    const caminho = `${ctx.tenantId}/${ctx.userId}/${crypto.randomUUID()}.${ext}`;
+    const admin = createServiceClient();
+    const { error: erroUpload } = await admin.storage.from(BUCKET).upload(caminho, new Uint8Array(bytes), { contentType: tipo });
+    if (erroUpload) return { error: "Não foi possível guardar o arquivo. Tente de novo." };
+
+    const guardado: LidoGuardado | null = lida
+      ? {
+          nome: lida.nome, numero: lida.numero, categoria: lida.categoria, validade: lida.validade, emissao: lida.emissao,
+          cpf_confere: lida.cpf && cpfDoCadastro ? lida.cpf === cpfDoCadastro : null, incertos: lida.incertos,
+        }
+      : null;
+    const { error } = await admin.rpc("seg_cnh_envio_registrar", {
+      p_tenant: ctx.tenantId, p_user: ctx.userId, p_arquivo: caminho, p_arquivo_nome: arquivo.name.slice(0, 120),
+      p_lido: guardado as unknown as never, p_status: status,
+      p_motivo: motivos.length ? `Para conferir: ${motivos.join("; ")}.` : null,
+      p_numero: lida?.numero ?? null, p_categoria: lida?.categoria ?? null,
+      p_expedicao: lida?.emissao ?? null, p_vencimento: lida?.validade ?? null,
+    });
+    if (error) {
+      await admin.storage.from(BUCKET).remove([caminho]);
+      return { error: error.message };
+    }
+    revalidar();
+    return {
+      status, motivos,
+      vencida: status === "aplicado" && !!lida?.validade && diasEntre(hoje, lida.validade) < 0,
+    };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+// --------------------------------------------------------------- importação
+
+export type LinhaDeCnhImportada = {
+  unidade: string; matricula: string; numero: string; categoria: string; expedicao: string | null; vencimento: string | null;
+};
+export type ResultadoDaImportacaoDeCnh = {
+  novas: number; atualizadas: number; iguais: number; mantidas: number; sem_vinculo: number; invalidas: number;
+};
+
+/** as CNHs do arquivo do Domínio, depois da importação dos colaboradores (ou na prévia, com simular) */
+export async function importarCnhDoDominio(
+  linhas: LinhaDeCnhImportada[], simular: boolean,
+): Promise<{ data?: ResultadoDaImportacaoDeCnh; error?: string }> {
+  try {
+    const { supabase, tenantId } = simular ? await actionContextLeitura() : await actionContext();
+    if (linhas.length === 0) return { data: { novas: 0, atualizadas: 0, iguais: 0, mantidas: 0, sem_vinculo: 0, invalidas: 0 } };
+    const { data, error } = await supabase.rpc("seg_cnh_importar", {
+      p_tenant: tenantId, p_linhas: linhas as unknown as never, p_simular: simular,
+    });
+    if (error) return { error: error.message };
+    if (!simular) revalidar();
+    return { data: data as unknown as ResultadoDaImportacaoDeCnh };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}

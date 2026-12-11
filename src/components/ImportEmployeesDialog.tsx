@@ -9,6 +9,7 @@ import {
   type ImportSummary, type PendenteImportacao,
 } from "@/lib/actions/employees";
 import { lembrarRegras } from "@/lib/actions/importacao";
+import { importarCnhDoDominio, type LinhaDeCnhImportada, type ResultadoDaImportacaoDeCnh } from "@/lib/actions/seg-documentos";
 import { lerPlanilhaDeColaboradores, NOME_DO_FORMATO, type FormatoArquivo, type LinhaLida } from "@/lib/importacao-layouts";
 import { shortName } from "@/lib/format";
 import {
@@ -140,6 +141,9 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
   const [lembrar, setLembrar] = useState(true);
   // a prévia vale para as escolhas do momento em que rodou
   const [conferido, setConferido] = useState(true);
+  // CNH do arquivo do Domínio (LUIZ, 11/12/2026): à parte dos colaboradores
+  const [cnhs, setCnhs] = useState<LinhaDeCnhImportada[]>([]);
+  const [previaCnh, setPreviaCnh] = useState<ResultadoDaImportacaoDeCnh | null>(null);
   const router = useRouter();
 
   // "Apenas ativos" NÃO joga mais a linha fora. Jogar fora era o que engolia a
@@ -252,11 +256,13 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
     const XLSX = await loadXlsx();
     setParseError(""); setSummary(null); setParsed([]); setFileName(""); setAnalise(null);
     setErrosDaLeitura([]); setAntigos(0); setAusentes([]); setItens([]); setEscolhas({}); setConferido(true);
+    setCnhs([]); setPreviaCnh(null);
     setReading(true);
     // dá um respiro ao navegador para pintar o "Lendo a planilha…" antes de travar na leitura
     await new Promise((r) => setTimeout(r, 0));
     let lidas: LinhaLida[] = [];
     let doDominio = false;
+    let cnhsLidas: LinhaDeCnhImportada[] = [];
     try {
       const buf = await file.arrayBuffer();
       // datas pelo número de série, sem fuso (ver matrizDaPlanilha)
@@ -281,6 +287,12 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
           .filter((a) => a.codigo && !a.unidades.some((u) => noArquivo.has(chaveDeVinculo(u, a.codigo ?? ""))))
           .map((a) => ({ nome: a.nome, codigo: a.codigo ?? "", unidade: a.unidades.join("; ") })));
       }
+      if (doDominio) {
+        cnhsLidas = out.filter((l) => l.cnh && !l.dismissed).map((l) => ({
+          unidade: l.data.unit ?? "", matricula: l.data.employee_code ?? "", ...l.cnh!,
+        }));
+        setCnhs(cnhsLidas);
+      }
       setFormato(leitura.formato);
       setErrosDaLeitura(leitura.erros);
       setParsed(out); setIgnored(leitura.ignoradas); setFileName(file.name);
@@ -294,6 +306,8 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
     // precisa ser refeita quando a caixa muda
     if (!lidas.length) return;
     const linhas = lidas.map((p) => p.data);
+    // a prévia da CNH corre junto: só lê, não grava
+    if (cnhsLidas.length) void importarCnhDoDominio(cnhsLidas, true).then((r) => setPreviaCnh(r.data ?? null));
     const primeira = await analisar(linhas);
     if (doDominio && contexto) {
       const novos = montarItens(primeira, linhas, contexto);
@@ -325,6 +339,14 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
       setProgress(`Importando ${Math.min(i + part.length, comDatas.length)} de ${comDatas.length}…`);
       somar(agg, await importEmployees(part, password));
     }
+    // CNH: depois dos colaboradores (a pessoa nova já existe); nunca volta atrás
+    let cnhAtualizadas = 0;
+    if (formato === "dominio" && cnhs.length) {
+      setProgress("Atualizando as CNHs…");
+      const rc = await importarCnhDoDominio(cnhs, false);
+      if (rc.error) toast.warning(`As CNHs não foram atualizadas: ${rc.error}`);
+      else cnhAtualizadas = (rc.data?.novas ?? 0) + (rc.data?.atualizadas ?? 0);
+    }
     setImporting(false); setProgress("");
     if (formato === "dominio" && lembrar && contexto && agg.errors.length === 0) {
       const novas = regrasNovas(itens, escolhas, contexto);
@@ -346,6 +368,7 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
     if (agg.hierarchies > 0) parts.push(`${agg.hierarchies} hierarquia(s) definida(s)`);
     if (agg.levels > 0) parts.push(`${agg.levels} nível(is) alterado(s)`);
     if (agg.skipped > 0) parts.push(`${agg.skipped} já existiam`);
+    if (cnhAtualizadas > 0) parts.push(`${cnhAtualizadas} CNH(s) atualizada(s)`);
     // só fecha sozinho quando tudo foi criado; havendo ignorados, recontratados,
     // movimentações ou erros, mantém aberto para o usuário ver de quem se trata
     const soCriacao = agg.errors.length === 0 && agg.skipped === 0 && agg.updated === 0
@@ -467,6 +490,12 @@ export function ImportEmployeesDialog({ open, onClose, podeDefinirPerfil = true,
                 {NOME_DO_FORMATO[formato]}
                 {formato === "dominio" && antigos > 0 && ` · ${antigos} desligados antigos ficaram de fora (já não estão ativos no sistema)`}
               </div>
+              {formato === "dominio" && previaCnh && (previaCnh.novas + previaCnh.atualizadas + previaCnh.mantidas) > 0 && (
+                <div className="soft" style={{ marginTop: 2, fontSize: "0.78rem" }}>
+                  CNH: {previaCnh.novas + previaCnh.atualizadas} a atualizar
+                  {previaCnh.mantidas > 0 && ` · ${previaCnh.mantidas} ficam como estão (o sistema já tem uma CNH mais nova)`}
+                </div>
+              )}
               {errosDaLeitura.map((e, i) => (
                 <p key={i} style={{ color: "var(--mh-danger)", fontSize: "0.82rem", margin: "0.4rem 0 0" }}>{e}</p>
               ))}

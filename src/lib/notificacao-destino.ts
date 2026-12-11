@@ -46,6 +46,10 @@ export function destinoDaNotificacao(n: {
   if (n.type.startsWith("seg_relato_")) return "/seguranca/relatos";
   if (n.type.startsWith("seg_acidente_")) return "/seguranca/acidentes";
   if (n.type.startsWith("seg_blitz_")) return "/seguranca/blitz";
+  // CNH e toxicológico: o aviso da própria pessoa abre Minha CNH; o resto, a tela da Segurança
+  if (n.type === "seg_doc_meu" || n.type === "seg_doc_envio_recusado") return "/minha-cnh";
+  if (n.type === "seg_doc_envio") return "/seguranca/cnh?aba=envios";
+  if (n.type.startsWith("seg_doc_")) return "/seguranca/cnh";
   if (n.type.startsWith("sugestao_")) return "/sugestoes";
   if (n.type.startsWith("calendario_")) return "/calendario";
   if (n.type.startsWith("formulario_")) return "/formularios";
