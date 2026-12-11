@@ -52,7 +52,7 @@ export default async function ChecklistsPage() {
     "photos:checklist_answer_photos(id, item_id, path, filename)",
   ).eq("tenant_id", tenant.id).order("completed_at", { ascending: false }).order("created_at", { ascending: false }).limit(TETO_HISTORICO);
 
-  const [{ data: cls }, { data: myMem }, { data: reports }, membersAll, { data: deps }, { data: subs }, { data: pos }, { data: runsData }, { data: tasksData }] = await Promise.all([
+  const [{ data: cls }, { data: myMem }, { data: reports }, membersAll, { data: deps }, { data: subs }, { data: pos }, { data: runsData }, { data: tasksData }, { data: podeCriar }] = await Promise.all([
     // (a purga corre em paralelo; o await dela vem no fim, sem segurar nada)
     unitOr ? clsQuery.or(unitOr) : clsQuery,
     supabase.from("memberships").select("position_id, department_id, subdepartment_id").eq("tenant_id", tenant.id).eq("user_id", user.id).maybeSingle(),
@@ -63,6 +63,8 @@ export default async function ChecklistsPage() {
     supabase.from("positions").select("id, name").eq("tenant_id", tenant.id).order("name"),
     unitOr ? runsQuery.or(unitOr) : runsQuery,
     unitOr ? tasksQuery.or(unitOr) : tasksQuery,
+    // criar checklist: Supervisão para cima (checklist_config), owner/admin sempre
+    supabase.rpc("checklist_pode_criar", { p_tenant: tenant.id }),
   ]);
   await purgaP;
 
@@ -139,6 +141,7 @@ export default async function ChecklistsPage() {
         units={units}
         currentUserId={user.id}
         isAdmin={isAdmin}
+        podeCriar={podeCriar === true}
         reportIds={reportIds}
         myOrg={{ positionId: myMem?.position_id ?? null, departmentId: myMem?.department_id ?? null }}
         activeUnitId={unitScope.activeUnitId}

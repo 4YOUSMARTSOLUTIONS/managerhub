@@ -61,6 +61,9 @@ async function saveItemsAudiences(ctx: Ctx, checklistId: string, input: Checklis
 export async function createChecklist(input: ChecklistInput): Promise<ActionState> {
   try {
     const ctx = await actionContext();
+    // a policy de INSERT confere a mesma regra; aqui só dá a mensagem clara
+    const { data: pode } = await ctx.supabase.rpc("checklist_pode_criar", { p_tenant: ctx.tenantId });
+    if (pode !== true) return { error: "Só a Supervisão para cima cria checklists." };
     const name = (input.name ?? "").trim();
     if (!name) return { error: "Informe o nome do checklist." };
     if (!input.items?.some((i) => i.label.trim())) return { error: "Adicione ao menos um item." };

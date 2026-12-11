@@ -2662,6 +2662,7 @@ export type Database = {
       calendario_salvar: { Args: { p_tenant: string; p_id: string | null; p_dados: Json }; Returns: string }
       calendario_excluir: { Args: { p_id: string }; Returns: undefined }
       calendario_pode_cadastrar: { Args: { p_tenant: string }; Returns: boolean }
+      checklist_pode_criar: { Args: { p_tenant: string }; Returns: boolean }
       reuniao_no_calendario: { Args: { p_series: string; p_ligado: boolean }; Returns: undefined }
       perfil_publico_salvar: { Args: { p_tenant: string; p_ramal: string; p_sobre: string }; Returns: undefined }
       feed_pagina_da_pessoa: { Args: { p_tenant: string; p_user: string; p_filtro: string; p_antes: string | null; p_limite: number }; Returns: Json }

@@ -66,10 +66,10 @@ const FREQ_OPTS = Object.entries(CHECKLIST_FREQUENCY_LABEL) as [Enums<"checklist
 
 export function ChecklistsManager(props: {
   checklists: ChecklistTemplate[]; runs: RunRow[]; tasks: TaskRow[]; members: Opt[]; departments: Opt[]; subdepartments: SubOpt[];
-  positions: Opt[]; units: Opt[]; currentUserId: string; isAdmin: boolean; reportIds: string[];
+  positions: Opt[]; units: Opt[]; currentUserId: string; isAdmin: boolean; podeCriar: boolean; reportIds: string[];
   myOrg: { positionId: string | null; departmentId: string | null }; activeUnitId: string | null;
 }) {
-  const { checklists, runs, tasks, members, departments, subdepartments, positions, units, currentUserId, isAdmin, reportIds, myOrg, activeUnitId } = props;
+  const { checklists, runs, tasks, members, departments, subdepartments, positions, units, currentUserId, isAdmin, podeCriar, reportIds, myOrg, activeUnitId } = props;
   const reportSet = useMemo(() => new Set(reportIds), [reportIds]);
   const canEdit = (c: ChecklistTemplate) => isAdmin || c.createdBy === currentUserId || reportSet.has(c.createdBy);
   const clById = useMemo(() => new Map(checklists.map((c) => [c.id, c])), [checklists]);
@@ -166,7 +166,7 @@ export function ChecklistsManager(props: {
     {
       id: "modelos", label: "Checklists",
       content: <ModelsView checklists={checklists} runs={runs} departments={departments} subdepartments={subdepartments}
-        canEdit={canEdit} onNew={() => setBuilder({ mode: "new" })} onOpen={(c) => setDetailId(c.id)}
+        canEdit={canEdit} onNew={podeCriar ? () => setBuilder({ mode: "new" }) : null} onOpen={(c) => setDetailId(c.id)}
         onRun={(c) => setRunTarget({ checklist: c, scheduleId: null, periodKey: null, unitId: c.unitId ?? activeUnitId })}
         onSchedule={(c) => setScheduleFor({ checklist: c, schedule: null })}
         onEdit={(c) => setBuilder({ mode: "edit", row: c })} />,
@@ -214,7 +214,7 @@ function confColor(pct: number | null) {
 
 function ModelsView({ checklists, runs, departments, subdepartments, canEdit, onNew, onOpen, onRun, onSchedule, onEdit }: {
   checklists: ChecklistTemplate[]; runs: RunRow[]; departments: Opt[]; subdepartments: SubOpt[];
-  canEdit: (c: ChecklistTemplate) => boolean; onNew: () => void; onOpen: (c: ChecklistTemplate) => void; onRun: (c: ChecklistTemplate) => void; onSchedule: (c: ChecklistTemplate) => void; onEdit: (c: ChecklistTemplate) => void;
+  canEdit: (c: ChecklistTemplate) => boolean; onNew: (() => void) | null; onOpen: (c: ChecklistTemplate) => void; onRun: (c: ChecklistTemplate) => void; onSchedule: (c: ChecklistTemplate) => void; onEdit: (c: ChecklistTemplate) => void;
 }) {
   const [dept, setDept] = useState(""); const [sub, setSub] = useState("");
   const subOpts = subdepartments.filter((s) => !dept || s.departmentId === dept);
@@ -274,9 +274,10 @@ function ModelsView({ checklists, runs, departments, subdepartments, canEdit, on
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.7rem", alignItems: "flex-end", marginBottom: "1.1rem" }}>
         <div><label className="label">Setor</label><select className="select" value={dept} onChange={(e) => { setDept(e.target.value); setSub(""); }}><option value="">Todos</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
         <div><label className="label">Subsetor</label><select className="select" value={sub} onChange={(e) => setSub(e.target.value)}><option value="">Todos</option>{subOpts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
-        <div style={{ marginLeft: "auto" }}><button type="button" className="btn btn-primary" onClick={onNew}>+ Novo checklist</button></div>
+        {/* criar é de Supervisão para cima; quem só executa não vê o botão */}
+        {onNew && <div style={{ marginLeft: "auto" }}><button type="button" className="btn btn-primary" onClick={onNew}>+ Novo checklist</button></div>}
       </div>
-      {filtered.length === 0 ? <EmptyState title="Nenhum checklist" description="Use “+ Novo checklist” para criar o primeiro modelo." /> : (
+      {filtered.length === 0 ? <EmptyState title="Nenhum checklist" description={onNew ? "Use “+ Novo checklist” para criar o primeiro modelo." : "Os checklists que você pode executar aparecem aqui."} /> : (
         <>
         <div className="so-celular" style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
           {filtered.map((c) => {
