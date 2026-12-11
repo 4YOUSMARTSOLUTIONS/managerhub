@@ -71,6 +71,8 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
   const { linhas, hoje, pode_gerir: gere } = painel;
   const [filtro, setFiltro] = useState<Filtro>(null);
   const [mostrar, setMostrar] = useState<"precisam" | "todos">("precisam");
+  // filtro de origem (LUIZ, 11/12/2026): de onde veio o registro; "sem" = sem cadastro
+  const [origem, setOrigem] = useState<Origem | "sem" | "">("");
   const [busca, setBusca] = useState("");
   const [aberta, setAberta] = useState<string | null>(null);
 
@@ -100,6 +102,7 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
   const lista = linhas
     .filter((l) => (mostrar === "todos" ? exige(l) || !!registro(l) : exige(l)))
     .filter((l) => !filtro || (filtro === "categoria" ? categoriaAbaixo(l) : situacao(l) === filtro && exige(l)))
+    .filter((l) => !origem || (origem === "sem" ? !registro(l) : registro(l)?.origem === origem))
     .filter((l) => !termo || l.nome.toLowerCase().includes(termo) || (l.matricula ?? "").includes(termo)
       || (l.funcao ?? "").toLowerCase().includes(termo))
     .sort((a, b) => (ORDEM[gravidade(a)] - ORDEM[gravidade(b)]) || a.nome.localeCompare(b.nome, "pt-BR"));
@@ -143,6 +146,11 @@ function ListaDoDocumento({ doc, painel }: { doc: Doc; painel: Painel }) {
         <select className="select" value={mostrar} onChange={(e) => setMostrar(e.target.value as typeof mostrar)} style={{ width: "auto" }}>
           <option value="precisam">Quem a função exige</option>
           <option value="todos">Todos com cadastro</option>
+        </select>
+        <select className="select" value={origem} onChange={(e) => setOrigem(e.target.value as typeof origem)} style={{ width: "auto" }} aria-label="Origem">
+          <option value="">Todas as origens</option>
+          {(Object.keys(ROTULO_ORIGEM) as Origem[]).map((o) => <option key={o} value={o}>{ROTULO_ORIGEM[o]}</option>)}
+          <option value="sem">Sem cadastro</option>
         </select>
         {filtro && (
           <button type="button" className="btn btn-ghost btn-sm" onClick={() => setFiltro(null)}>
