@@ -133,6 +133,34 @@ export async function ligarAvisos(ligado: boolean): Promise<{ ok?: true; error?:
   }
 }
 
+/** quem recebe o resumo semanal: a Equipe de Segurança sempre, mais os níveis marcados */
+export type ParametrosDoResumo = {
+  equipe_seguranca: number;
+  niveis: { id: string; nome: string; ativos: number; recebe: boolean }[];
+};
+
+export async function lerResumo(): Promise<{ data?: ParametrosDoResumo; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContextLeitura();
+    const { data, error } = await supabase.rpc("seg_docs_resumo_ler", { p_tenant: tenantId });
+    if (error) return { error: error.message };
+    return { data: data as unknown as ParametrosDoResumo };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+export async function salvarResumo(niveis: string[]): Promise<{ ok?: true; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContext();
+    const { error } = await supabase.rpc("seg_docs_resumo_salvar", { p_tenant: tenantId, p_niveis: niveis });
+    if (error) return { error: error.message };
+    return { ok: true };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
 // ------------------------------------------------------- envios do colaborador
 
 export type EnvioParaConferir = {

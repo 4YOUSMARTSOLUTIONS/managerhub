@@ -2679,6 +2679,8 @@ export type Database = {
       seg_cnh_envio_resolver: { Args: { p_envio: string; p_aplicar: boolean; p_numero: string | null; p_categoria: string | null; p_expedicao: string | null; p_vencimento: string | null; p_motivo: string | null }; Returns: undefined }
       seg_cnh_envio_arquivo: { Args: { p_envio: string }; Returns: string | null }
       seg_cnh_arquivo: { Args: { p_tenant: string; p_user: string }; Returns: string | null }
+      seg_docs_resumo_ler: { Args: { p_tenant: string }; Returns: Json }
+      seg_docs_resumo_salvar: { Args: { p_tenant: string; p_niveis: string[] }; Returns: undefined }
       seg_docs_pegar: { Args: { p_segredo: string }; Returns: Json }
       reuniao_no_calendario: { Args: { p_series: string; p_ligado: boolean }; Returns: undefined }
       perfil_publico_salvar: { Args: { p_tenant: string; p_ramal: string; p_sobre: string }; Returns: undefined }

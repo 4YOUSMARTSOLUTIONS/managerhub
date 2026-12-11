@@ -82,7 +82,7 @@ ${botao(url, rotuloDoBotao)}`;
     ? "Você recebeu este e-mail porque a sua função exige o documento em dia. Para atualizar a CNH, envie o PDF da CNH digital em Minha CNH."
     : e.papel === "gestor"
       ? "Você recebeu este e-mail porque é o gestor do colaborador."
-      : "Você recebeu este e-mail porque faz parte da Equipe de Segurança.";
+      : "Você recebeu este resumo porque está na lista do resumo semanal de CNH e Toxicológico (Equipe de Segurança e os níveis escolhidos nos parâmetros).";
 
   const html = moldura({ empresa: e.empresa, resumo: e.corpo, corpo, rodape });
   const textoDaLista = (e.lista ?? []).map((x) =>

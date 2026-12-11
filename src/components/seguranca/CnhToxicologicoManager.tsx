@@ -16,9 +16,9 @@ import {
   situacaoDoVencimento, vencimentoComPrazo, type LinhaDoPainel, type Origem, type Painel, type Situacao,
 } from "@/lib/seg-documentos";
 import {
-  enviosParaConferir, historicoDaPessoa, ligarAvisos, listarFuncoes, resolverEnvio, salvarCnh,
+  enviosParaConferir, historicoDaPessoa, lerResumo, ligarAvisos, listarFuncoes, resolverEnvio, salvarCnh, salvarResumo,
   salvarFuncao, salvarToxicologico, urlDoArquivoDaCnh, urlDoArquivoDoEnvio,
-  type EnvioParaConferir, type FuncaoDoParametro, type ItemDoHistorico,
+  type EnvioParaConferir, type FuncaoDoParametro, type ItemDoHistorico, type ParametrosDoResumo,
 } from "@/lib/actions/seg-documentos";
 
 /**
@@ -599,6 +599,8 @@ function Parametros({ avisosDesde }: { avisosDesde: string | null }) {
         </p>
       </div>
 
+      <QuemRecebeOResumo />
+
       <div style={{ display: "flex", flexDirection: "column", gap: "0.6rem" }}>
         <div style={{ display: "flex", gap: "0.6rem", alignItems: "center", flexWrap: "wrap" }}>
           <strong>Funções</strong>
@@ -632,6 +634,54 @@ function Parametros({ avisosDesde }: { avisosDesde: string | null }) {
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * Quem recebe o resumo semanal (LUIZ, 11/12/2026): a Equipe de Segurança sempre,
+ * mais os níveis de hierarquia marcados (na Cervantes: Diretoria, Sucessão e
+ * Gerência). Grava a cada clique.
+ */
+function QuemRecebeOResumo() {
+  const [dados, setDados] = useState<ParametrosDoResumo | null>(null);
+  const [salvando, start] = useTransition();
+  useEffect(() => {
+    let vivo = true;
+    void lerResumo().then((r) => { if (vivo && r.data) setDados(r.data); });
+    return () => { vivo = false; };
+  }, []);
+  if (!dados) return null;
+
+  const alternar = (id: string) => {
+    const antes = dados;
+    const niveis = dados.niveis.map((n) => (n.id === id ? { ...n, recebe: !n.recebe } : n));
+    setDados({ ...dados, niveis });
+    start(async () => {
+      const r = await salvarResumo(niveis.filter((n) => n.recebe).map((n) => n.id));
+      if (r.error) { toast.error(r.error); setDados(antes); }
+    });
+  };
+  const pessoas = dados.niveis.filter((n) => n.recebe).reduce((t, n) => t + n.ativos, 0);
+
+  return (
+    <div className="card" style={{ padding: "1rem 1.1rem", display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+      <strong>Quem recebe o resumo semanal</strong>
+      <p className="soft" style={{ margin: 0, fontSize: "0.8rem" }}>
+        Às segundas, com a lista das pendências (no sininho os números; no e-mail a lista). A Equipe de Segurança
+        ({dados.equipe_seguranca} {dados.equipe_seguranca === 1 ? "pessoa" : "pessoas"}) recebe sempre. Marque também os níveis:
+      </p>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: "0.4rem 1.1rem" }}>
+        {dados.niveis.map((n) => (
+          <label key={n.id} style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem", fontSize: "0.86rem", cursor: "pointer" }}>
+            <input type="checkbox" checked={n.recebe} disabled={salvando} onChange={() => alternar(n.id)} />
+            {n.nome} <span className="soft">({n.ativos})</span>
+          </label>
+        ))}
+      </div>
+      <p className="soft" style={{ margin: 0, fontSize: "0.76rem" }}>
+        Hoje: a Equipe de Segurança e mais {pessoas} {pessoas === 1 ? "pessoa" : "pessoas"} dos níveis marcados (quem está nos dois recebe uma vez só).
+      </p>
     </div>
   );
 }
