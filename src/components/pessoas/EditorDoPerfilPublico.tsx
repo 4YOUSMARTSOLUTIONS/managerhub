@@ -55,7 +55,7 @@ export function EditorDoPerfilPublico({
         </button>
       </div>
       <p className="soft" style={{ margin: 0, fontSize: "0.74rem" }}>
-        O ramal e o &quot;Sobre mim&quot; aparecem no seu perfil e no diretório Pessoas, para a empresa toda.
+        O ramal e o &quot;Sobre mim&quot; aparecem no seu perfil e em Colaboradores, para a empresa toda.
       </p>
     </div>
   );

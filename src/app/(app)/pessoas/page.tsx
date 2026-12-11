@@ -19,7 +19,7 @@ export default async function PessoasPage() {
 
   return (
     <div>
-      <PageHeader title="Pessoas" subtitle="Quem é quem na empresa: cargo, setor e como falar com cada um" />
+      <PageHeader title="Colaboradores" subtitle="Quem é quem na empresa: cargo, setor e como falar com cada um" />
       {error ? (
         <div className="card" style={{ padding: "0.8rem 1rem", fontSize: "0.85rem", color: "var(--mh-danger)" }}>
           Não foi possível carregar as pessoas: {error.message}

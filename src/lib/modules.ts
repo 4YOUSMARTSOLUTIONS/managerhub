@@ -61,7 +61,8 @@ export const MODULES: ModuleDef[] = [
   // Pessoas (LUIZ, 09/12/2026): o diretório de quem é quem e o perfil de cada
   // colaborador (/pessoas/<id>), abertos pelo nome no Feed. Todos veem, a
   // empresa toda, fora do acesso por nível (FORA_DA_REGRA), como o Feed.
-  { key: "pessoas", label: "Pessoas", href: "/pessoas", group: null, core: true },
+  // rótulo "Colaboradores" desde 11/12/2026 (LUIZ); a key e o endereço seguem "pessoas"
+  { key: "pessoas", label: "Colaboradores", href: "/pessoas", group: null, core: true },
   // Calendário (LUIZ, 10/12/2026): eventos e datas importantes da empresa, no
   // lugar da planilha anual. Todos veem (FORA_DA_REGRA); cadastra a hierarquia
   // de Supervisão para cima, conferido no banco (calendario_pode_cadastrar).

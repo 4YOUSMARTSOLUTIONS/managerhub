@@ -47,7 +47,7 @@ export default async function PerfilPage({ params }: { params: Promise<{ id: str
   return (
     <div>
       <Link href="/pessoas" className="soft" style={{ display: "inline-flex", alignItems: "center", gap: 4, fontSize: "0.82rem", marginBottom: "0.75rem", textDecoration: "none" }}>
-        <ChevronLeft size={15} aria-hidden /> Pessoas
+        <ChevronLeft size={15} aria-hidden /> Colaboradores
       </Link>
       <PerfilDaPessoa
         perfil={perfil}
