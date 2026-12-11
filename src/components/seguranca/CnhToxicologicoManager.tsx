@@ -17,7 +17,7 @@ import {
 } from "@/lib/seg-documentos";
 import {
   enviosParaConferir, historicoDaPessoa, ligarAvisos, listarFuncoes, resolverEnvio, salvarCnh,
-  salvarFuncao, salvarToxicologico, urlDoArquivoDoEnvio,
+  salvarFuncao, salvarToxicologico, urlDoArquivoDaCnh, urlDoArquivoDoEnvio,
   type EnvioParaConferir, type FuncaoDoParametro, type ItemDoHistorico,
 } from "@/lib/actions/seg-documentos";
 
@@ -278,9 +278,12 @@ function FichaDaPessoa({ l, hoje, gere, onClose }: { l: LinhaDoPainel; hoje: str
             </FieldGrid>
             {!l.exige_cnh && <p className="soft" style={{ fontSize: "0.78rem", margin: "0.4rem 0 0" }}>A função desta pessoa não exige CNH.</p>}
             {gere && (
-              <button type="button" className="btn btn-ghost btn-sm" style={{ marginTop: "0.6rem" }} onClick={() => setEditando("cnh")}>
-                <Pencil size={14} /> {l.cnh ? "Atualizar CNH" : "Registrar CNH"}
-              </button>
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", marginTop: "0.6rem" }}>
+                <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditando("cnh")}>
+                  <Pencil size={14} /> {l.cnh ? "Atualizar CNH" : "Registrar CNH"}
+                </button>
+                {l.cnh?.tem_arquivo && <BotaoDoArquivo userId={l.user_id} />}
+              </div>
             )}
           </DetailSection>
 
@@ -322,6 +325,21 @@ function FichaDaPessoa({ l, hoje, gere, onClose }: { l: LinhaDoPainel; hoje: str
       {editando === "cnh" && <FormDaCnh l={l} onClose={() => setEditando(null)} />}
       {editando === "toxicologico" && <FormDoToxicologico l={l} onClose={() => setEditando(null)} />}
     </>
+  );
+}
+
+/** Abre o PDF (ou a foto) da CNH que está valendo, num link que expira em 5 minutos. */
+export function BotaoDoArquivo({ userId, rotulo = "Abrir o PDF da CNH" }: { userId: string; rotulo?: string }) {
+  const [pending, start] = useTransition();
+  const abrir = () => start(async () => {
+    const r = await urlDoArquivoDaCnh(userId);
+    if (r.error || !r.url) { toast.error(r.error ?? "Não foi possível abrir o arquivo."); return; }
+    window.open(r.url, "_blank", "noopener");
+  });
+  return (
+    <button type="button" className="btn btn-ghost btn-sm" onClick={abrir} disabled={pending}>
+      <FileText size={14} /> {pending ? "Abrindo…" : rotulo}
+    </button>
   );
 }
 

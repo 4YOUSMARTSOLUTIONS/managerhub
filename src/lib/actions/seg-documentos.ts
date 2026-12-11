@@ -203,6 +203,24 @@ export async function urlDoArquivoDoEnvio(envioId: string): Promise<{ url?: stri
   }
 }
 
+/**
+ * Endereço assinado (5 min) do PDF da CNH que está valendo (o que o colaborador
+ * enviou). A RPC deixa quem gere e o próprio; o gestor não (o PDF traz número e CPF).
+ */
+export async function urlDoArquivoDaCnh(userId: string): Promise<{ url?: string; error?: string }> {
+  try {
+    const { supabase, tenantId } = await actionContextLeitura();
+    const { data: caminho, error } = await supabase.rpc("seg_cnh_arquivo", { p_tenant: tenantId, p_user: userId });
+    if (error) return { error: error.message };
+    if (!caminho) return { error: "Não há arquivo para esta CNH." };
+    const { data, error: e2 } = await createServiceClient().storage.from(BUCKET).createSignedUrl(caminho as string, 300);
+    if (e2 || !data) return { error: "Não foi possível abrir o arquivo." };
+    return { url: data.signedUrl };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
 // ------------------------------------------------------------------ Minha CNH
 
 export type MinhaCnh = {
@@ -211,7 +229,7 @@ export type MinhaCnh = {
   exige_cnh: boolean;
   categoria_minima: CategoriaMinima | null;
   exige_toxicologico: boolean;
-  cnh: { numero: string | null; categoria: string | null; expedicao: string | null; vencimento: string | null; origem: string; atualizado_em: string } | null;
+  cnh: { numero: string | null; categoria: string | null; expedicao: string | null; vencimento: string | null; origem: string; atualizado_em: string; tem_arquivo?: boolean } | null;
   toxicologico: { data_exame: string | null; vencimento: string; origem: string; atualizado_em: string } | null;
   ultimo_envio: { status: "aplicado" | "conferencia" | "recusado"; motivo: string | null; criado_em: string; resolvido_em: string | null } | null;
 };

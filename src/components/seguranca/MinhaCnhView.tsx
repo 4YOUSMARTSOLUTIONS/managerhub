@@ -7,13 +7,14 @@ import { Badge } from "@/components/ui/Badge";
 import { formatDate } from "@/lib/format";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { enviarMinhaCnh, type MinhaCnh, type ResultadoDoEnvio } from "@/lib/actions/seg-documentos";
+import { BotaoDoArquivo } from "@/components/seguranca/CnhToxicologicoManager";
 import { categoriaAtende, dataBr, situacaoDoVencimento, textoDoPrazo, ROTULO_SITUACAO, TOM_SITUACAO } from "@/lib/seg-documentos";
 
 /**
  * A tela do colaborador: a CNH e o toxicológico que estão no sistema, e o envio
  * da CNH digital. Pensada para o celular (o aviso chega pelo app instalado).
  */
-export function MinhaCnhView({ minha }: { minha: MinhaCnh | null }) {
+export function MinhaCnhView({ minha, userId }: { minha: MinhaCnh | null; userId: string }) {
   const router = useRouter();
   const campo = useRef<HTMLInputElement>(null);
   const [arquivo, setArquivo] = useState<File | null>(null);
@@ -61,6 +62,9 @@ export function MinhaCnhView({ minha }: { minha: MinhaCnh | null }) {
           <p className="soft" style={{ margin: 0, fontSize: "0.8rem" }}>
             A sua função exige CNH{minha.categoria_minima ? ` categoria ${minha.categoria_minima} ou acima` : ""}.
           </p>
+        )}
+        {cnh?.tem_arquivo && (
+          <div><BotaoDoArquivo userId={userId} rotulo="Ver a CNH que eu enviei" /></div>
         )}
         {categoriaBaixa && (
           <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--mh-warning)", display: "flex", gap: "0.35rem", alignItems: "flex-start" }}>

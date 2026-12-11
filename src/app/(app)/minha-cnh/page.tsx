@@ -10,13 +10,13 @@ import type { MinhaCnh } from "@/lib/actions/seg-documentos";
  * chega aqui pelo aviso do celular ou por Meu perfil.
  */
 export default async function MinhaCnhPage() {
-  const { tenant } = await requireContext();
+  const { tenant, user } = await requireContext();
   const supabase = await createClient();
   const { data } = await supabase.rpc("seg_doc_minha", { p_tenant: tenant.id });
   return (
     <div>
       <PageHeader title="Minha CNH" subtitle="A validade da sua CNH e do seu exame toxicológico." />
-      <MinhaCnhView minha={(data ?? null) as unknown as MinhaCnh | null} />
+      <MinhaCnhView minha={(data ?? null) as unknown as MinhaCnh | null} userId={user.id} />
     </div>
   );
 }
