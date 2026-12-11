@@ -135,6 +135,7 @@ export async function ligarAvisos(ligado: boolean): Promise<{ ok?: true; error?:
 
 /** quem recebe o resumo semanal: a Equipe de Segurança sempre, mais os níveis marcados */
 export type ParametrosDoResumo = {
+  avisos_desde: string | null;
   equipe_seguranca: number;
   niveis: { id: string; nome: string; ativos: number; recebe: boolean }[];
 };

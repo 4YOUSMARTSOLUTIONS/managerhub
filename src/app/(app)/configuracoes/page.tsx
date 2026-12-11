@@ -49,6 +49,7 @@ import { SegBlitzPerguntasManager } from "@/components/SegBlitzPerguntasManager"
 import { SegVeiculosManager } from "@/components/SegVeiculosManager";
 import { BlitzPublicoManager } from "@/components/BlitzPublicoManager";
 import { BlitzRegrasManager } from "@/components/BlitzRegrasManager";
+import { ParametrosDaCnh } from "@/components/seguranca/ParametrosDaCnh";
 import { regrasDaLinha } from "@/lib/blitz-regras";
 import { getPlatformIntegrationFlags } from "@/lib/platform-integrations";
 import { RvReducerEditor, type RegraRow } from "@/components/RvReducerEditor";
@@ -2012,6 +2013,12 @@ export default async function SettingsPage({
               id: "seg-blitz-regras",
               label: "Regras da blitz",
               content: <BlitzRegrasManager canEdit={canEdit} regras={regrasDaLinha(segSettingsData)} />,
+            },
+            {
+              // CNH e Toxicológico (LUIZ, 11/12/2026): funções, avisos e quem recebe o resumo
+              id: "seg-cnh",
+              label: "CNH e Toxicológico",
+              content: <ParametrosDaCnh />,
             },
             {
               id: "seg-veiculos",
