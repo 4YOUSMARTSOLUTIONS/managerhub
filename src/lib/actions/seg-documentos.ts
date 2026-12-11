@@ -253,7 +253,7 @@ export type ResultadoDoEnvio = {
 };
 
 /**
- * O colaborador manda o PDF da CNH digital (ou a foto). A IA lê com três
+ * O colaborador manda o PDF da CNH digital (só PDF: foto não é aceita). A IA lê com três
  * leitores; entra sozinho só quando o CPF da CNH é o do cadastro, o número
  * fecha os dígitos verificadores e categoria e validade foram confirmadas. O
  * resto vai para a conferência da Segurança, com o arquivo.
@@ -265,7 +265,9 @@ export async function enviarMinhaCnh(fd: FormData): Promise<ResultadoDoEnvio> {
     if (!arquivo || arquivo.size === 0) return { error: "Escolha o PDF da CNH digital." };
     if (arquivo.size > TAMANHO_MAX) return { error: "O arquivo passa de 10 MB." };
     const tipo = arquivo.type || (/\.pdf$/i.test(arquivo.name) ? "application/pdf" : "");
-    if (!MIMES_LEITURA_CNH.includes(tipo)) return { error: "Envie o PDF exportado do app CNH do Brasil (ou uma foto JPG ou PNG da CNH)." };
+    if (!MIMES_LEITURA_CNH.includes(tipo)) {
+      return { error: "Foto não é aceita. Envie o PDF exportado do app CNH do Brasil: abra a sua CNH no app e toque em Exportar, em PDF." };
+    }
     const bytes = await arquivo.arrayBuffer();
 
     const leitura = await lerCnhNaOpenAI({ bytes, tipo, nome: arquivo.name });

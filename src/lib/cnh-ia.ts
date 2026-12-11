@@ -35,7 +35,8 @@ export type CnhLidaPorIA = {
   incertos: string[];
 };
 
-export const MIMES_LEITURA_CNH = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+/** só o PDF do app CNH do Brasil (LUIZ, 11/12/2026): foto chegava cortada e de qualquer jeito */
+export const MIMES_LEITURA_CNH = ["application/pdf"];
 
 const conferentes = (principal: string) =>
   ["gpt-4o", "gpt-4.1-mini", "gpt-4.1"].filter((m) => m !== principal).slice(0, 2);

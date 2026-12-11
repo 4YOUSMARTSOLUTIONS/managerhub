@@ -98,6 +98,9 @@ export function MinhaCnhView({ minha, userId }: { minha: MinhaCnh | null; userId
           <li>Abra a sua CNH e toque em <strong>Exportar</strong> (ou Compartilhar) em <strong>PDF</strong>.</li>
           <li>Escolha o arquivo aqui e toque em <strong>Enviar</strong>. A leitura é automática.</li>
         </ol>
+        <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--mh-warning)" }}>
+          Só o PDF do aplicativo é aceito. Foto ou print da CNH não são aceitos.
+        </p>
 
         {envio?.status === "conferencia" && (
           <p style={{ margin: 0, fontSize: "0.82rem", display: "flex", gap: "0.35rem", alignItems: "flex-start" }}>
@@ -111,8 +114,18 @@ export function MinhaCnhView({ minha, userId }: { minha: MinhaCnh | null; userId
           </p>
         )}
 
-        <input ref={campo} type="file" hidden accept="application/pdf,.pdf,image/jpeg,image/png,image/webp"
-          onChange={(e) => { setArquivo(e.target.files?.[0] ?? null); setResultado(null); e.target.value = ""; }} />
+        <input ref={campo} type="file" hidden accept="application/pdf,.pdf"
+          onChange={(e) => {
+            const f = e.target.files?.[0] ?? null;
+            e.target.value = "";
+            // alguns celulares deixam escolher foto mesmo com o filtro de PDF
+            if (f && f.type !== "application/pdf" && !/\.pdf$/i.test(f.name)) {
+              setArquivo(null);
+              setResultado({ error: "Foto não é aceita. Envie o PDF exportado do app CNH do Brasil." });
+              return;
+            }
+            setArquivo(f); setResultado(null);
+          }} />
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap", alignItems: "center" }}>
           <button type="button" className="btn btn-ghost largo-no-celular" style={{ minHeight: 44 }} onClick={() => campo.current?.click()} disabled={pending}>
             <FileUp size={16} /> {arquivo ? "Trocar o arquivo" : "Escolher o PDF da CNH"}
