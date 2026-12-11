@@ -82,8 +82,9 @@ export function OpenAISettingsForm({
   return (
     <form action={action} style={{ display: "flex", flexDirection: "column", gap: "0.8rem", maxWidth: 460 }}>
       <p className="soft" style={{ fontSize: "0.82rem", margin: 0 }}>
-        Usada para gerar Anotações e Decisões das reuniões e para ler atestados no Absenteísmo. A chave
-        fica guardada de forma isolada e nunca é exibida novamente: só é usada no servidor.
+        Usada para gerar Anotações e Decisões das reuniões, para ler atestados no Absenteísmo e para ler o
+        PDF da CNH que o colaborador envia em Minha CNH. A chave fica guardada de forma isolada e nunca é
+        exibida novamente: só é usada no servidor.
       </p>
 
       <div>
@@ -134,7 +135,8 @@ export function OpenAISettingsForm({
           ))}
         </select>
         <p className="soft" style={{ fontSize: "0.78rem", marginTop: "0.3rem" }}>
-          Usado no &quot;Preencher com IA&quot; dos atestados. O GPT-4.1 lê documento e letra de mão melhor que o
+          Usado no &quot;Preencher com IA&quot; dos atestados e na leitura da CNH enviada em Minha CNH (nas
+          duas, outros dois modelos conferem a leitura). O GPT-4.1 lê documento e letra de mão melhor que o
           mini e responde rápido; o GPT-5.1 erra menos, mas demora mais e custa mais.
         </p>
       </div>
