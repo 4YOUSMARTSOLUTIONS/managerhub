@@ -2359,6 +2359,8 @@ export type Database = {
       formulario_criar: { Args: Record<PropertyKey, never>; Returns: string }
       formulario_salvar: { Args: { p_id: string; p_dados: Json }; Returns: undefined }
       formulario_publicar: { Args: { p_id: string }; Returns: number }
+      // ausente da publicação (ou de hoje) até p_ate; vazio para quem não pode ver ausentes
+      formulario_ausentes: { Args: { p_form: string; p_ate: string | null }; Returns: { user_id: string; ate: string | null }[] }
       formulario_encerrar: { Args: { p_id: string }; Returns: undefined }
       formulario_apagar: { Args: { p_id: string }; Returns: string[] }
       formulario_duplicar: { Args: { p_id: string }; Returns: string }

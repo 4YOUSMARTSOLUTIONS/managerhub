@@ -201,7 +201,7 @@ export function FormularioRespostas({ form, linhas, resumo, gere }: {
         {gere && (
           <div style={{ display: "flex", gap: "0.6rem", flexWrap: "wrap" }}>
             {stat("Respostas", resumo.respostas)}
-            {stat("Responderam", `${resumo.responderam} de ${resumo.publico}`, "Pessoas do público de hoje que já responderam")}
+            {stat("Responderam", `${resumo.responderam} de ${resumo.publico}`, "Pessoas do público de hoje que já responderam. Quem fica ausente até o prazo não entra na conta.")}
             {stat("Adesão", `${pct}%`)}
             {!form.anonimo && stat("Faltam", faltamQtd)}
           </div>

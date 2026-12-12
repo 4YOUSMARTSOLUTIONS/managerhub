@@ -179,6 +179,20 @@ export async function salvarFormulario(id: string, d: DadosFormulario): Resultad
   } catch (e) { return erro(e); }
 }
 
+/**
+ * Quem fica ausente até o prazo e por isso não é avisado nem cobrado (LUIZ,
+ * 12/12/2026). Só para o editor mostrar: quem aplica a regra é o banco. Volta
+ * vazio para quem não pode ver os ausentes, porque qualquer um cria formulário.
+ */
+export async function ausentesNoFormulario(id: string, ate: string | null): Resultado<{ ausentes: { id: string; ate: string | null }[] }> {
+  try {
+    const { supabase } = await actionContext();
+    const { data, error } = await supabase.rpc("formulario_ausentes", { p_form: id, p_ate: ate });
+    if (error) return { error: error.message };
+    return { ausentes: (data ?? []).map((a) => ({ id: a.user_id, ate: a.ate })) };
+  } catch (e) { return erro(e); }
+}
+
 export async function publicarFormulario(id: string): Resultado<{ avisados: number }> {
   try {
     const { supabase } = await actionContext();

@@ -8,12 +8,13 @@ import { ArrowLeft, Eye, Plus, Send, Users } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { confirmDialog } from "@/components/ui/confirm";
-import { shortName } from "@/lib/format";
+import { QuemNaoRecebe } from "@/components/QuemNaoRecebe";
+import { formatDate, shortName } from "@/lib/format";
 import {
   GRUPOS_TIPO, ORDEM_TIPOS, TIPOS, campoNovo, ehEscolha, ehLayout, novoId, publicoDe, situacaoDe,
   type Campo, type Formulario, type OpcoesPublico, type TipoCampo,
 } from "@/lib/formularios";
-import { publicarFormulario, salvarFormulario, type DadosFormulario } from "@/lib/actions/formularios";
+import { ausentesNoFormulario, publicarFormulario, salvarFormulario, type DadosFormulario } from "@/lib/actions/formularios";
 import { CampoEditor } from "./CampoEditor";
 
 type Aba = "perguntas" | "publico" | "config";
@@ -96,9 +97,23 @@ export function FormularioEditor({
   const totalPerguntas = numeros.size;
 
   const regra = { publicoTodos: todos, publicoNiveis: niveis, publicoCargos: cargos, publicoPessoas: pessoas, unidades };
-  const publico = useMemo(() => publicoDe(regra, opcoes.pessoas),
+  const escolhidos = useMemo(() => publicoDe(regra, opcoes.pessoas),
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [todos, niveis, cargos, pessoas, unidades, opcoes.pessoas]);
+
+  // quem fica ausente até o prazo não é avisado nem cobrado (LUIZ, 12/12/2026);
+  // quem aplica é o banco, aqui é para quem publica ver antes
+  const diaDoPrazo = prazo ? prazo.slice(0, 10) : null;
+  const [ausentes, setAusentes] = useState<Map<string, string | null> | null>(null);
+  useEffect(() => {
+    let vale = true;
+    ausentesNoFormulario(inicial.id, diaDoPrazo)
+      .then((r) => { if (vale) setAusentes(r.ausentes ? new Map(r.ausentes.map((a) => [a.id, a.ate])) : null); })
+      .catch(() => { if (vale) setAusentes(null); });
+    return () => { vale = false; };
+  }, [inicial.id, diaDoPrazo]);
+  const publico = useMemo(() => escolhidos.filter((p) => !ausentes?.has(p.id)), [escolhidos, ausentes]);
+  const foraPorAusencia = useMemo(() => escolhidos.filter((p) => ausentes?.has(p.id)), [escolhidos, ausentes]);
 
   const mudarCampos = (fn: (cs: Campo[]) => Campo[]) => { setCampos(fn); setSujo(true); };
 
@@ -183,7 +198,9 @@ export function FormularioEditor({
         lista.push({ aba: "perguntas", texto: `"${c.titulo || "Pergunta"}" tem condição sem resposta marcada.`, campo: c.id }); break;
       }
     }
-    if (publico.length === 0) lista.push({ aba: "publico", texto: "Escolha quem vai responder." });
+    if (publico.length === 0) {
+      lista.push({ aba: "publico", texto: foraPorAusencia.length > 0 ? "Todos do público escolhido ficam ausentes até o prazo." : "Escolha quem vai responder." });
+    }
     return lista;
   };
 
@@ -402,6 +419,7 @@ export function FormularioEditor({
             </div>
             <span className="soft" style={{ fontSize: "0.76rem", display: "block", marginTop: 4 }}>
               O público acompanha o cadastro: quem entrar no nível, cargo ou unidade depois também passa a ver o formulário.
+              Quem fica ausente até o prazo não é avisado nem cobrado, mas pode responder se voltar antes.
             </span>
             {anonimo && publico.length > 0 && publico.length < 5 && (
               <span style={{ fontSize: "0.78rem", display: "block", marginTop: 6, color: "var(--mh-warning)" }}>
@@ -414,6 +432,12 @@ export function FormularioEditor({
                 {publico.length > 500 && <div className="soft">e mais {publico.length - 500}</div>}
               </div>
             )}
+            <QuemNaoRecebe
+              pessoas={foraPorAusencia} ausentes={ausentes}
+              motivo={diaDoPrazo
+                ? `ausência ${inicial.publicadoEm ? "da publicação" : "de hoje"} até o prazo (${formatDate(diaDoPrazo)}), sem retorno antes`
+                : "ausência sem data de retorno"}
+            />
           </div>
         </div>
       )}

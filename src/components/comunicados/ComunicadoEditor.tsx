@@ -6,6 +6,7 @@ import { ImagePlus, Trash2, Users } from "lucide-react";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { confirmDialog } from "@/components/ui/confirm";
 import { ComunicadoModal } from "@/components/comunicados/ComunicadoModal";
+import { QuemNaoRecebe } from "@/components/QuemNaoRecebe";
 import { ausentesNoPeriodo, enviarBannerDoComunicado, enviarComunicado, salvarComunicado } from "@/lib/actions/comunicados";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { publicoDe, type OpcoesPublico } from "@/lib/formularios";
@@ -68,7 +69,6 @@ export function ComunicadoEditor({
   // Quem aplica a regra é o banco, no envio: aqui é para a pessoa ver antes.
   const fimDoPeriodo = bannerPath && noFeed && bannerAte ? bannerAte : null;
   const [ausentes, setAusentes] = useState<Map<string, string | null> | null>(null);
-  const [verAusentes, setVerAusentes] = useState(false);
   useEffect(() => {
     if (enviado) return;
     let vale = true;
@@ -345,31 +345,10 @@ export function ComunicadoEditor({
                       {publico.length > 500 && <div className="soft">e mais {publico.length - 500}</div>}
                     </div>
                   )}
-                  {foraPorAusencia.length > 0 && (
-                    <div style={{ borderTop: "1px solid var(--border)", marginTop: "0.6rem", paddingTop: "0.6rem" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", fontSize: "0.84rem" }}>
-                        <span>
-                          {foraPorAusencia.length === 1 ? "1 pessoa não recebe" : `${foraPorAusencia.length} pessoas não recebem`}:{" "}
-                          {fimDoPeriodo ? `ausência de hoje até ${formatDate(fimDoPeriodo)}, sem retorno antes` : "ausência sem data de retorno"}.
-                        </span>
-                        <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: "auto" }} onClick={() => setVerAusentes((v) => !v)}>
-                          {verAusentes ? "Esconder" : "Ver quem"}
-                        </button>
-                      </div>
-                      {verAusentes && (
-                        <div style={{ marginTop: "0.5rem", columns: "2 240px", fontSize: "0.8rem", lineHeight: 1.6 }}>
-                          {foraPorAusencia.map((p) => {
-                            const ate = ausentes?.get(p.id);
-                            return (
-                              <div key={p.id} title={p.nome}>
-                                {shortName(p.nome)} <span className="soft">{ate ? `até ${formatDate(ate)}` : "sem retorno previsto"}</span>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  <QuemNaoRecebe
+                    pessoas={foraPorAusencia} ausentes={ausentes}
+                    motivo={fimDoPeriodo ? `ausência de hoje até ${formatDate(fimDoPeriodo)}, sem retorno antes` : "ausência sem data de retorno"}
+                  />
                 </div>
               )}
             </div>
