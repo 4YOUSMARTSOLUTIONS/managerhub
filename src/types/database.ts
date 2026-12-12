@@ -2714,6 +2714,8 @@ export type Database = {
       // Comunicados (04/12/2026).
       comunicado_salvar: { Args: { p_tenant: string; p_id: string | null; p_dados: Json }; Returns: string }
       comunicado_enviar: { Args: { p_id: string }; Returns: Json }
+      // quem fica ausente de hoje até p_ate (null = sem data de fim); `ate` null = sem retorno previsto
+      comunicado_ausentes: { Args: { p_tenant: string; p_ate: string | null }; Returns: { user_id: string; ate: string | null }[] }
       comunicado_registrar_emails: { Args: { p_id: string; p_users: string[] }; Returns: undefined }
       comunicado_retirar: { Args: { p_id: string }; Returns: undefined }
       comunicado_apagar: { Args: { p_id: string }; Returns: string | null }

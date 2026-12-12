@@ -1,15 +1,15 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { ImagePlus, Trash2, Users } from "lucide-react";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { confirmDialog } from "@/components/ui/confirm";
 import { ComunicadoModal } from "@/components/comunicados/ComunicadoModal";
-import { enviarBannerDoComunicado, enviarComunicado, salvarComunicado } from "@/lib/actions/comunicados";
+import { ausentesNoPeriodo, enviarBannerDoComunicado, enviarComunicado, salvarComunicado } from "@/lib/actions/comunicados";
 import { juntarArquivos } from "@/lib/enviar-arquivos";
 import { publicoDe, type OpcoesPublico } from "@/lib/formularios";
-import { shortName } from "@/lib/format";
+import { formatDate, shortName } from "@/lib/format";
 import { DESTINOS_DO_BOTAO, type ComunicadoDaGestao, type DadosDoComunicado } from "@/lib/comunicados";
 import { hojeEmSaoPaulo, somarDias } from "@/lib/inicio";
 
@@ -63,10 +63,27 @@ export function ComunicadoEditor({
   // o banner que estava salvo: trocar ou tirar apaga o arquivo antigo depois de salvar
   const bannerSalvo = useRef<string | null>(inicial?.banner_path ?? null);
 
-  const publico = useMemo(
+  // Quem fica ausente de hoje até o fim do período não recebe (LUIZ, 12/12/2026).
+  // O período acaba na data do banner no Feed; sem ela, o comunicado não vence.
+  // Quem aplica a regra é o banco, no envio: aqui é para a pessoa ver antes.
+  const fimDoPeriodo = bannerPath && noFeed && bannerAte ? bannerAte : null;
+  const [ausentes, setAusentes] = useState<Map<string, string | null> | null>(null);
+  const [verAusentes, setVerAusentes] = useState(false);
+  useEffect(() => {
+    if (enviado) return;
+    let vale = true;
+    ausentesNoPeriodo(fimDoPeriodo)
+      .then((r) => { if (vale) setAusentes("error" in r ? null : new Map(r.ausentes.map((a) => [a.id, a.ate]))); })
+      .catch(() => { if (vale) setAusentes(null); });
+    return () => { vale = false; };
+  }, [fimDoPeriodo, enviado]);
+
+  const escolhidos = useMemo(
     () => publicoDe({ publicoTodos: todos, publicoNiveis: niveis, publicoCargos: cargos, publicoPessoas: pessoas, unidades }, opcoes.pessoas),
     [todos, niveis, cargos, pessoas, unidades, opcoes.pessoas],
   );
+  const publico = useMemo(() => escolhidos.filter((p) => !ausentes?.has(p.id)), [escolhidos, ausentes]);
+  const foraPorAusencia = useMemo(() => escolhidos.filter((p) => ausentes?.has(p.id)), [escolhidos, ausentes]);
 
   const dados = (): DadosDoComunicado => ({
     titulo: titulo.trim(),
@@ -122,7 +139,10 @@ export function ComunicadoEditor({
   function enviar() {
     start(async () => {
       if (!texto.trim() && !bannerPath) { toast.error("Escreva o texto ou ponha uma imagem antes de enviar."); return; }
-      if (publico.length === 0) { toast.error("Ninguém está no público escolhido."); return; }
+      if (publico.length === 0) {
+        toast.error(foraPorAusencia.length > 0 ? "Todos do público escolhido ficam ausentes o período inteiro." : "Ninguém está no público escolhido.");
+        return;
+      }
       const salvo = await gravar();
       if (!salvo) return;
       const ok = await confirmDialog({
@@ -132,6 +152,11 @@ export function ComunicadoEditor({
             <p style={{ margin: "0 0 0.5rem" }}>
               &quot;{titulo.trim()}&quot; vai para <strong>{publico.length} {publico.length === 1 ? "pessoa" : "pessoas"}</strong>, no sininho e no celular de quem ligou as notificações.
             </p>
+            {foraPorAusencia.length > 0 && (
+              <p style={{ margin: "0 0 0.5rem" }}>
+                {foraPorAusencia.length === 1 ? "1 pessoa não recebe" : `${foraPorAusencia.length} pessoas não recebem`}, por ausência no período inteiro.
+              </p>
+            )}
             {destaque && <p style={{ margin: "0 0 0.5rem" }}>Em destaque: abre sozinho na próxima vez que cada pessoa entrar.</p>}
             {porEmail && <p style={{ margin: "0 0 0.5rem" }}>Também por e-mail, para quem tem e-mail cadastrado.</p>}
             <p style={{ margin: 0 }}>Depois de enviado, dá para corrigir o texto ou retirar, mas não mudar o público.</p>
@@ -312,12 +337,37 @@ export function ComunicadoEditor({
                     )}
                   </div>
                   <span className="soft" style={{ fontSize: "0.76rem", display: "block", marginTop: 4 }}>
-                    O público é fixado no envio: quem entrar na empresa depois não recebe este comunicado.
+                    O público é fixado no envio: quem entrar na empresa depois não recebe este comunicado. Quem está ausente mas volta dentro do período recebe.
                   </span>
                   {verLista && (
                     <div style={{ marginTop: "0.6rem", columns: "3 180px", fontSize: "0.8rem", lineHeight: 1.6 }}>
                       {publico.slice(0, 500).map((p) => <div key={p.id} title={p.nome}>{shortName(p.nome)}</div>)}
                       {publico.length > 500 && <div className="soft">e mais {publico.length - 500}</div>}
+                    </div>
+                  )}
+                  {foraPorAusencia.length > 0 && (
+                    <div style={{ borderTop: "1px solid var(--border)", marginTop: "0.6rem", paddingTop: "0.6rem" }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap", fontSize: "0.84rem" }}>
+                        <span>
+                          {foraPorAusencia.length === 1 ? "1 pessoa não recebe" : `${foraPorAusencia.length} pessoas não recebem`}:{" "}
+                          {fimDoPeriodo ? `ausência de hoje até ${formatDate(fimDoPeriodo)}, sem retorno antes` : "ausência sem data de retorno"}.
+                        </span>
+                        <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: "auto" }} onClick={() => setVerAusentes((v) => !v)}>
+                          {verAusentes ? "Esconder" : "Ver quem"}
+                        </button>
+                      </div>
+                      {verAusentes && (
+                        <div style={{ marginTop: "0.5rem", columns: "2 240px", fontSize: "0.8rem", lineHeight: 1.6 }}>
+                          {foraPorAusencia.map((p) => {
+                            const ate = ausentes?.get(p.id);
+                            return (
+                              <div key={p.id} title={p.nome}>
+                                {shortName(p.nome)} <span className="soft">{ate ? `até ${formatDate(ate)}` : "sem retorno previsto"}</span>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -333,7 +383,7 @@ export function ComunicadoEditor({
               </label>
               <label style={{ display: "inline-flex", alignItems: "flex-start", gap: "0.45rem", fontSize: "0.86rem", opacity: enviado ? 0.6 : 1 }}>
                 <input type="checkbox" className="mh-switch" role="switch" checked={porEmail} disabled={enviado} onChange={(e) => setPorEmail(e.target.checked)} style={{ marginTop: 3 }} />
-                <span>Enviar também por e-mail (para quem tem e-mail cadastrado; a imagem do banner não vai no e-mail)</span>
+                <span>Enviar também por e-mail (para quem tem e-mail cadastrado; a imagem do banner vai no topo)</span>
               </label>
             </div>
           </div>

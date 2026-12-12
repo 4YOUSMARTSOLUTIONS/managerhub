@@ -156,6 +156,22 @@ function avisoDosEmails(r: { enviados: number; invalidos: number; error?: string
 }
 
 /**
+ * Quem fica ausente o período inteiro do comunicado e por isso não recebe (LUIZ,
+ * 12/12/2026). É só para o editor mostrar antes do envio: quem tira essas pessoas
+ * do público é o banco. Vem até quando, sem o motivo da ausência.
+ */
+export async function ausentesNoPeriodo(ate: string | null): Promise<{ ausentes: { id: string; ate: string | null }[] } | { error: string }> {
+  try {
+    const { supabase, tenantId } = await actionContext();
+    const { data, error } = await supabase.rpc("comunicado_ausentes", { p_tenant: tenantId, p_ate: ate });
+    if (error) return { error: error.message };
+    return { ausentes: (data ?? []).map((a) => ({ id: a.user_id, ate: a.ate })) };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+/**
  * Envia: o banco fotografa o público e cria os avisos; se o comunicado vai por
  * e-mail, o e-mail sai daqui, um por pessoa, e o banco registra quem recebeu.
  */
