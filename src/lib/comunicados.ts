@@ -27,6 +27,8 @@ export const DESTINOS_DO_BOTAO: { value: string; label: string }[] = [
   { value: "/calendario", label: "Calendário" },
   // 11/12/2026: o colaborador envia a CNH digital
   { value: "/minha-cnh", label: "Minha CNH" },
+  // 12/12/2026: o acompanhamento da equipe. Só gestor, DP e Segurança abrem a tela
+  { value: "/seguranca/cnh", label: "CNH e Toxicológico (só para gestores)" },
 ];
 
 export type StatusComunicado = "rascunho" | "enviado" | "retirado";
