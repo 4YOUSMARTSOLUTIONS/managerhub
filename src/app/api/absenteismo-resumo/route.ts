@@ -6,7 +6,7 @@ import { getPlatformResend } from "@/lib/platform-integrations";
 import { createServiceClient } from "@/lib/supabase/admin";
 
 /**
- * O resumo diário de absenteísmo (LUIZ, 08/12/2026): às 12:00 e às 18:00, com os
+ * O resumo diário de absenteísmo (LUIZ, 08/12/2026): de segunda a sábado, às 12:00 e às 18:00, com os
  * absenteísmos sinalizados no dia e a relação dos ausentes no dia.
  *
  * Quem chama é o banco (`absenteismo_resumo_disparar`, pg_cron), com o segredo

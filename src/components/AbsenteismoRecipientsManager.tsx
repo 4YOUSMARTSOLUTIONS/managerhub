@@ -82,7 +82,7 @@ const ROTULO_ALCANCE: Record<Alcance, string> = {
 const ETAPAS: { campo: "recebeAviso" | "recebeDecisao" | "recebeResumo"; rotulo: string; ajuda: string }[] = [
   { campo: "recebeAviso", rotulo: "Aviso da ausência", ajuda: "não compareceu, continua ausente, motivo informado e cancelamento" },
   { campo: "recebeDecisao", rotulo: "Decisão do DP", ajuda: "aprovado, reprovado e faltas encerradas" },
-  { campo: "recebeResumo", rotulo: "Resumo diário", ajuda: "às 12:00 e às 18:00, com o que andou no período" },
+  { campo: "recebeResumo", rotulo: "Resumo diário", ajuda: "de segunda a sábado, às 12:00 e às 18:00, com o que andou no período" },
 ];
 
 function destinatario(d: DestinatarioRow): string {
@@ -222,8 +222,9 @@ export function AbsenteismoRecipientsManager({
         <p className="soft" style={{ fontSize: "0.8rem", margin: 0 }}>
           Quem lançou, o gestor imediato e toda a cadeia acima do colaborador recebem sempre o aviso
           da ausência e a decisão do DP. As regras abaixo acrescentam outras pessoas, e cada uma
-          escolhe o que recebe: o aviso da ausência, a decisão do DP e o resumo diário, que sai às
-          12:00 e às 18:00 com o que andou no período (e só quando houve alguma coisa). Cada pessoa
+          escolhe o que recebe: o aviso da ausência, a decisão do DP e o resumo diário, que sai de
+          segunda a sábado, às 12:00 e às 18:00, com o que andou no período (e só quando houve alguma
+          coisa). O que for lançado no domingo entra no resumo de segunda. Cada pessoa
           recebe o seu e-mail, sem ver a lista. Com unidade, a regra vale só para os lançamentos
           daquela unidade. Dados do atestado nunca vão por e-mail.
         </p>

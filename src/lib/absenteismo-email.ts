@@ -621,7 +621,8 @@ export async function comunicarFaltasEncerradasNoDesligamento(
 }
 
 // ---------------------------------------------------------------------------
-// O resumo do dia (LUIZ, 08/12/2026): às 12:00 e às 18:00, para quem tem a
+// O resumo do dia (LUIZ, 08/12/2026): de segunda a sábado, às 12:00 e às 18:00
+// (domingo saiu em 13/12/2026; o de segunda traz o de domingo), para quem tem a
 // etapa "resumo" na regra. Mostra os absenteísmos SINALIZADOS no dia, cada um
 // na situação de agora, e a relação com o total dos colaboradores AUSENTES no
 // dia (a mesma conta de "Ausentes agora"). Um e-mail por pessoa.
@@ -689,6 +690,8 @@ export type ResumoDoDia = {
 const FUSO = "America/Sao_Paulo";
 const hora = (iso: string) =>
   new Date(iso).toLocaleTimeString("pt-BR", { timeZone: FUSO, hour: "2-digit", minute: "2-digit" });
+/** o dia (aaaa-mm-dd) de um instante, no fuso do Brasil */
+const diaDe = (iso: string) => new Date(iso).toLocaleDateString("en-CA", { timeZone: FUSO });
 /** "07/12" de uma data pura (aaaa-mm-dd) */
 const ddmm = (iso: string | null) => (iso ? dataBr(iso).slice(0, 5) : "");
 
@@ -756,17 +759,21 @@ export function montarResumoAbsenteismo(r: ResumoDoDia, appUrl: string): { assun
   const totalizador = tipos.map((t) => `${t.rotulo} ${t.lista.length}`).join(" · ");
 
   const link = (i: ItemDoResumo) => `${appUrl}/absenteismos?lancamento=${encodeURIComponent(i.id)}`;
-  const linhaSinal = (i: ItemDoResumo) => [i.setor, quandoDoItem(i), motivoDoItem(i), `sinalizado às ${hora(i.sinalizadoEm)}`].filter(Boolean).join(" · ");
+  const linhaSinal = (i: ItemDoResumo) => [i.setor, quandoDoItem(i), motivoDoItem(i),
+    diaDe(i.sinalizadoEm) === r.dia ? `sinalizado às ${hora(i.sinalizadoEm)}` : `sinalizado em ${ddmm(diaDe(i.sinalizadoEm))} às ${hora(i.sinalizadoEm)}`,
+  ].filter(Boolean).join(" · ");
+  // na segunda entram também os de domingo, que não tem resumo
+  const rotuloSinal = r.sinalizados.some((i) => diaDe(i.sinalizadoEm) !== r.dia) ? "Sinalizados desde domingo" : "Sinalizados hoje";
   const linhaAusente = (a: AusenteDoResumo) => [a.setor, ateQuando(a, r.dia)].filter(Boolean).join(" · ");
   const conta = (s: ItemDoResumo["situacao"]) => r.sinalizados.filter((i) => i.situacao === s).length;
 
   const cartoes: [string, number][] = [
-    ["Sinalizados hoje", ns], ["Aguardando gestor", conta("aberto")], ["Aguardando DP", conta("pendente")], ["Ausentes hoje", na],
+    [rotuloSinal, ns], ["Aguardando gestor", conta("aberto")], ["Aguardando DP", conta("pendente")], ["Ausentes hoje", na],
   ];
   const contadores = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 18px"><tr>${cartoes.map(([rot, n], k) =>
     `<td valign="top" width="25%" style="padding:0 ${k < cartoes.length - 1 ? "8px" : "0"} 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${COR.citacao}" style="background:${COR.citacao};border:1px solid ${COR.borda};border-radius:8px;padding:10px 12px;${FONTE}"><div style="font-size:12px;color:${COR.suave};line-height:1.3">${escHtml(rot)}</div><div style="font-size:20px;font-weight:bold;color:${COR.texto}">${n}</div></td></tr></table></td>`).join("")}</tr></table>`;
 
-  const secaoSinal = `${tituloDeSecao(`Sinalizados hoje (${ns})`)}${ns === 0
+  const secaoSinal = `${tituloDeSecao(`${rotuloSinal} (${ns})`)}${ns === 0
     ? `<p style="margin:0;font-size:13px;color:${COR.suave}">Nenhum absenteísmo sinalizado hoje até as ${escHtml(horaDoEnvio)}.</p>`
     : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${sinalizados.map((i) => {
         const s = SITUACAO[i.situacao] ?? SITUACAO.aberto;
@@ -793,18 +800,18 @@ ${secaoAusentes}
 ${secaoEntrevistas}
 ${botao(`${appUrl}/absenteismos`, "Abrir Absenteísmos")}`;
 
-  const rodape = `Você recebe este resumo às 12:00 e às 18:00 ${escHtml(r.motivo)}. Quando não há sinalização nem ausência no dia, o resumo não é enviado. Dados de atestado ficam apenas no sistema.`;
+  const rodape = `Você recebe este resumo de segunda a sábado, às 12:00 e às 18:00, ${escHtml(r.motivo)}. Quando não há sinalização nem ausência no dia, o resumo não é enviado. Dados de atestado ficam apenas no sistema.`;
 
   const texto = [
     "📊 Absenteísmo do dia", frase, "",
     cartoes.map(([rot, n]) => `${rot}: ${n}`).join(" | "),
-    "", `Sinalizados hoje (${ns}):`,
+    "", `${rotuloSinal} (${ns}):`,
     ...(ns === 0 ? ["Nenhum."] : sinalizados.map((i) => `- ${i.nome ?? "Colaborador"}${i.matricula ? ` (${i.matricula})` : ""}: ${linhaSinal(i)} [${(SITUACAO[i.situacao] ?? SITUACAO.aberto).rotulo}] ${link(i)}`)),
     "", `Ausentes hoje (${na})${totalizador ? `: ${totalizador}` : ""}`,
     ...tipos.flatMap((t) => [`${t.rotulo} (${t.lista.length}):`, ...t.lista.map((a) => `- ${a.nome ?? "Colaborador"}${a.matricula ? ` (${a.matricula})` : ""}: ${linhaAusente(a)}`)]),
     ...(ne ? ["", `Entrevistas de absenteísmo atrasadas (${ne}):`, ...entrevistas.map((e) => `- ${e.nome ?? "Colaborador"}${e.matricula ? ` (${e.matricula})` : ""}: ${linhaEntrevista(e)}`)] : []),
     "", `Abrir Absenteísmos: ${appUrl}/absenteismos`,
-    "", `Você recebe este resumo às 12:00 e às 18:00 ${r.motivo}. Quando não há sinalização nem ausência no dia, o resumo não é enviado.`,
+    "", `Você recebe este resumo de segunda a sábado, às 12:00 e às 18:00, ${r.motivo}. Quando não há sinalização nem ausência no dia, o resumo não é enviado.`,
   ].join("\n");
 
   return { assunto, html: moldura({ empresa: r.empresa, resumo: frase, corpo, rodape }), texto };
