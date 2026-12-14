@@ -243,7 +243,7 @@ export function SegPiramideDashboard({
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: "0.8rem" }}>
         <StatCard label="Relatos no ano" value={painel.relatos.validos} hint={`${painel.relatos.aguardando} aguardando triagem`} />
-        <StatCard label="Comportamento seguro" value={painel.relatos.positivos} tone="green" hint="Reconhecimento, fora da pirâmide" />
+        <StatCard label="Atos seguros" value={painel.relatos.positivos} tone="green" hint="Reconhecimento, fora da pirâmide" />
         <StatCard label="Acidentes" value={painel.acidentes.total} tone={painel.acidentes.total > 0 ? "red" : "green"} hint={`${painel.acidentes.abertos} em apuração`} />
         <StatCard label="Dias perdidos" value={painel.acidentes.dias_perdidos} tone="red" />
         {painel.restrito && (

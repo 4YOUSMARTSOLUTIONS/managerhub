@@ -166,7 +166,7 @@ export function SegRelatoDialog({
   const foco = useMemo(() => focos.find((f) => f.areaId === areaId) ?? null, [focos, areaId]);
   // A CASCATA. A regra é uma só e vale para os três níveis: item SEM vínculo
   // aparece sempre; item COM vínculo aparece só onde foi amarrado. É o que faz
-  // "Comportamento seguro" abrir duas ocorrências em vez de trinta.
+  // "Ato seguro" abrir duas ocorrências em vez de trinta.
   const serve = (ids: string[], escolhido: string) =>
     ids.length === 0 || (!!escolhido && ids.includes(escolhido));
 

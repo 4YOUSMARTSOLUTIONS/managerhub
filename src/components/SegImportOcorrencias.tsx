@@ -34,7 +34,7 @@ export function SegImportOcorrencias({ onClose }: { onClose: () => void }) {
       ["Ocorrência", "Classificações", "Locais", "Áreas", "Descrição"],
       ["Pallet quebrado", "Condição insegura", "Armazém", "", "Pallet trincado ou lascado em uso"],
       ["Pista esburacada", "Condição insegura", "Caminhão; Externo", "", ""],
-      ["Utilização de EPI", "Comportamento seguro", "", "", "Reconhecimento de uso correto"],
+      ["Utilização de EPI", "Ato seguro", "", "", "Reconhecimento de uso correto"],
     ]);
     ws["!cols"] = [{ wch: 34 }, { wch: 30 }, { wch: 26 }, { wch: 26 }, { wch: 44 }];
     const wsI = XLSX.utils.aoa_to_sheet([

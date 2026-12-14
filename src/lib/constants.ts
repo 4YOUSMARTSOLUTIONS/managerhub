@@ -732,7 +732,7 @@ export const USER_TYPE: Partial<Record<Enums<"member_role">, string>> = {
 export const SEG_NATUREZA: Record<Enums<"seg_relato_natureza">, string> = {
   desvio: "Desvio",
   incidente: "Incidente",
-  positivo: "Comportamento seguro",
+  positivo: "Ato seguro",
 };
 
 export const SEG_NATUREZA_TONE: Record<Enums<"seg_relato_natureza">, Tone> = {

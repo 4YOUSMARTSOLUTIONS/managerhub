@@ -212,7 +212,7 @@ export function SegRelatosManager({
           <StatCard label="Aguardando triagem" value={contagem.aguardando} tone="amber" />
           <StatCard label="Em tratativa" value={contagem.tratativa} tone="blue" />
           <StatCard label="Tratados" value={contagem.tratados} tone="green" />
-          <StatCard label="Comportamento seguro" value={contagem.positivos} tone="purple" hint="Relatos positivos, fora da pirâmide" />
+          <StatCard label="Atos seguros" value={contagem.positivos} tone="purple" hint="Relatos positivos, fora da pirâmide" />
         </div>
       )}
 
