@@ -14,7 +14,7 @@ import { DetailSection, Field, FieldGrid } from "@/components/ui/Field";
 import { formatDateTime, shortName } from "@/lib/format";
 import {
   CATEGORIAS_CNH, ROTULO_ORIGEM, TOM_CATEGORIA_ABAIXO, TOM_SITUACAO, categoriaAtende, dataBr, diasEntre,
-  situacaoDoVencimento, vencimentoComPrazo, type LinhaDoPainel, type Origem, type Painel, type Situacao,
+  situacaoDoVencimento, vencimentoComPrazo, vencimentoDoToxicologico, type LinhaDoPainel, type Origem, type Painel, type Situacao,
 } from "@/lib/seg-documentos";
 import {
   enviosParaConferir, historicoDaPessoa, resolverEnvio, salvarCnh,
@@ -441,13 +441,6 @@ function FormDoToxicologico({ l, onClose }: { l: LinhaDoPainel; onClose: () => v
   const [dataExame, setDataExame] = useState(l.toxicologico?.data_exame ?? "");
   const [vencimento, setVencimento] = useState(l.toxicologico?.vencimento ?? "");
   const [erro, setErro] = useState<string | null>(null);
-  // o vencimento sugerido: 2 anos e 6 meses depois da coleta (CTB, art. 148-A)
-  const sugerido = (d: string) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return "";
-    const [y, m, dia] = d.split("-").map(Number);
-    const dt = new Date(Date.UTC(y, m - 1 + 30, dia));
-    return dt.toISOString().slice(0, 10);
-  };
   const salvar = () => start(async () => {
     const r = await salvarToxicologico({ userId: l.user_id, dataExame, vencimento });
     if (r.error) { setErro(r.error); return; }
@@ -465,11 +458,11 @@ function FormDoToxicologico({ l, onClose }: { l: LinhaDoPainel; onClose: () => v
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.6rem" }}>
           <div><label className="label">Data do exame</label>
             <input className="input" type="date" value={dataExame}
-              onChange={(e) => { setDataExame(e.target.value); setVencimento(sugerido(e.target.value) || vencimento); }} /></div>
+              onChange={(e) => { setDataExame(e.target.value); setVencimento(vencimentoDoToxicologico(e.target.value) || vencimento); }} /></div>
           <div><label className="label">Vencimento</label><input className="input" type="date" value={vencimento} onChange={(e) => setVencimento(e.target.value)} /></div>
         </div>
         <p className="soft" style={{ fontSize: "0.78rem", margin: 0 }}>
-          Pela lei, o exame vale 2 anos e 6 meses para as categorias C, D e E. Ao informar a data do exame, o vencimento é calculado. O resultado do exame não é guardado no sistema.
+          Pela lei, o exame vale 2 anos e 6 meses para as categorias C, D e E. Ao informar a data do exame, o vencimento é calculado, e o sistema não aceita um vencimento acima disso. O resultado do exame não é guardado no sistema.
         </p>
         {erro && <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0 }}>{erro}</p>}
       </div>

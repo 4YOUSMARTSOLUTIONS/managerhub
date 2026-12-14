@@ -83,6 +83,19 @@ export function diasEntre(a: string, b: string): number {
   return Math.round((Date.UTC(yb, mb - 1, db) - Date.UTC(ya, ma - 1, da)) / 86_400_000);
 }
 
+/**
+ * O vencimento do toxicológico: 2 anos e 6 meses depois da coleta (CTB, art.
+ * 148-A). É também o MÁXIMO que o banco aceita (`seg_toxicologico_gravar`), com a
+ * mesma conta: o dia que não existe no mês de chegada vira o último dele (31/08
+ * vence em 28/02, e não em 03/03).
+ */
+export function vencimentoDoToxicologico(exame: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(exame)) return "";
+  const [y, m, dia] = exame.split("-").map(Number);
+  const ultimo = new Date(Date.UTC(y, m + 30, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + 30, Math.min(dia, ultimo))).toISOString().slice(0, 10);
+}
+
 export function situacaoDoVencimento(vencimento: string | null | undefined, hoje: string): Situacao {
   if (!vencimento) return "sem";
   const d = diasEntre(hoje, vencimento);
