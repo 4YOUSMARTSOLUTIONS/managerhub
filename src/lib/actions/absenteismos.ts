@@ -542,11 +542,14 @@ export type ConfirmacaoInput = {
    */
   tratamento?: "abono" | "compensacao" | "desconto" | null;
   /**
-   * Falta sem data de término (LUIZ, 17/11/2026): a pessoa segue faltando e não
-   * se sabe até quando. Só vale para motivo de falta; o término é gravado como
-   * `SEM_RETORNO` e o DP encerra depois, pela ficha (ou o desligamento encerra).
+   * Sem data de término: a falta de quem segue faltando (LUIZ, 17/11/2026) e o
+   * afastamento em que o INSS não informou a data (LUIZ, 14/12/2026). O término
+   * é gravado como `SEM_RETORNO` e o DP informa depois, pela ficha (ou o
+   * desligamento encerra).
    */
   semTermino?: boolean;
+  /** afastamento sem término: o dia de conferir de novo no INSS */
+  reverEm?: string;
   /**
    * Ausência de horas: entrada e saída no dia (vazio = ausência de dias).
    *
@@ -606,8 +609,10 @@ export async function salvarConfirmacao(input: ConfirmacaoInput): Promise<Action
       .maybeSingle();
     if (!tipo) return { error: "Tipo de absenteísmo não encontrado." };
 
-    // sem término só existe na falta; o "fim" 9999 nunca vem digitado
-    const semTermino = tipo.kind === "falta" && Boolean(input.semTermino);
+    // sem término só existe na falta e no afastamento; o "fim" 9999 nunca vem digitado
+    const semTermino = (tipo.kind === "falta" || tipo.kind === "afastamento") && Boolean(input.semTermino);
+    const reverEm = semTermino && tipo.kind === "afastamento" ? input.reverEm?.trim() || null : null;
+    if (reverEm && !/^\d{4}-\d{2}-\d{2}$/.test(reverEm)) return { error: "Informe quando conferir de novo no INSS." };
     if (!semTermino && input.endDate === SEM_RETORNO) return { error: "Informe o término." };
     const fim = semTermino ? SEM_RETORNO : input.endDate;
 
@@ -615,7 +620,7 @@ export async function salvarConfirmacao(input: ConfirmacaoInput): Promise<Action
       Math.round((Date.parse(fim) - Date.parse(input.startDate)) / 86400000) + 1;
 
     // O primeiro dia só se aplica a período de dois dias ou mais, e nunca ao
-    // lançamento que é todo de horas (um dia só) nem à falta sem término.
+    // lançamento que é todo de horas (um dia só) nem ao que não tem término.
     const primeiroDia = !semTermino && !input.parcial && diasDoDocumento >= 2
       && (input.primeiroDia === "trabalhou" || input.primeiroDia === "parcial")
       ? input.primeiroDia
@@ -654,6 +659,7 @@ export async function salvarConfirmacao(input: ConfirmacaoInput): Promise<Action
         start_date: input.startDate,
         end_date: fim,
         falta_continua: semTermino,
+        rever_em: reverEm,
         discounts_rv: tipo.discounts_rv_default,
         note: input.note.trim() || null,
         kinship_of_deceased: tipo.requires_kinship ? (input.parentesco?.trim() || null) : null,
@@ -731,19 +737,23 @@ function recusaDoAnexo(
 }
 
 /**
- * Encerra, corrige ou reabre a falta sem término (LUIZ, 17/11/2026). Só o DP.
+ * Encerra, corrige ou reabre o que foi lançado sem término. Só o DP. Vale para a
+ * falta (LUIZ, 17/11/2026) e para o afastamento (LUIZ, 14/12/2026), em que o
+ * término pode ser uma data futura: é até quando o INSS concedeu.
  *
- * `ultimoDia` = o último dia de falta; `null` reabre (a pessoa segue faltando).
- * Ao encerrar, sai o comunicado de encerramento para os destinatários de
- * sempre; reabrir não avisa ninguém.
+ * `ultimoDia` = o último dia fora; `null` reabre (segue sem data). Ao informar o
+ * término, sai o comunicado para os destinatários de sempre; reabrir não avisa
+ * ninguém.
  */
-export async function encerrarFaltaSemTermino(input: { id: string; ultimoDia: string | null }): Promise<ActionState> {
+export async function encerrarSemTermino(
+  input: { id: string; ultimoDia: string | null; afastamento: boolean },
+): Promise<ActionState> {
   try {
     const { supabase, userId, isDp } = await actionContext();
-    if (!isDp) return { error: "Só o DP encerra as faltas." };
+    if (!isDp) return { error: input.afastamento ? "Só o DP informa o término do afastamento." : "Só o DP encerra as faltas." };
     if (!input.id) return { error: "Lançamento inválido." };
     if (input.ultimoDia !== null && !/^\d{4}-\d{2}-\d{2}$/.test(input.ultimoDia)) {
-      return { error: "Informe o último dia de falta." };
+      return { error: input.afastamento ? "Informe o último dia do afastamento." : "Informe o último dia de falta." };
     }
     const { error } = await supabase.rpc("absenteismo_encerrar_falta", {
       p_id: input.id,
@@ -753,9 +763,29 @@ export async function encerrarFaltaSemTermino(input: { id: string; ultimoDia: st
 
     // o término muda a ausência que a RV lê
     revalidarComRv();
-    if (input.ultimoDia === null) return { ok: true, message: "Falta reaberta: segue sem data de término." };
+    if (input.ultimoDia === null) {
+      return { ok: true, message: input.afastamento
+        ? "O afastamento segue sem data de término. Confira o dia de conferir no INSS."
+        : "Falta reaberta: segue sem data de término." };
+    }
     const envio = await dispatchComunicadoAbsenteismo(input.id, "encerrada", userId);
-    return { ok: true, message: "Faltas encerradas.", ...avisoDoEnvio(envio) };
+    return { ok: true, message: input.afastamento ? "Término do afastamento informado." : "Faltas encerradas.", ...avisoDoEnvio(envio) };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/** Afastamento que segue sem término: outro dia para conferir no INSS. Só o DP. */
+export async function marcarRevisaoDoAfastamento(input: { id: string; data: string }): Promise<ActionState> {
+  try {
+    const { supabase, isDp } = await actionContext();
+    if (!isDp) return { error: "Só o DP muda o dia de conferir no INSS." };
+    if (!input.id) return { error: "Lançamento inválido." };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.data)) return { error: "Informe quando conferir de novo no INSS." };
+    const { error } = await supabase.rpc("absenteismo_marcar_revisao", { p_id: input.id, p_data: input.data });
+    if (error) return { error: error.message };
+    revalidar();
+    return { ok: true, message: "Dia de conferir no INSS atualizado." };
   } catch (e) {
     return { error: (e as Error).message };
   }

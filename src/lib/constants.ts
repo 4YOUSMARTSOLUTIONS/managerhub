@@ -445,9 +445,18 @@ export const SITUACAO_COLABORADOR: Record<string, string> = {
  * Data distante e não NULL: a RV e as metas comparam `iso <= fim` como texto, e
  * com NULL o dia de quem está afastado contaria como trabalhado. Aceitam
  * afastamento, licença e, desde 17/11/2026, a falta sem término (constraint
- * `employee_absences_sem_retorno`; no absenteísmo, `falta_continua`).
+ * `employee_absences_sem_retorno`). No absenteísmo, quem marca é `falta_continua`,
+ * que vale para a falta e, desde 14/12/2026, para o afastamento.
  */
 export const SEM_RETORNO = "9999-12-31";
+
+/**
+ * Afastamento sem data de término: em quantos dias conferir de novo no INSS.
+ * Quando o INSS não fixa o prazo, o benefício cessa em 120 dias da concessão,
+ * salvo pedido de prorrogação (Lei 8.213/91, art. 60, § 9º). É só a sugestão da
+ * tela, contada do início do afastamento; quem lança pode mudar.
+ */
+export const DIAS_PARA_REVER_INSS = 120;
 
 // ---------- Feedbacks ----------
 export const FEEDBACK_TYPE_LABEL: Record<Enums<"feedback_type">, string> = {

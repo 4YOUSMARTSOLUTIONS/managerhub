@@ -45,12 +45,13 @@ import { isValidCpf } from "@/lib/cpf";
  * `continua`: o lançamento em aberto ganhou mais um dia sem comparecer ("Continua
  * ausente", LUIZ, 17/11/2026). Os dias se acumulam no mesmo lançamento.
  *
- * `encerrada`: a falta sem data de término ganhou o último dia (LUIZ,
- * 17/11/2026), pela ficha ou pelo desligamento do colaborador.
+ * `encerrada`: a falta (LUIZ, 17/11/2026) ou o afastamento (LUIZ, 14/12/2026)
+ * lançados sem data de término ganharam o último dia, pela ficha ou pelo
+ * desligamento do colaborador. No afastamento a data pode ser futura.
  */
 export type EventoComunicado = "aberto" | "confirmado" | "aprovado" | "reprovado" | "reenvio" | "direto" | "cancelado" | "cancelado_aprovado" | "continua" | "encerrada";
 
-/** o término da falta que segue sem data (o mesmo SEM_RETORNO de constants.ts) */
+/** o término do que segue sem data (o mesmo SEM_RETORNO de constants.ts) */
 const SEM_TERMINO = "9999-12-31";
 
 export type ResultadoComunicado = {
@@ -109,8 +110,10 @@ type Linha = {
   tratamento?: string | null;
   /** último dia sem comparecer registrado pelo "Continua ausente"; nulo = só occurred_on */
   ausente_ate: string | null;
-  /** falta lançada sem data de término (end_date SEM_TERMINO enquanto segue) */
+  /** falta ou afastamento sem data de término (end_date SEM_TERMINO enquanto segue) */
   falta_continua?: boolean | null;
+  /** afastamento sem término: o dia de conferir de novo no INSS */
+  rever_em?: string | null;
   /** o término veio do desligamento do colaborador */
   falta_encerrada_no_desligamento?: boolean | null;
 };
@@ -148,7 +151,11 @@ function assunto(evento: EventoComunicado, l: Linha): string {
   if (evento === "aprovado") return `Absenteísmo aprovado: ${quem} em ${dia}`;
   if (evento === "reprovado") return `Absenteísmo reprovado: ${quem} em ${dia}`;
   if (evento === "confirmado") return `Motivo confirmado: ${quem} em ${dia}`;
-  if (evento === "encerrada") return `Faltas encerradas: ${quem}, último dia ${dataBr(l.end_date)}`;
+  if (evento === "encerrada") {
+    return l.snap_kind === "afastamento"
+      ? `Término do afastamento: ${quem}, último dia ${dataBr(l.end_date)}`
+      : `Faltas encerradas: ${quem}, último dia ${dataBr(l.end_date)}`;
+  }
   if (evento === "continua") {
     const s = diasSemComparecer(l);
     return `Continua ausente: ${quem} em ${dataBr(l.ausente_ate ?? l.occurred_on)}${s ? ` (${s.dias}º dia)` : ""}`;
@@ -193,18 +200,18 @@ function titulo(evento: EventoComunicado, l: Linha): string {
     case "reprovado": return "Absenteísmo reprovado";
     case "cancelado": return "Desconsiderar o comunicado";
     case "cancelado_aprovado": return "Absenteísmo cancelado";
-    case "encerrada": return "Faltas encerradas";
+    case "encerrada": return l.snap_kind === "afastamento" ? "Término do afastamento" : "Faltas encerradas";
     default: return "Absenteísmo";
   }
 }
 
 /** A etiqueta de em que pé o lançamento está: a única cor do e-mail além da marca. */
-function etiqueta(evento: EventoComunicado): { texto: string; fundo: string; cor: string } {
+function etiqueta(evento: EventoComunicado, l: Linha): { texto: string; fundo: string; cor: string } {
   if (evento === "aberto" || evento === "continua") return { texto: "Aguardando o gestor", fundo: "#fff1cc", cor: "#7a5200" };
   if (evento === "confirmado" || evento === "direto") return { texto: "Aguardando o DP", fundo: "#e6f1fb", cor: "#0c447c" };
   if (evento === "aprovado") return { texto: "Aprovado", fundo: "#e3f4e8", cor: "#1d6b35" };
   if (evento === "reprovado") return { texto: "Reprovado", fundo: "#fcebeb", cor: "#a32d2d" };
-  if (evento === "encerrada") return { texto: "Encerrada", fundo: "#f1f0f5", cor: COR.suave };
+  if (evento === "encerrada") return { texto: l.snap_kind === "afastamento" ? "Término informado" : "Encerrada", fundo: "#f1f0f5", cor: COR.suave };
   return { texto: "Cancelado", fundo: "#f1f0f5", cor: COR.suave };
 }
 
@@ -307,7 +314,7 @@ function montar(
       const primeiro = l.primeiro_dia === "trabalhou" || l.primeiro_dia === "parcial" ? l.primeiro_dia : null;
       if (evento === "encerrada" && l.end_date !== SEM_TERMINO) {
         const dias = diasEntre(l.ausencia_inicio ?? l.start_date, l.end_date);
-        detalhes.push(["Dias de falta", `${dias} dia${dias === 1 ? "" : "s"}`]);
+        detalhes.push([l.snap_kind === "afastamento" ? "Dias de afastamento" : "Dias de falta", `${dias} dia${dias === 1 ? "" : "s"}`]);
       }
       // Primeiro dia trabalhado (LUIZ, 12/11/2026): o período é o do documento,
       // e a ausência que vale vem aqui, para o DP não descontar a mais.
@@ -338,6 +345,10 @@ function montar(
       // afastamento: documento médico ou da perícia do INSS (LUIZ, 17/11/2026)
       if (l.snap_kind === "afastamento" && (l.certificate_kind === "medico" || l.certificate_kind === "pericia_inss")) {
         detalhes.push(["Tipo de documento", l.certificate_kind === "medico" ? "Médico" : "Perícia INSS"]);
+      }
+      // sem data de término (LUIZ, 14/12/2026): quando o DP confere de novo
+      if (l.snap_kind === "afastamento" && l.end_date === SEM_TERMINO && l.rever_em) {
+        detalhes.push(["Conferir no INSS em", dataBr(l.rever_em)]);
       }
       if (l.work_accident) detalhes.push(["Acidente de trabalho", "Sim"]);
     }
@@ -370,6 +381,10 @@ function montar(
         : "Situação ainda não confirmada: o motivo será informado quando o gestor confirmar o lançamento."
       : evento === "continua"
         ? "O colaborador continua sem comparecer e sem informar o motivo. Situação ainda não confirmada: o motivo será informado quando o gestor confirmar o lançamento."
+      : evento === "encerrada" && l.snap_kind === "afastamento"
+        ? l.falta_encerrada_no_desligamento
+          ? `O afastamento, lançado sem data de término, foi encerrado no desligamento do colaborador. O último dia é ${dataBr(l.end_date)}.`
+          : `O afastamento, lançado sem data de término, agora tem data: o último dia é ${dataBr(l.end_date)}.`
       : evento === "encerrada"
         ? l.falta_encerrada_no_desligamento
           ? `A falta, lançada sem data de término, foi encerrada no desligamento do colaborador. O último dia de falta é ${dataBr(l.end_date)}.`
@@ -396,7 +411,7 @@ function montar(
 
   const url = `${appUrl}/absenteismos?lancamento=${encodeURIComponent(l.id)}`;
   const ic = icone(evento, l);
-  const et = etiqueta(evento);
+  const et = etiqueta(evento, l);
   const tit = titulo(evento, l);
 
   // ---- HTML
@@ -633,8 +648,8 @@ export async function comunicarAberturaSeFaltar(lancamentoId: string, atorId?: s
 }
 
 /**
- * O desligamento encerra a falta sem término (gatilho no banco); aqui sai o
- * comunicado de cada uma. Chamado pela ficha do colaborador só quando a data de
+ * O desligamento encerra a falta e o afastamento sem término (gatilho no banco);
+ * aqui sai o comunicado de cada um. Chamado pela ficha do colaborador só quando a data de
  * desligamento mudou, para salvar a ficha de novo não repetir o e-mail.
  */
 export async function comunicarFaltasEncerradasNoDesligamento(

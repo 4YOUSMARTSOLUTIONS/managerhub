@@ -21,11 +21,12 @@ import { formatDate, formatDateTime, normalizar, shortName } from "@/lib/format"
 import { formatCpf } from "@/lib/cpf";
 import {
   ABSENCE_KIND_LABEL, ABSENCE_KIND_TONE,
-  ABSENTEISMO_STATUS, ABSENTEISMO_STATUS_TONE, GRAUS_PARENTESCO, SEM_RETORNO,
+  ABSENTEISMO_STATUS, ABSENTEISMO_STATUS_TONE, DIAS_PARA_REVER_INSS, GRAUS_PARENTESCO, SEM_RETORNO,
 } from "@/lib/constants";
 import {
   anexarDocumentoAbsenteismo, buscarCid, cancelarAbsenteismo, comunicarAberturaPendente, conferirPeriodo, confirmarAbsenteismo, continuaAusente,
-  encerrarFaltaSemTermino,
+  encerrarSemTermino,
+  marcarRevisaoDoAfastamento,
   decidirAbsenteismo, getAlertaInss, getAtestado, getCpfDoLancamento, getDocumentoAbsenteismoUrl,
   lancarNaoComparecimento, marcarAbonoNoPonto, reenviarComunicado, removerDocumentoAbsenteismo,
   salvarConfirmacao,
@@ -121,10 +122,13 @@ export type AbsenteismoRow = {
   /** quem importou o comunicado */
   importadoPorName: string | null;
   /**
-   * Falta sem data de término (LUIZ, 17/11/2026): enquanto segue, endDate é
-   * SEM_RETORNO; encerrada, vira o último dia de falta e a marca fica.
+   * Lançado sem data de término: a falta (LUIZ, 17/11/2026) e o afastamento em
+   * que o INSS não disse até quando (LUIZ, 14/12/2026). Enquanto segue, endDate é
+   * SEM_RETORNO; informado o término, vira o último dia e a marca fica.
    */
   faltaContinua: boolean;
+  /** afastamento sem término: o dia de conferir de novo no INSS */
+  reverEm: string | null;
   /** o término veio do desligamento do colaborador */
   faltaEncerradaNoDesligamento: boolean;
 };
@@ -166,9 +170,15 @@ const PALAVRAS: Record<Tratamento, { inf: string; Inf: string; part: string; par
 /** altura dos botões da coluna Ações: todos iguais, para a linha não pular */
 const ALTURA_ACAO = 28;
 
-/** a falta sem término que ainda segue (enviada ao DP ou aprovada) */
+/** o que foi lançado sem término e ainda segue (enviado ao DP ou aprovado) */
 function semTerminoAberto(r: Pick<AbsenteismoRow, "faltaContinua" | "endDate" | "status">): boolean {
   return r.faltaContinua && r.endDate === SEM_RETORNO && (r.status === "pendente" || r.status === "aprovado");
+}
+
+/** A dica da coluna Término do que segue sem data. */
+function dicaSemTermino(r: Pick<AbsenteismoRow, "kind" | "reverEm">): string {
+  if (r.kind !== "afastamento") return "Falta sem data de término: segue faltando";
+  return `Afastamento sem data de término${r.reverEm ? `. Conferir no INSS em ${formatDate(r.reverEm)}` : ""}`;
 }
 
 export type Pessoa = {
@@ -228,8 +238,10 @@ type Confirmacao = {
   /** só vale em período de 2 dias ou mais, fora da ausência de horas */
   primeiroDia: PrimeiroDia;
   acompanhado: string;
-  /** falta sem data de término (LUIZ, 17/11/2026); só vale com motivo de falta */
+  /** sem data de término; só vale com motivo de falta ou de afastamento */
   semTermino: boolean;
+  /** afastamento sem término: dia de conferir no INSS; vazio = a sugestão da tela */
+  reverEm: string;
   /**
    * Abonar ou compensar parte dos dias (LUIZ, 26 e 27/11/2026). Não fica no
    * rascunho: vai só no envio, quando o banco separa os dias num lançamento à parte.
@@ -281,6 +293,21 @@ function diaSeguinte(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + 1);
   return d.toISOString().slice(0, 10);
+}
+
+function maisDias(iso: string, dias: number): string {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + dias);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Quando conferir de novo no INSS (LUIZ, 14/12/2026): 120 dias do início, o prazo
+ * em que o benefício sem data fixada cessa. Se esse dia já passou, daqui a 30.
+ */
+function sugestaoDeRevisao(inicio: string): string {
+  const pelaLei = inicio ? maisDias(inicio, DIAS_PARA_REVER_INSS) : "";
+  return pelaLei > hoje() ? pelaLei : maisDias(hoje(), 30);
 }
 
 /**
@@ -524,7 +551,7 @@ export function AbsenteismosManager({
   const tiposAtivos = tipos.filter((t) => t.active);
   const pessoaPorId = useMemo(() => new Map(pessoas.map((p) => [p.id, p])), [pessoas]);
 
-  // "Faltas sem término" (LUIZ, 17/11/2026): quem segue faltando, sem data
+  // "Sem término": quem segue faltando (LUIZ, 17/11/2026) ou afastado sem data
   const [soSemTermino, setSoSemTermino] = useState(false);
   const [aba, setAba] = useState<string | undefined>(abaInicial);
   const quantosSemTermino = rows.filter(semTerminoAberto).length;
@@ -698,7 +725,7 @@ export function AbsenteismosManager({
       const minutos = minutosDeAusencia(r.hoursStart, r.hoursEnd);
       return minutos ? rotuloDeHoras(minutos) : "";
     }
-    // falta sem término: os dias contados até hoje
+    // sem término: os dias contados até hoje
     if (r.startDate && r.endDate === SEM_RETORNO) {
       const d = diasDoPeriodo(r.ausenciaInicio ?? r.startDate, hoje());
       return d === null ? "" : `${d} dia${d === 1 ? "" : "s"} até hoje`;
@@ -859,7 +886,7 @@ export function AbsenteismosManager({
         </td>
         <td>
           {r.endDate === SEM_RETORNO
-            ? <span title="Falta sem data de término: segue faltando">Sem término</span>
+            ? <span title={dicaSemTermino(r)}>Sem término</span>
             : r.endDate
             ? formatDate(r.endDate)
             : r.status === "aberto" && r.ausenteAte && r.ausenteAte > r.occurredOn
@@ -1068,7 +1095,7 @@ export function AbsenteismosManager({
                 <td>{formatDate(a.startDate ?? a.occurredOn)}</td>
                 <td>
                   {a.endDate === SEM_RETORNO
-                    ? <span title="Falta sem data de término: segue faltando">Sem término</span>
+                    ? <span title={dicaSemTermino(a)}>Sem término</span>
                     : a.endDate ? formatDate(a.endDate) : <span className="soft">–</span>}
                 </td>
                 <td>{dur || <span className="soft">–</span>}</td>
@@ -1179,7 +1206,7 @@ export function AbsenteismosManager({
             className="btn btn-sm btn-danger"
             style={soSemTermino ? { background: "var(--mh-danger)", borderColor: "var(--mh-danger)", color: "#fff" } : undefined}
             aria-pressed={soSemTermino}
-            title="Faltas lançadas sem data de término, que seguem em aberto"
+            title="Faltas e afastamentos lançados sem data de término, que seguem"
             onClick={() => {
               const liga = !soSemTermino;
               setSoSemTermino(liga);
@@ -1187,7 +1214,7 @@ export function AbsenteismosManager({
               if (liga) setAba("historico");
             }}
           >
-            Faltas sem término ({quantosSemTermino})
+            Sem término ({quantosSemTermino})
           </button>
         )}
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "center", marginLeft: "auto", flexWrap: "wrap" }}>
@@ -1838,8 +1865,8 @@ function PainelConfirmacao({
   const [c, setC] = useState<Confirmacao>({
     absenceTypeId: linha?.absenceTypeId ?? "",
     startDate: linha?.startDate ?? linha?.occurredOn ?? "",
-    // com "Continua ausente", o período parte dos dias sem comparecer; a falta
-    // sem término guarda 9999, que não é data para o campo
+    // com "Continua ausente", o período parte dos dias sem comparecer; o sem
+    // término guarda 9999, que não é data para o campo
     endDate: (linha?.endDate === SEM_RETORNO ? null : linha?.endDate) ?? linha?.ausenteAte ?? linha?.occurredOn ?? "",
     note: linha?.note ?? "",
     parentesco: linha?.kinship ?? "",
@@ -1859,6 +1886,7 @@ function PainelConfirmacao({
     primeiroDia: linha?.primeiroDia ?? "integral",
     acompanhado: "",
     semTermino: Boolean(linha?.faltaContinua && linha.endDate === SEM_RETORNO),
+    reverEm: linha?.reverEm ?? "",
     abonoParcial: false, abonoInicio: "", abonoFim: "", parteTratamento: "abono",
   });
   const [inss, setInss] = useState<AlertaInss | null>(null);
@@ -1881,8 +1909,13 @@ function PainelConfirmacao({
   const tipo = tipos.find((t) => t.id === c.absenceTypeId) ?? null;
   // afastamento: o documento é médico ou da perícia do INSS (LUIZ, 17/11/2026)
   const pedeTipoDocumento = tipo?.kind === "afastamento" && !tipo.requiresMedical;
-  // falta sem término (LUIZ, 17/11/2026): só com motivo de falta; o fim vai 9999
-  const semTermino = c.semTermino && tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao;
+  // sem término: a falta (LUIZ, 17/11/2026) e o afastamento em que o INSS não
+  // informou a data (LUIZ, 14/12/2026); o fim vai 9999
+  const podeSemTermino = !c.emHoras && (tipo?.kind === "afastamento"
+    || (tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao));
+  const semTermino = c.semTermino && podeSemTermino;
+  const afastSemTermino = semTermino && tipo?.kind === "afastamento";
+  const reverEm = c.reverEm || sugestaoDeRevisao(c.startDate);
   // Datas futuras (LUIZ, 03/12/2026): o início nunca passa de hoje, e o término
   // só passa na ausência com documento (o atestado cobre os dias seguintes) e no
   // abono ou compensação. A falta descontada é o que já aconteceu.
@@ -1938,7 +1971,7 @@ function PainelConfirmacao({
   // o horário vai ao servidor na ausência de horas e no primeiro dia parcial
   const levaHoras = c.emHoras || primeiroDia === "parcial";
   // Abonar ou compensar parte dos dias (LUIZ, 26 e 27/11/2026): período de 2 dias
-  // ou mais, fora da falta sem término, da ausência de horas, da falta já abonada
+  // ou mais, fora do que não tem término, da ausência de horas, da falta já abonada
   // ou compensada inteira e dos próprios motivos Abono e Compensação
   const podeAbonarParte = Boolean(tipo) && !tipo?.abono && !tipo?.compensacao && !semTermino && !c.emHoras
     && (diasNoDocumento ?? 0) >= 2 && !(tipo?.kind === "falta" && c.tratamento);
@@ -2002,6 +2035,7 @@ function PainelConfirmacao({
     startDate: c.startDate,
     endDate: fimEfetivo,
     semTermino,
+    reverEm: afastSemTermino ? reverEm : undefined,
     note: c.note,
     parentesco: c.parentesco,
     acidenteTrabalho: c.acidenteTrabalho,
@@ -2049,7 +2083,10 @@ function PainelConfirmacao({
           tipo?.requiresMedical ? "Período do atestado" : "Período",
           `${intervalo([c.startDate, c.endDate])} (${dias} dia${dias === 1 ? "" : "s"})`,
         ]);
-    if (semTermino) itens.push(["Falta sem término", "Conta todos os dias até o DP encerrar. O desligamento encerra sozinho."]);
+    if (afastSemTermino) {
+      itens.push(["Sem término", "Conta como afastado todos os dias até o DP informar o término. O desligamento encerra sozinho."]);
+      itens.push(["Conferir no INSS", `Em ${formatDate(reverEm)}, com aviso ao DP`]);
+    } else if (semTermino) itens.push(["Falta sem término", "Conta todos os dias até o DP encerrar. O desligamento encerra sozinho."]);
     if (tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao && tratamentoEfetivo) {
       itens.push(["Na folha", tratamentoEfetivo === "abono"
         ? "Abonada: não desconta e o colaborador não repõe as horas"
@@ -2099,6 +2136,7 @@ function PainelConfirmacao({
     if (!semTermino && c.endDate < c.startDate) { onErro("O término não pode ser antes do início."); return; }
     if (c.startDate > hoje()) { onErro("O início não pode ser depois de hoje: absenteísmo só se lança para o que já aconteceu."); return; }
     if (faltaDescontada && !semTermino && c.endDate > hoje()) { onErro("O término da falta não pode ser depois de hoje."); return; }
+    if (afastSemTermino && reverEm <= hoje()) { onErro("O dia de conferir no INSS precisa ser depois de hoje."); return; }
     if (pedeTipoDocumento && !c.tipoDocumento) {
       onErro("Informe o tipo de documento do afastamento: Médico ou Perícia INSS.");
       return;
@@ -2304,7 +2342,12 @@ function PainelConfirmacao({
           <label className="label">Motivo <span style={{ color: "var(--mh-danger)" }}>*</span></label>
           <select
             className="select" value={c.absenceTypeId}
-            onChange={(e) => setC((x) => ({ ...x, absenceTypeId: e.target.value }))}
+            onChange={(e) => {
+              const novo = tipos.find((t) => t.id === e.target.value);
+              // "sem término" quer dizer uma coisa na falta e outra no afastamento:
+              // ao trocar de um para o outro, a pessoa marca de novo
+              setC((x) => ({ ...x, absenceTypeId: e.target.value, semTermino: novo?.kind === tipo?.kind && x.semTermino }));
+            }}
           >
             {!c.absenceTypeId && <option value="" disabled>Selecione…</option>}
             {tipos.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -2341,7 +2384,7 @@ function PainelConfirmacao({
             {c.emHoras
               ? "Em horas"
               : semTermino
-              ? "Até o DP encerrar"
+              ? afastSemTermino ? "Até o DP informar" : "Até o DP encerrar"
               : (() => {
                   if (diasNoDocumento === null) return "…";
                   // o primeiro dia trabalhado (todo ou parte) não conta como dia inteiro
@@ -2377,24 +2420,48 @@ function PainelConfirmacao({
         </div>
       )}
 
-      {/* Falta sem término (LUIZ, 17/11/2026): quem parou de vir e não vai
-          justificar, sem data para acabar. O DP encerra depois, pela ficha. */}
-      {tipo?.kind === "falta" && !tipo.abono && !tipo.compensacao && !c.emHoras && (
+      {/* Sem término. A falta de quem parou de vir e não vai justificar (LUIZ,
+          17/11/2026) e o afastamento em que o comunicado do INSS não traz a data
+          de cessação (LUIZ, 14/12/2026). O DP informa depois, pela ficha. */}
+      {podeSemTermino && (
         <label style={{ display: "flex", alignItems: "flex-start", gap: "0.45rem", fontSize: "0.84rem", cursor: "pointer" }}>
           <input
             type="checkbox" className="mh-switch" role="switch" checked={c.semTermino} style={{ marginTop: 3 }}
             onChange={(e) => {
               const liga = e.target.checked;
-              setC((x) => ({ ...x, semTermino: liga, primeiroDia: liga ? "integral" : x.primeiroDia }));
+              setC((x) => ({
+                ...x, semTermino: liga, primeiroDia: liga ? "integral" : x.primeiroDia,
+                // quem não informou foi o INSS: o documento é o dele, salvo escolha em contrário
+                tipoDocumento: liga && tipo?.kind === "afastamento" && !x.tipoDocumento ? "pericia_inss" : x.tipoDocumento,
+              }));
             }}
           />
           <span>
-            Continua faltando, sem data de término
+            {tipo?.kind === "afastamento" ? "O INSS não informou a data de término" : "Continua faltando, sem data de término"}
             <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
-              Conta como falta todos os dias até o DP encerrar pela ficha. O desligamento do colaborador encerra sozinho.
+              {tipo?.kind === "afastamento"
+                ? "Conta como afastado todos os dias até o DP informar o término pela ficha. O desligamento do colaborador encerra sozinho."
+                : "Conta como falta todos os dias até o DP encerrar pela ficha. O desligamento do colaborador encerra sozinho."}
             </span>
           </span>
         </label>
+      )}
+      {afastSemTermino && (
+        <div style={{ display: "flex", gap: "0.8rem", alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div style={{ flex: "0 0 170px" }}>
+            <label className="label" htmlFor="rever-em-inss">Conferir no INSS em <span style={{ color: "var(--mh-danger)" }}>*</span></label>
+            <input
+              id="rever-em-inss" type="date" className="input" value={reverEm} min={maisDias(hoje(), 1)}
+              onChange={(e) => setC((x) => ({ ...x, reverEm: e.target.value }))}
+            />
+          </div>
+          <p className="soft" style={{ flex: "1 1 260px", fontSize: "0.76rem", margin: 0 }}>
+            O DP é avisado nesse dia.{" "}
+            {c.startDate && maisDias(c.startDate, DIAS_PARA_REVER_INSS) <= hoje()
+              ? `A sugestão é daqui a 30 dias, porque já se passaram ${DIAS_PARA_REVER_INSS} dias do início: sem data fixada pelo INSS, o benefício costuma cessar nesse prazo, salvo pedido de prorrogação. Vale conferir agora.`
+              : `A sugestão é de ${DIAS_PARA_REVER_INSS} dias do início: quando o INSS não fixa a data, o benefício costuma cessar nesse prazo, salvo pedido de prorrogação.`}
+          </p>
+        </div>
       )}
 
       <AvisoDeCruzamento dados={conferencia} onUsar={usarDatas} />
@@ -3073,78 +3140,133 @@ function AnexoNoEnvio({ obrigatorio, arquivo, onArquivo, travado }: {
   );
 }
 
+/** O que muda no texto entre a falta e o afastamento sem término. */
+const TEXTO_SEM_TERMINO = {
+  falta: {
+    titulo: "Falta sem término",
+    segue: "Conta como falta todos os dias até ser encerrada. Quando a situação se resolver, informe o último dia de falta. O desligamento do colaborador encerra sozinho, na data dele.",
+    encerrada: "A falta já foi encerrada. Corrija a data se ela estiver errada, ou reabra se a pessoa segue faltando.",
+    campo: "Último dia de falta",
+    encerrar: "Encerrar as faltas",
+    reabrir: "Reabrir (segue faltando)",
+  },
+  afastamento: {
+    titulo: "Afastamento sem data de término",
+    segue: "Conta como afastado todos os dias até o término ser informado. Quando o INSS disser a data, informe aqui o último dia do afastamento, que pode ser no futuro. O desligamento do colaborador encerra sozinho, na data dele.",
+    encerrada: "O término já foi informado. Corrija a data se o INSS prorrogou, ou volte para sem término se ele prorrogou e não disse até quando.",
+    campo: "Último dia do afastamento",
+    encerrar: "Informar o término",
+    reabrir: "Voltar para sem término",
+  },
+} as const;
+
 /**
- * Encerrar, corrigir ou reabrir a falta sem término (LUIZ, 17/11/2026). Só o DP.
+ * Encerrar, corrigir ou reabrir o que foi lançado sem término. Só o DP. A falta
+ * (LUIZ, 17/11/2026) encerra com um dia até hoje; o afastamento (LUIZ,
+ * 14/12/2026) pode ter o término no futuro, e enquanto segue tem o dia de
+ * conferir de novo no INSS.
  *
- * Encerrar pede o último dia de falta (até hoje) e manda o comunicado de
- * encerramento. Já encerrada, dá para corrigir a data ou reabrir, por exemplo
- * quando o desligamento foi lançado errado.
+ * Informar o término manda o comunicado. Depois dá para corrigir a data ou
+ * reabrir, por exemplo quando o desligamento foi lançado errado.
  */
-function EncerrarFalta({ linha, onErro }: { linha: AbsenteismoRow; onErro: (m: string) => void }) {
+function EncerrarSemTermino({ linha, onErro }: { linha: AbsenteismoRow; onErro: (m: string) => void }) {
+  const afastamento = linha.kind === "afastamento";
+  const texto = TEXTO_SEM_TERMINO[afastamento ? "afastamento" : "falta"];
   const segue = linha.endDate === SEM_RETORNO;
-  const [editando, setEditando] = useState(segue);
-  const [dia, setDia] = useState(segue ? hoje() : linha.endDate ?? hoje());
+  const [corrigindo, setCorrigindo] = useState(false);
+  // no afastamento o dia começa em branco: "hoje" quase nunca é o término
+  const [dia, setDia] = useState(segue ? (afastamento ? "" : hoje()) : linha.endDate ?? hoje());
+  const [rever, setRever] = useState(linha.reverEm ?? "");
   const [pendente, iniciar] = useTransition();
   const inicio = linha.ausenciaInicio ?? linha.startDate ?? undefined;
+  const nome = linha.fullName ?? "colaborador";
 
   const aplicar = async (ultimoDia: string | null) => {
-    if (ultimoDia !== null && !dia) { onErro("Informe o último dia de falta."); return; }
+    if (ultimoDia !== null && !ultimoDia) { onErro(`Informe o ${texto.campo.toLowerCase()}.`); return; }
     const ok = await confirmDialog(ultimoDia === null
       ? {
-          title: "Reabrir a falta",
-          confirmLabel: "Reabrir",
-          message: `A falta de ${linha.fullName ?? "colaborador"} volta a seguir sem data de término e a contar até hoje.`,
+          title: afastamento ? "Voltar para sem término" : "Reabrir a falta",
+          confirmLabel: afastamento ? "Voltar" : "Reabrir",
+          message: afastamento
+            ? `O afastamento de ${nome} volta a seguir sem data de término. Confira depois o dia de conferir no INSS.`
+            : `A falta de ${nome} volta a seguir sem data de término e a contar até hoje.`,
         }
       : {
-          title: segue ? "Encerrar as faltas" : "Corrigir o término",
-          confirmLabel: segue ? "Encerrar" : "Corrigir",
-          message: `Último dia de falta de ${linha.fullName ?? "colaborador"}: ${formatDate(ultimoDia)}. Os destinatários de sempre recebem o comunicado de encerramento.`,
+          title: segue ? texto.encerrar : "Corrigir o término",
+          confirmLabel: segue ? (afastamento ? "Informar" : "Encerrar") : "Corrigir",
+          message: `${texto.campo} de ${nome}: ${formatDate(ultimoDia)}. Os destinatários de sempre recebem o comunicado ${afastamento ? "com o término" : "de encerramento"}.`,
         });
     if (!ok) return;
     onErro("");
     iniciar(async () => {
-      const r = await encerrarFaltaSemTermino({ id: linha.id, ultimoDia });
+      const r = await encerrarSemTermino({ id: linha.id, ultimoDia, afastamento });
       if (r.error) { onErro(r.error); return; }
       if (r.warning) toast.warning(r.warning);
       else if (r.message) toast.success(r.message);
-      setEditando(false);
+      setCorrigindo(false);
+    });
+  };
+
+  const salvarRevisao = () => {
+    if (!rever || rever <= hoje()) { onErro("O dia de conferir no INSS precisa ser depois de hoje."); return; }
+    onErro("");
+    iniciar(async () => {
+      const r = await marcarRevisaoDoAfastamento({ id: linha.id, data: rever });
+      if (r.error) { onErro(r.error); return; }
+      if (r.message) toast.success(r.message);
     });
   };
 
   return (
     <div style={{ border: "1px solid var(--border)", borderRadius: "var(--mh-radius-lg)", padding: "0.75rem", display: "flex", flexDirection: "column", gap: "0.55rem" }}>
-      <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>Falta sem término</div>
-      <p className="soft" style={{ fontSize: "0.78rem", margin: 0 }}>
-        {segue
-          ? "Conta como falta todos os dias até ser encerrada. Quando a situação se resolver, informe o último dia de falta. O desligamento do colaborador encerra sozinho, na data dele."
-          : "A falta já foi encerrada. Corrija a data se ela estiver errada, ou reabra se a pessoa segue faltando."}
-      </p>
-      {editando ? (
+      <div style={{ fontSize: "0.85rem", fontWeight: 600 }}>{texto.titulo}</div>
+      <p className="soft" style={{ fontSize: "0.78rem", margin: 0 }}>{segue ? texto.segue : texto.encerrada}</p>
+      {segue || corrigindo ? (
         <div style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end", flexWrap: "wrap" }}>
           <div>
-            <label className="label" htmlFor={`ultimo-dia-${linha.id}`}>Último dia de falta</label>
+            <label className="label" htmlFor={`ultimo-dia-${linha.id}`}>{texto.campo}</label>
             <input
               id={`ultimo-dia-${linha.id}`} type="date" className="input" value={dia}
-              min={inicio} max={hoje()} onChange={(e) => setDia(e.target.value)}
+              min={inicio} max={afastamento ? undefined : hoje()} onChange={(e) => setDia(e.target.value)}
             />
           </div>
           <button type="button" className="btn btn-primary btn-sm" disabled={pendente} onClick={() => aplicar(dia)}>
-            {segue ? "Encerrar as faltas" : "Salvar término"}
+            {segue ? texto.encerrar : "Salvar término"}
           </button>
           {!segue && (
-            <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={() => setEditando(false)}>
+            <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={() => setCorrigindo(false)}>
               Cancelar
             </button>
           )}
         </div>
       ) : (
         <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-          <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={() => setEditando(true)}>
+          <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={() => setCorrigindo(true)}>
             Corrigir término
           </button>
           <button type="button" className="btn btn-ghost btn-sm" disabled={pendente} onClick={() => aplicar(null)}>
-            Reabrir (segue faltando)
+            {texto.reabrir}
           </button>
+        </div>
+      )}
+      {afastamento && segue && (
+        <div style={{ display: "flex", gap: "0.5rem", alignItems: "flex-end", flexWrap: "wrap", borderTop: "1px solid var(--border)", paddingTop: "0.6rem" }}>
+          <div>
+            <label className="label" htmlFor={`rever-em-${linha.id}`}>Conferir no INSS em</label>
+            <input
+              id={`rever-em-${linha.id}`} type="date" className="input" value={rever}
+              min={maisDias(hoje(), 1)} onChange={(e) => setRever(e.target.value)}
+            />
+          </div>
+          <button
+            type="button" className="btn btn-ghost btn-sm" disabled={pendente || !rever || rever === linha.reverEm}
+            onClick={salvarRevisao}
+          >
+            Mudar o dia
+          </button>
+          <span className="soft" style={{ flex: "1 1 180px", fontSize: "0.76rem" }}>
+            O DP é avisado nesse dia e, sem resposta, de novo a cada 7 dias.
+          </span>
         </div>
       )}
     </div>
@@ -3345,12 +3467,24 @@ function Ficha({
             : linha.startDate && linha.endDate ? `${formatDate(linha.startDate)} a ${formatDate(linha.endDate)}` : null}
         />
         {linha.faltaContinua && linha.endDate !== SEM_RETORNO && linha.endDate && (
-          <Campo
-            rotulo="Falta sem término"
-            valor={linha.faltaEncerradaNoDesligamento
-              ? `Encerrada no desligamento, em ${formatDate(linha.endDate)}`
-              : `Encerrada pelo DP, último dia ${formatDate(linha.endDate)}`}
-          />
+          linha.kind === "afastamento" ? (
+            <Campo
+              rotulo="Lançado sem término"
+              valor={linha.faltaEncerradaNoDesligamento
+                ? `Encerrado no desligamento, em ${formatDate(linha.endDate)}`
+                : `Término informado pelo DP: ${formatDate(linha.endDate)}`}
+            />
+          ) : (
+            <Campo
+              rotulo="Falta sem término"
+              valor={linha.faltaEncerradaNoDesligamento
+                ? `Encerrada no desligamento, em ${formatDate(linha.endDate)}`
+                : `Encerrada pelo DP, último dia ${formatDate(linha.endDate)}`}
+            />
+          )
+        )}
+        {linha.reverEm && linha.endDate === SEM_RETORNO && (
+          <Campo rotulo="Conferir no INSS em" valor={formatDate(linha.reverEm)} />
         )}
         {linha.primeiroDia !== "integral" && linha.startDate && linha.endDate && linha.ausenciaInicio && (
           <>
@@ -3505,7 +3639,7 @@ function Ficha({
       )}
 
       {podeDecidir && linha.faltaContinua && (linha.status === "aprovado" || linha.status === "pendente") && (
-        <EncerrarFalta linha={linha} onErro={onErro} />
+        <EncerrarSemTermino linha={linha} onErro={onErro} />
       )}
 
       {anexandoImportado && (

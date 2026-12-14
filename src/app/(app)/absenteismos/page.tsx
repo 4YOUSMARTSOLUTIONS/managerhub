@@ -248,6 +248,7 @@ export default async function AbsenteismosPage({
     comunicadoImportado: l.comunicado_importado_por != null,
     importadoPorName: l.comunicado_importado_por ? nomePorId.get(l.comunicado_importado_por) ?? null : null,
     faltaContinua: l.falta_continua,
+    reverEm: l.rever_em,
     faltaEncerradaNoDesligamento: l.falta_encerrada_no_desligamento,
   });
   const rows: AbsenteismoRow[] = (lancamentos ?? []).map(paraLinha);
