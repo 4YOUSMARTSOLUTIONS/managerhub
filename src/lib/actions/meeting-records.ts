@@ -254,6 +254,7 @@ export type FollowDoneRow = {
   code: number | null;
   description: string;
   assigneeNames: string[];
+  requesterName: string | null;
   completedAt: string | null;
 };
 export type MeetingFollow = {
@@ -370,6 +371,7 @@ export async function getMeetingFollow(seriesId: string, currentOccurrenceId: st
     const total = demsByAction.get(d.action_id)?.length ?? 1;
     const idx = (demsByAction.get(d.action_id) ?? []).indexOf(d);
     const assigneeNames = asgNames.get(d.id) ?? [];
+    const requesterName = a.requester_id ? (nameById.get(a.requester_id) ?? null) : null;
 
     if (OPEN.includes(d.status)) {
       const overdue = isOverduePlain(d.due_date);
@@ -385,7 +387,7 @@ export async function getMeetingFollow(seriesId: string, currentOccurrenceId: st
           assigneeNames,
           assigneeStates: asgStates.get(d.id) ?? [],
           attachments: attByDemanda.get(d.id) ?? [],
-          requesterName: a.requester_id ? (nameById.get(a.requester_id) ?? null) : null,
+          requesterName,
           problem: a.problem_statement,
           ccNames: ccByAction.get(a.id) ?? [],
           isSdpo: a.is_sdpo,
@@ -407,7 +409,7 @@ export async function getMeetingFollow(seriesId: string, currentOccurrenceId: st
           + (asgStates.get(d.id) ?? []).filter((s) => s.doneRequestedAt && !s.completedAt).length,
       });
     } else if (d.status === "done" && d.completed_at && d.completed_at.slice(0, 10) >= cutoff) {
-      doneSince.push({ code: a.code, description: d.description, assigneeNames, completedAt: d.completed_at });
+      doneSince.push({ code: a.code, description: d.description, assigneeNames, requesterName, completedAt: d.completed_at });
     }
   }
 

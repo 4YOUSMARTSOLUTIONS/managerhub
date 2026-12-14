@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { Check, AlertTriangle } from "lucide-react";
 import { getMeetingFollow, type FollowDemanda, type MeetingFollow } from "@/lib/actions/meeting-records";
 import { Tabs } from "@/components/ui/Tabs";
@@ -20,17 +20,30 @@ function daysOverdue(due: string | null): number {
 }
 
 /**
- * Responsáveis em nome curto (primeiro + último). Homônimos da mesma lista
+ * Célula de pessoas em nome curto (primeiro + último). Homônimos da mesma lista
  * aparecem inteiros: "WESLEY SALES SILVA" e "WESLEY PEREIRA SILVA" viravam os
  * dois "WESLEY SILVA" (LUIZ, 08/12/2026).
+ *
+ * A linha quebra entre os nomes (inline-block: o nome só se parte se não couber
+ * inteiro): numa linha só, uma demanda com muitos responsáveis empurrava o Prazo
+ * e o "Tratar" para fora da janela.
  */
-function shortAssignees(names: string[], rotulo: (nome: string) => string): string {
-  return names.length > 0 ? names.map(rotulo).join(", ") : "Sem responsável";
+function CelulaDeNomes({ nomes, rotulo, vazio }: { nomes: string[]; rotulo: (nome: string) => string; vazio: string }) {
+  return (
+    <td className="soft" style={{ fontSize: "0.82rem", minWidth: 100 }} title={nomes.join(", ") || undefined}>
+      {nomes.length === 0 ? vazio : nomes.map((n, i) => (
+        <Fragment key={i}>
+          {i > 0 && " "}
+          <span style={{ display: "inline-block" }}>{rotulo(n)}{i < nomes.length - 1 ? "," : ""}</span>
+        </Fragment>
+      ))}
+    </td>
+  );
 }
 
 // ---------- Aba: Pendências (tabela em colunas) ----------
 function PendingTable({ rows, onTreat }: { rows: FollowDemanda[]; onTreat: (f: FollowDemanda) => void }) {
-  const rotulo = useMemo(() => nomesSemHomonimo(rows.flatMap((f) => f.demanda.assigneeNames)), [rows]);
+  const rotulo = useMemo(() => nomesSemHomonimo(rows.flatMap((f) => [...f.demanda.assigneeNames, ...(f.demanda.requesterName ? [f.demanda.requesterName] : [])])), [rows]);
   if (rows.length === 0) {
     return <EmptyState title="Sem pendências" description="Nenhuma ação em aberto de reuniões anteriores desta reunião." />;
   }
@@ -43,6 +56,7 @@ function PendingTable({ rows, onTreat }: { rows: FollowDemanda[]; onTreat: (f: F
             <th style={{ whiteSpace: "nowrap" }}>Status</th>
             <th>Descrição</th>
             <th>Responsável</th>
+            <th>Solicitante</th>
             <th style={{ whiteSpace: "nowrap" }}>Prazo</th>
             <th></th>
           </tr>
@@ -57,10 +71,9 @@ function PendingTable({ rows, onTreat }: { rows: FollowDemanda[]; onTreat: (f: F
                 <td style={{ whiteSpace: "nowrap" }}>
                   <EffStatusBadge eff={eff} overdue={f.overdue} />
                 </td>
-                <td style={{ minWidth: 200, maxWidth: 320 }}>{f.demanda.description}</td>
-                <td className="soft" style={{ fontSize: "0.82rem", minWidth: 110, whiteSpace: "nowrap" }} title={f.demanda.assigneeNames.join(", ")}>
-                  {shortAssignees(f.demanda.assigneeNames, rotulo)}
-                </td>
+                <td style={{ minWidth: 170, maxWidth: 320 }}>{f.demanda.description}</td>
+                <CelulaDeNomes nomes={f.demanda.assigneeNames} rotulo={rotulo} vazio="Sem responsável" />
+                <CelulaDeNomes nomes={f.demanda.requesterName ? [f.demanda.requesterName] : []} rotulo={rotulo} vazio="—" />
                 <td
                   style={{ whiteSpace: "nowrap", fontSize: "0.82rem", color: f.overdue ? "var(--mh-danger)" : "inherit", fontWeight: f.overdue ? 600 : 400 }}
                   title={f.overdue ? `Atrasada há ${late} dia${late === 1 ? "" : "s"}` : undefined}
@@ -140,7 +153,7 @@ function AssigneeChart({ rows }: { rows: FollowDemanda[] }) {
 
 // ---------- Aba: Concluídas (tabela em colunas) ----------
 function DoneTable({ rows }: { rows: MeetingFollow["doneSince"] }) {
-  const rotulo = useMemo(() => nomesSemHomonimo(rows.flatMap((d) => d.assigneeNames)), [rows]);
+  const rotulo = useMemo(() => nomesSemHomonimo(rows.flatMap((d) => [...d.assigneeNames, ...(d.requesterName ? [d.requesterName] : [])])), [rows]);
   if (rows.length === 0) {
     return <EmptyState title="Nada concluído" description="Nenhuma ação foi concluída desde a reunião anterior." />;
   }
@@ -152,6 +165,7 @@ function DoneTable({ rows }: { rows: MeetingFollow["doneSince"] }) {
             <th style={{ whiteSpace: "nowrap" }}>Ação</th>
             <th>Descrição</th>
             <th>Responsável</th>
+            <th>Solicitante</th>
             <th style={{ whiteSpace: "nowrap" }}>Concluída em</th>
           </tr>
         </thead>
@@ -162,9 +176,8 @@ function DoneTable({ rows }: { rows: MeetingFollow["doneSince"] }) {
                 {d.code != null ? `#${d.code}` : "—"}
               </td>
               <td style={{ minWidth: 200, maxWidth: 340 }}>{d.description}</td>
-              <td className="soft" style={{ fontSize: "0.82rem", minWidth: 110, whiteSpace: "nowrap" }} title={d.assigneeNames.join(", ")}>
-                {shortAssignees(d.assigneeNames, rotulo)}
-              </td>
+              <CelulaDeNomes nomes={d.assigneeNames} rotulo={rotulo} vazio="Sem responsável" />
+              <CelulaDeNomes nomes={d.requesterName ? [d.requesterName] : []} rotulo={rotulo} vazio="—" />
               <td style={{ whiteSpace: "nowrap", fontSize: "0.82rem" }}>
                 <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem", color: "var(--mh-success)" }}>
                   <Check size={14} />{d.completedAt ? formatDate(d.completedAt) : "—"}
