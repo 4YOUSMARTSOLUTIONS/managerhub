@@ -88,7 +88,8 @@ async function ListaDeAcoes({ searchParams }: { searchParams: Promise<SP> }) {
   const ordem = resolverOrdem(sp.ord, sp.dir);
 
   const unitIds = effectiveUnitFilter(unitScope);
-  const unitById = new Map(unitScope.units.map((u) => [u.id, u.name]));
+  // `todas`: a ação de outra unidade em que a pessoa participa também precisa do nome
+  const unitById = new Map(unitScope.todas.map((u) => [u.id, u.name]));
 
   // Duas idas ao banco: os ids da página e as linhas prontas. Catálogos, nomes e
   // opções de filtro não vêm mais aqui: as linhas já trazem os nomes, e as opções
@@ -108,7 +109,9 @@ async function ListaDeAcoes({ searchParams }: { searchParams: Promise<SP> }) {
   })();
 
   const { data: search, error: erroBusca } = await supabase.rpc("search_action_ids", {
-    p_filters: { ...filters, units: unitIds ?? null, ord: ordem.por, dir: ordem.dir },
+    // `allowed`: fora das unidades da pessoa, o banco ainda traz as ações de que ela
+    // participa, senão a da outra unidade sumia e ela nem tinha como trocar (14/12/2026)
+    p_filters: { ...filters, units: unitIds ?? null, allowed: unitScope.unrestricted ? null : unitScope.allowedUnitIds, ord: ordem.por, dir: ordem.dir },
     p_limit: PAGE_SIZE,
     p_offset: from,
   });
