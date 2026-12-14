@@ -59,6 +59,21 @@ function catalogoValido(valor: unknown): CatalogoSeg | null {
   return CATALOGOS.includes(t) ? t : null;
 }
 
+/**
+ * A posição de um item novo: depois do último. Sem isto ele nasceria com ordem 0
+ * e abriria a lista do formulário, antes dos que a empresa já ordenou. De 900 em
+ * diante é o fim reservado ("Outro"), que continua por último.
+ */
+async function proximaOrdem(
+  supabase: Awaited<ReturnType<typeof adminActionContext>>["supabase"],
+  tabela: "seg_tipos_relato" | "seg_locais" | "seg_areas" | "seg_ocorrencias",
+  tenantId: string,
+): Promise<number> {
+  const { data } = await supabase.from(tabela).select("sort")
+    .eq("tenant_id", tenantId).lt("sort", 900).order("sort", { ascending: false }).limit(1);
+  return Math.min((data?.[0]?.sort ?? 0) + 10, 899);
+}
+
 /** Traduz o erro do banco em algo que a pessoa entenda na tela. */
 function mensagem(e: { message?: string }): string {
   const msg = e.message ?? "";
@@ -100,10 +115,25 @@ export async function saveSegTipoRelato(input: SegTipoInput): Promise<ActionStat
       description: input.description?.trim() || null,
     };
 
-    const { error } = input.id
-      ? await supabase.from("seg_tipos_relato").update(campos).eq("id", input.id)
-      : await supabase.from("seg_tipos_relato").insert(campos);
-    if (error) return { error: mensagem(error) };
+    if (input.id) {
+      const { error } = await supabase.from("seg_tipos_relato").update(campos).eq("id", input.id);
+      if (error) return { error: mensagem(error) };
+    } else {
+      const { data, error } = await supabase.from("seg_tipos_relato")
+        .insert({ ...campos, sort: await proximaOrdem(supabase, "seg_tipos_relato", tenantId) }).select("id").single();
+      if (error) return { error: mensagem(error) };
+
+      // classificação nova nasce com TODOS os locais. Os que já têm recorte
+      // (ex.: fora do PDV) guardam uma lista do que aceitam, e sem isto ela
+      // abriria só com os locais sem recorte, sem ninguém entender por quê.
+      const { data: recortes } = await supabase.from("seg_local_tipos").select("local_id").eq("tenant_id", tenantId);
+      const locais = [...new Set((recortes ?? []).map((r) => r.local_id))];
+      if (locais.length) {
+        const { error: erro } = await supabase.from("seg_local_tipos")
+          .insert(locais.map((local_id) => ({ tenant_id: tenantId, local_id, tipo_id: data.id })));
+        if (erro) return { error: mensagem(erro) };
+      }
+    }
 
     revalidar();
     return { ok: true };
@@ -112,7 +142,11 @@ export async function saveSegTipoRelato(input: SegTipoInput): Promise<ActionStat
   }
 }
 
-export type SegLocalInput = { id?: string; name: string; description?: string };
+export type SegLocalInput = {
+  id?: string; name: string; description?: string;
+  /** classificações em que o local aparece; vazio = todas */
+  tipoIds: string[];
+};
 
 export async function saveSegLocal(input: SegLocalInput): Promise<ActionState> {
   try {
@@ -122,10 +156,25 @@ export async function saveSegLocal(input: SegLocalInput): Promise<ActionState> {
 
     const campos = { tenant_id: tenantId, name, description: input.description?.trim() || null };
 
-    const { error } = input.id
-      ? await supabase.from("seg_locais").update(campos).eq("id", input.id)
-      : await supabase.from("seg_locais").insert(campos);
-    if (error) return { error: mensagem(error) };
+    let id = input.id;
+    if (id) {
+      const { error } = await supabase.from("seg_locais").update(campos).eq("id", id);
+      if (error) return { error: mensagem(error) };
+    } else {
+      const { data, error } = await supabase.from("seg_locais")
+        .insert({ ...campos, sort: await proximaOrdem(supabase, "seg_locais", tenantId) }).select("id").single();
+      if (error) return { error: mensagem(error) };
+      id = data.id;
+    }
+
+    // substitui os vínculos por inteiro, como em gravarVinculosOcorrencia
+    const limpou = await supabase.from("seg_local_tipos").delete().eq("local_id", id);
+    if (limpou.error) return { error: mensagem(limpou.error) };
+    if (input.tipoIds.length) {
+      const { error } = await supabase.from("seg_local_tipos")
+        .insert(input.tipoIds.map((tipo_id) => ({ tenant_id: tenantId, local_id: id, tipo_id })));
+      if (error) return { error: mensagem(error) };
+    }
 
     revalidar();
     return { ok: true };
@@ -153,7 +202,7 @@ export async function saveSegArea(input: SegAreaInput): Promise<ActionState> {
 
     const { error } = input.id
       ? await supabase.from("seg_areas").update(campos).eq("id", input.id)
-      : await supabase.from("seg_areas").insert(campos);
+      : await supabase.from("seg_areas").insert({ ...campos, sort: await proximaOrdem(supabase, "seg_areas", tenantId) });
     if (error) return { error: mensagem(error) };
 
     revalidar();
@@ -208,7 +257,8 @@ export async function saveSegOcorrencia(input: SegOcorrenciaInput): Promise<Acti
       const { error } = await supabase.from("seg_ocorrencias").update(campos).eq("id", id);
       if (error) return { error: mensagem(error) };
     } else {
-      const { data, error } = await supabase.from("seg_ocorrencias").insert(campos).select("id").single();
+      const { data, error } = await supabase.from("seg_ocorrencias")
+        .insert({ ...campos, sort: await proximaOrdem(supabase, "seg_ocorrencias", tenantId) }).select("id").single();
       if (error) return { error: mensagem(error) };
       id = data.id;
     }
@@ -256,23 +306,6 @@ async function gravarVinculosOcorrencia(
     if (error) return mensagem(error);
   }
   return null;
-}
-
-/** Restringe um LOCAL a certas classificações. Lista vazia = aparece em todas. */
-export async function setLocalTipos(localId: string, tipoIds: string[]): Promise<ActionState> {
-  try {
-    const { supabase, tenantId } = await adminActionContext();
-    await supabase.from("seg_local_tipos").delete().eq("local_id", localId);
-    if (tipoIds.length) {
-      const { error } = await supabase.from("seg_local_tipos")
-        .insert(tipoIds.map((tipo_id) => ({ tenant_id: tenantId, local_id: localId, tipo_id })));
-      if (error) return { error: mensagem(error) };
-    }
-    revalidar();
-    return { ok: true };
-  } catch (e) {
-    return { error: (e as Error).message };
-  }
 }
 
 /** Restringe uma ÁREA a certas classificações. Lista vazia = aparece em todas. */

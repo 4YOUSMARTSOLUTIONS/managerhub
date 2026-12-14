@@ -9,6 +9,7 @@ import { confirmDialog } from "@/components/ui/confirm";
 import { SEG_NATUREZA, SEG_NATUREZA_AJUDA, SEG_NATUREZA_TONE } from "@/lib/constants";
 import { normalizar } from "@/lib/format";
 import { segIconeSrc } from "@/lib/avatar";
+import { SegVinculos } from "@/components/SegVinculos";
 import {
   definirIconeSeg, deleteSegCatalogo, removerIconeSeg,
   saveBlitzMeio, saveBlitzMotivo,
@@ -27,6 +28,8 @@ export type SegCatalogoRow = {
   natureza?: Enums<"seg_relato_natureza">;
   /** só em áreas */
   local_id?: string | null;
+  /** só em locais: as classificações em que ele aparece; vazio = todas */
+  tipoIds?: string[];
   /** só em meios de transporte da blitz */
   tem_veiculo?: boolean;
 };
@@ -39,10 +42,11 @@ type Rascunho = {
   description: string;
   natureza: Enums<"seg_relato_natureza">;
   local_id: string;
+  tipoIds: string[];
   tem_veiculo: boolean;
 };
 
-const vazio: Rascunho = { name: "", description: "", natureza: "desvio", local_id: "", tem_veiculo: true };
+const vazio: Rascunho = { name: "", description: "", natureza: "desvio", local_id: "", tipoIds: [], tem_veiculo: true };
 
 const TABELA: Record<SegCatalogoKind, CatalogoSeg> = {
   tipo: "seg_tipos_relato",
@@ -149,11 +153,13 @@ function Figura({ path, nome, size = 34 }: { path: string | null; nome: string; 
  * quase idênticos envelheceriam em três velocidades diferentes.
  */
 export function SegCatalogoManager({
-  kind, rows, locais = [], canEdit,
+  kind, rows, locais = [], tipos = [], canEdit,
 }: {
   kind: SegCatalogoKind;
   rows: SegCatalogoRow[];
   locais?: { id: string; name: string }[];
+  /** só em locais: todas as classificações, inclusive as desligadas */
+  tipos?: { id: string; name: string; active: boolean }[];
   canEdit: boolean;
 }) {
   const [rascunho, setRascunho] = useState<Rascunho | null>(null);
@@ -166,6 +172,30 @@ export function SegCatalogoManager({
 
   const t = TEXTOS[kind];
   const nomeDoLocal = useMemo(() => new Map(locais.map((l) => [l.id, l.name])), [locais]);
+
+  const tiposAtivos = useMemo(() => tipos.filter((x) => x.active), [tipos]);
+  const desligados = useMemo(() => tipos.filter((x) => !x.active).map((x) => x.id), [tipos]);
+
+  /** Em que classificações o local aparece, do jeito mais curto de dizer. */
+  const ondeAparece = (ids: string[] = []) => {
+    const fora = tiposAtivos.filter((x) => !ids.includes(x.id));
+    if (ids.length === 0 || fora.length === 0) return "Todas";
+    const dentro = tiposAtivos.filter((x) => ids.includes(x.id));
+    if (dentro.length === 0) return "Nenhuma ativa";
+    return fora.length < dentro.length
+      ? `Todas, menos ${new Intl.ListFormat("pt-BR").format(fora.map((x) => x.name))}`
+      : dentro.map((x) => x.name).join(", ");
+  };
+
+  /**
+   * A lista do local guarda também as classificações desligadas: a tela não as
+   * mostra, e sem isso religar uma delas a deixaria sem este local. Marcar todas
+   * é o mesmo que não ter recorte.
+   */
+  const recorteDoLocal = (marcados: string[]) => {
+    const visiveis = marcados.filter((id) => tiposAtivos.some((x) => x.id === id));
+    return visiveis.length === 0 || visiveis.length === tiposAtivos.length ? [] : [...visiveis, ...desligados];
+  };
 
   const lista = useMemo(() => {
     const q = normalizar(busca.trim());
@@ -188,7 +218,10 @@ export function SegCatalogoManager({
               natureza: rascunho.natureza, description: rascunho.description,
             })
           : kind === "local"
-            ? await saveSegLocal({ id: rascunho.id, name: rascunho.name, description: rascunho.description })
+            ? await saveSegLocal({
+                id: rascunho.id, name: rascunho.name, description: rascunho.description,
+                tipoIds: recorteDoLocal(rascunho.tipoIds),
+              })
             : kind === "causa"
               ? await saveSegCausa({ id: rascunho.id, name: rascunho.name, description: rascunho.description })
                 : await saveSegArea({
@@ -274,6 +307,8 @@ export function SegCatalogoManager({
                 ? ["Nome", "Natureza", "Descrição", "Situação"]
                 : kind === "area"
                   ? ["Nome", "Local", "Descrição", "Situação"]
+                  : kind === "local"
+                    ? ["Nome", "Classificações", "Descrição", "Situação"]
                   : ["Nome", "Descrição", "Situação"]
             }
             rows={lista.map((i) =>
@@ -281,6 +316,8 @@ export function SegCatalogoManager({
                 ? [i.name, SEG_NATUREZA[i.natureza ?? "desvio"], i.description ?? "", i.active ? "Ativo" : "Inativo"]
                 : kind === "area"
                   ? [i.name, (i.local_id && nomeDoLocal.get(i.local_id)) || "Todos", i.description ?? "", i.active ? "Ativa" : "Inativa"]
+                  : kind === "local"
+                    ? [i.name, ondeAparece(i.tipoIds), i.description ?? "", i.active ? "Ativo" : "Inativo"]
                   : [i.name, i.description ?? "", i.active ? "Ativo" : "Inativo"],
             )}
           />
@@ -352,6 +389,18 @@ export function SegCatalogoManager({
               </div>
             )}
 
+            {kind === "local" && (
+              <div style={{ gridColumn: "1 / -1" }}>
+                <SegVinculos
+                  titulo="Aparece nas classificações"
+                  ajuda="Sem marcar nenhuma, aparece em todas."
+                  opcoes={tiposAtivos}
+                  marcados={rascunho.tipoIds.filter((id) => tiposAtivos.some((x) => x.id === id))}
+                  onChange={(ids) => setRascunho((r) => (r ? { ...r, tipoIds: ids } : r))}
+                />
+              </div>
+            )}
+
             {COM_DESCRICAO[kind] && (
               <div style={{ gridColumn: "1 / -1" }}>
                 <label className="label">Descrição</label>
@@ -389,6 +438,7 @@ export function SegCatalogoManager({
               <th>Nome</th>
               {kind === "tipo" && <th style={{ width: 190 }}>Natureza</th>}
               {kind === "area" && <th style={{ width: 190 }}>Local</th>}
+              {kind === "local" && <th style={{ width: 280 }}>Classificações</th>}
               {kind === "meio" && <th style={{ width: 140 }}>Veículo</th>}
               <th style={{ width: 100 }}>Situação</th>
               {canEdit && <th style={{ textAlign: "right" }}></th>}
@@ -411,6 +461,9 @@ export function SegCatalogoManager({
                   <td className="soft" style={{ fontSize: "0.82rem" }}>
                     {(i.local_id && nomeDoLocal.get(i.local_id)) || "Todos os locais"}
                   </td>
+                )}
+                {kind === "local" && (
+                  <td className="soft" style={{ fontSize: "0.82rem" }}>{ondeAparece(i.tipoIds)}</td>
                 )}
                 {kind === "meio" && (
                   <td className="soft" style={{ fontSize: "0.82rem" }}>
@@ -445,6 +498,7 @@ export function SegCatalogoManager({
                           setRascunho({
                             id: i.id, name: i.name, description: i.description ?? "",
                             natureza: i.natureza ?? "desvio", local_id: i.local_id ?? "",
+                            tipoIds: i.tipoIds ?? [],
                             tem_veiculo: i.tem_veiculo ?? true,
                           });
                         }}

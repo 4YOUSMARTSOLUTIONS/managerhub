@@ -239,7 +239,7 @@ export default async function SettingsPage({
     { data: absenteismosAprovados },
     { data: segTiposData }, { data: segLocaisData }, { data: segAreasData }, { data: segEquipeData },
     { data: segSettingsData }, { data: segCausasData },
-    { data: segOcorrenciasData }, { data: segOcTipos }, { data: segOcLocais }, { data: segOcAreas },
+    { data: segOcorrenciasData }, { data: segOcTipos }, { data: segOcLocais }, { data: segOcAreas }, { data: segLocalTipos },
     { data: blitzMeiosData }, { data: blitzPerguntasData }, { data: blitzPerguntaMeios },
     { data: blitzMotivosData }, { data: veiculosData },
     { data: feriasBloqueadosData }, { data: situacoesData }, { data: feriasConfigData },
@@ -366,6 +366,7 @@ export default async function SettingsPage({
     em("seguranca") ? supabase.from("seg_ocorrencia_tipos").select("ocorrencia_id, tipo_id").eq("tenant_id", tenant.id) : nada,
     em("seguranca") ? supabase.from("seg_ocorrencia_locais").select("ocorrencia_id, local_id").eq("tenant_id", tenant.id) : nada,
     em("seguranca") ? supabase.from("seg_ocorrencia_areas").select("ocorrencia_id, area_id").eq("tenant_id", tenant.id) : nada,
+    em("seguranca") ? supabase.from("seg_local_tipos").select("local_id, tipo_id").eq("tenant_id", tenant.id) : nada,
     // blitz de trajeto: catálogos e o cadastro de veículos
     em("seguranca") ? supabase.from("seg_blitz_meios").select("id, name, image_path, tem_veiculo, active")
       .eq("tenant_id", tenant.id).order("sort").order("name") : nada,
@@ -1918,7 +1919,9 @@ export default async function SettingsPage({
                   rows={(segLocaisData ?? []).map((r) => ({
                     id: r.id, name: r.name, description: r.description,
                     image_path: r.image_path, active: r.active,
+                    tipoIds: (segLocalTipos ?? []).filter((v) => v.local_id === r.id).map((v) => v.tipo_id),
                   }))}
+                  tipos={(segTiposData ?? []).map((t) => ({ id: t.id, name: t.name, active: t.active }))}
                   canEdit={canEdit}
                 />
               ),
