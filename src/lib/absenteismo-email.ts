@@ -244,14 +244,19 @@ const semCpf = (texto: string) => texto.replace(/(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\
  * lançamento já com ele (LUIZ, 13/12/2026). Com os dois preenchidos, saem em
  * separado, com o mesmo rótulo da ficha para o do lançamento. A observação de
  * um rascunho não sai: só depois do envio ao DP.
+ *
+ * Sem texto nenhum, o bloco aparece dizendo isso (LUIZ, 14/12/2026): quando ele
+ * sumia, quem recebia não sabia se faltou escrever ou se o e-mail falhou.
  */
-function observacoesDoGestor(evento: EventoComunicado, l: Linha): { rotulo: string; texto: string }[] {
+function observacoesDoGestor(evento: EventoComunicado, l: Linha): { rotulo: string; texto: string; vazia?: boolean }[] {
   const comMotivo = evento === "confirmado" || evento === "direto";
   if (!comMotivo && evento !== "aberto" && evento !== "continua") return [];
   const doLancamento = semCpf(l.reason_note?.trim() ?? "");
   const doMotivo = comMotivo ? semCpf(l.note?.trim() ?? "") : "";
   if (!doMotivo || doMotivo === doLancamento) {
-    return doLancamento ? [{ rotulo: "Observação do gestor", texto: doLancamento }] : [];
+    return [doLancamento
+      ? { rotulo: "Observação do gestor", texto: doLancamento }
+      : { rotulo: "Observação do gestor", texto: "O gestor não incluiu uma observação.", vazia: true }];
   }
   return [
     { rotulo: "Observação do gestor", texto: doMotivo },
@@ -395,8 +400,8 @@ function montar(
   const tit = titulo(evento, l);
 
   // ---- HTML
-  const citacao = (rotulo: string, texto: string) =>
-    `${tituloDeSecao(rotulo)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${COR.citacao}" style="background:${COR.citacao};border-left:3px solid ${COR.borda};padding:10px 14px;${FONTE};font-size:14px;line-height:1.5;color:${COR.texto}">${escHtml(texto).replace(/\r?\n/g, "<br>")}</td></tr></table>`;
+  const citacao = (rotulo: string, texto: string, cor: string = COR.texto) =>
+    `${tituloDeSecao(rotulo)}<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="${COR.citacao}" style="background:${COR.citacao};border-left:3px solid ${COR.borda};padding:10px 14px;${FONTE};font-size:14px;line-height:1.5;color:${cor}">${escHtml(texto).replace(/\r?\n/g, "<br>")}</td></tr></table>`;
   const tabela = (linhas: [string, string][]) =>
     `<table role="presentation" cellpadding="0" cellspacing="0" border="0">${linhas.map(([r, v]) =>
       `<tr><td valign="top" style="padding:3px 16px 3px 0;${FONTE};font-size:13px;color:${COR.suave};white-space:nowrap">${escHtml(r)}</td><td style="padding:3px 0;${FONTE};font-size:13px;color:${COR.texto}"><strong>${escHtml(v)}</strong></td></tr>`).join("")}</table>`;
@@ -406,7 +411,7 @@ function montar(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate"><tr>${destaque.map((d) =>
     `<td valign="top" width="33%" bgcolor="${COR.citacao}" style="background:${COR.citacao};border-top:1px solid ${COR.borda};border-bottom:1px solid ${COR.borda};padding:12px 14px;${FONTE}"><div style="font-size:12px;color:${COR.suave}">${escHtml(d.rotulo)}</div><div style="font-size:15px;font-weight:bold;color:${COR.texto};line-height:1.35">${escHtml(d.principal)}</div>${d.detalhe ? `<div style="font-size:12px;color:${COR.suave}">${escHtml(d.detalhe)}</div>` : ""}</td>`).join("")}</tr></table>
 ${alertaInss ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0 0"><tr><td bgcolor="${COR.alerta}" style="background:${COR.alerta};border-left:4px solid ${COR.alertaBorda};padding:10px 14px;${FONTE};font-size:14px;color:${COR.texto}"><strong>Alerta INSS.</strong> ${escHtml(alertaInss)}</td></tr></table>` : ""}
-${observacoes.map((o) => citacao(o.rotulo, o.texto)).join("\n")}
+${observacoes.map((o) => citacao(o.rotulo, o.texto, o.vazia ? COR.suave : COR.texto)).join("\n")}
 ${notaReprovacao ? citacao("Motivo da reprovação", notaReprovacao) : ""}
 ${detalhes.length ? `${tituloDeSecao("Detalhes")}${tabela(detalhes)}` : ""}
 ${tituloDeSecao("Cadastro no lançamento")}${tabela(cadastro)}
