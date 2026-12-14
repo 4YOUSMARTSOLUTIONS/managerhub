@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loadXlsx } from "@/lib/xlsx-lazy";
-import { importAreaEntries, type AreaEntryImportRow } from "@/lib/actions/area-goals";
+import { importAreaEntries, type AreaEntryImportRow, type ResultadoImportacaoArea } from "@/lib/actions/area-goals";
 import { IconImport } from "@/components/ui/ImpExpIcons";
 import { useLeituraDePlanilha, AvisoLendoPlanilha } from "@/components/ui/LeituraDePlanilha";
 
@@ -23,7 +23,7 @@ function toMonth(v: unknown): string {
 }
 
 type Ref = { id: string; name: string };
-type GoalRef = { name: string; departmentId: string | null; unitId: string | null; consolidation: string };
+type GoalRef = { name: string; departmentId: string | null; unitId: string | null; consolidation: string; podeLancar: boolean };
 
 export function ImportAreaEntriesDialog({ departments, units, goals, open: openProp, onClose, hideTrigger }: { departments: Ref[]; units: Ref[]; goals: GoalRef[]; open?: boolean; onClose?: () => void; hideTrigger?: boolean }) {
   const [internalOpen, setInternalOpen] = useState(false);
@@ -35,7 +35,7 @@ export function ImportAreaEntriesDialog({ departments, units, goals, open: openP
   const [fileName, setFileName] = useState("");
   const [parseError, setParseError] = useState("");
   const [importing, setImporting] = useState(false);
-  const [summary, setSummary] = useState<{ imported: number; invalid: number; notFound: number; error?: string } | null>(null);
+  const [summary, setSummary] = useState<ResultadoImportacaoArea | null>(null);
   const router = useRouter();
 
   function reset() { setRows([]); setIgnored(0); setFileName(""); setParseError(""); setSummary(null); }
@@ -57,19 +57,28 @@ export function ImportAreaEntriesDialog({ departments, units, goals, open: openP
       const hasValue = isRatio
         ? (r.numerator ?? "").trim() !== "" && (r.denominator ?? "").trim() !== ""
         : (r.meta ?? "").trim() !== "" || (r.realizado ?? "").trim() !== "";
-      const notFound = !found;
+      const repetido = cands.length > 1;
+      // existe, mas quem lança é outro: o servidor também pula
+      const deOutro = !!found && !found.podeLancar;
+      const notFound = !found && !repetido;
       const badPeriod = !/^\d{4}-\d{2}$/.test(period);
       const invalid = !r.name?.trim() || !unitId || badPeriod || (!!found && !hasValue);
-      const importable = !!found && !badPeriod && hasValue;
-      return { row: r, found, notFound: notFound && !!unitId && !!r.name?.trim(), badPeriod, invalid, importable, isRatio };
+      const importable = !!found && !deOutro && !badPeriod && hasValue;
+      return { row: r, found, notFound: notFound && !!unitId && !!r.name?.trim(), repetido, deOutro, badPeriod, invalid: invalid && !repetido && !deOutro, importable, isRatio };
     });
   }, [rows, departments, units, goals]);
 
   const counts = useMemo(() => ({
     ok: analysis.filter((a) => a.importable).length,
     notFound: analysis.filter((a) => a.notFound).length,
+    repetido: analysis.filter((a) => a.repetido).length,
+    deOutro: analysis.filter((a) => a.deOutro).length,
     invalid: analysis.filter((a) => a.invalid && !a.notFound).length,
   }), [analysis]);
+  const nomesRepetidos = useMemo(
+    () => [...new Set(analysis.filter((a) => a.repetido).map((a) => `“${a.row.name}”`))],
+    [analysis],
+  );
 
   async function downloadTemplate() {
     const XLSX = await loadXlsx();
@@ -91,6 +100,7 @@ export function ImportAreaEntriesDialog({ departments, units, goals, open: openP
       ["Realizado", "Cond.", "Realizado do período — para indicadores Soma/Média/Manual"],
       ["Numerador", "Cond.", "Para indicadores Razão (ex.: chamados no prazo). O sistema calcula o % = nº ÷ total"],
       ["Denominador", "Cond.", "Para indicadores Razão (ex.: total de chamados)"],
+      ["", "", "Célula em branco não apaga: se o mês já tem valor lançado, ele continua como está"],
     ]);
     wsI["!cols"] = [{ wch: 14 }, { wch: 12 }, { wch: 80 }];
     const wb = XLSX.utils.book_new();
@@ -185,14 +195,24 @@ export function ImportAreaEntriesDialog({ departments, units, goals, open: openP
                   </div>
                   <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem", marginTop: "0.5rem" }}>
                     {counts.notFound > 0 && <span className="badge badge-red">{counts.notFound} indicador não encontrado</span>}
+                    {counts.repetido > 0 && <span className="badge badge-red">{counts.repetido} com nome repetido</span>}
+                    {counts.deOutro > 0 && <span className="badge badge-red">{counts.deOutro} de outro responsável</span>}
                     {counts.invalid > 0 && <span className="badge badge-red">{counts.invalid} inválida(s) (competência/valor)</span>}
                   </div>
+                  {nomesRepetidos.length > 0 && (
+                    <p style={{ margin: "0.5rem 0 0", fontSize: "0.8rem" }}>
+                      Há mais de um indicador com o nome {nomesRepetidos.join(", ")} na mesma unidade, então a planilha não
+                      tem como saber qual é. Essas linhas não serão lançadas. Renomeie um deles e importe de novo.
+                    </p>
+                  )}
                   {rows.length > 0 && (
                     <ul className="muted" style={{ margin: "0.5rem 0 0", paddingLeft: "1.1rem", fontSize: "0.8rem", maxHeight: 160, overflow: "auto" }}>
                       {analysis.slice(0, 14).map((a, i) => (
                         <li key={i} style={{ color: a.importable ? undefined : "var(--text-soft)" }}>
                           {a.row.name}{a.row.orgUnit ? ` · ${a.row.orgUnit}` : ""}{a.row.period ? ` · ${a.row.period}` : ""}
                           {a.notFound && <span className="badge badge-red" style={{ marginLeft: 6, fontSize: "0.62rem" }}>não encontrado</span>}
+                          {a.repetido && <span className="badge badge-red" style={{ marginLeft: 6, fontSize: "0.62rem" }}>nome repetido</span>}
+                          {a.deOutro && <span className="badge badge-red" style={{ marginLeft: 6, fontSize: "0.62rem" }}>de outro responsável</span>}
                           {!a.notFound && a.invalid && <span className="badge badge-red" style={{ marginLeft: 6, fontSize: "0.62rem" }} title="Competência (MM/AAAA) e/ou valores">inválida</span>}
                         </li>
                       ))}
@@ -210,6 +230,8 @@ export function ImportAreaEntriesDialog({ departments, units, goals, open: openP
                     <div style={{ display: "flex", flexWrap: "wrap", gap: "0.35rem" }}>
                       <span className="badge badge-green">{summary.imported} lançado(s)</span>
                       {summary.notFound > 0 && <span className="badge badge-red">{summary.notFound} não encontrado(s)</span>}
+                      {summary.repetidos > 0 && <span className="badge badge-red">{summary.repetidos} com nome repetido</span>}
+                      {summary.deOutros > 0 && <span className="badge badge-red">{summary.deOutros} de outro responsável</span>}
                       {summary.invalid > 0 && <span className="badge badge-amber">{summary.invalid} inválida(s)</span>}
                     </div>
                   )}

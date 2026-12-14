@@ -1,5 +1,6 @@
 import { requireContext, getMembers } from "@/lib/tenant";
 import { createClient } from "@/lib/supabase/server";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { AreaGoalsFarol, type AreaGoalRow, type AreaEntryLite } from "@/components/AreaGoalsFarol";
 import { moduleGate } from "@/lib/module-gate";
@@ -46,10 +47,14 @@ export default async function AreaGoalsPage() {
 
   const areaIds = (areaGoals ?? []).map((g) => g.id);
   const { data: areaEntries } = areaIds.length
-    ? await supabase
-        .from("area_goal_entries")
-        .select("area_goal_id, unit_id, period, target_value, actual_value, numerator_value, denominator_value")
-        .in("area_goal_id", areaIds)
+    ? // fetchAll: um ano cheio de lançamentos passa de 1000 linhas e o resto sumia calado
+      await fetchAll(() =>
+        supabase
+          .from("area_goal_entries")
+          .select("area_goal_id, unit_id, period, target_value, actual_value, numerator_value, denominator_value")
+          .eq("tenant_id", tenant.id)
+          .order("id"),
+      )
     : { data: [] as { area_goal_id: string; unit_id: string | null; period: string; target_value: number | null; actual_value: number | null; numerator_value: number | null; denominator_value: number | null }[] };
 
   const areaEntriesByGoal = new Map<string, AreaEntryLite[]>();

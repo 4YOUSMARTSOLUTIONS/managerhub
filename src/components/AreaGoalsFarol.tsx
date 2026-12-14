@@ -504,8 +504,10 @@ export function AreaGoalsFarol({
             open={importEntriesOpen}
             onClose={() => setImportEntriesOpen(false)}
             departments={departments}
-            units={units}
-            goals={goals.map((g) => ({ name: g.name, departmentId: g.departmentId, unitId: g.unitId, consolidation: g.consolidation }))}
+            // com as unidades extras: quem responde por meta de outra unidade
+            // também sobe a planilha dela, como já lança uma a uma
+            units={unidadesVisiveis}
+            goals={goals.map((g) => ({ name: g.name, departmentId: g.departmentId, unitId: g.unitId, consolidation: g.consolidation, podeLancar: canEnter(g) }))}
           />
         </>
       )}

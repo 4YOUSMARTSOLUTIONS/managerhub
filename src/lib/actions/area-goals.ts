@@ -381,36 +381,66 @@ const parseNum = (v: unknown): number | null => {
   return Number.isNaN(n) ? null : n;
 };
 
+export type ResultadoImportacaoArea = {
+  imported: number;
+  invalid: number;
+  notFound: number;
+  /** nome que casa com mais de um indicador na mesma unidade: não dá para saber qual é */
+  repetidos: number;
+  /** indicador que existe, mas é de outro responsável */
+  deOutros: number;
+  error?: string;
+};
+
 /** Importa resultados (meta/realizado ou numerador/denominador) para indicadores existentes,
- *  casando por Indicador + Unidade (+ Setor se ambíguo) e por competência. */
-export async function importAreaEntries(
-  rows: AreaEntryImportRow[],
-): Promise<{ imported: number; invalid: number; notFound: number; error?: string }> {
+ *  casando por Indicador + Unidade (+ Setor se ambíguo) e por competência.
+ *
+ *  QUEM PODE é a mesma regra do lançamento um a um e da policy
+ *  `area_goal_entries_write`: a administração em qualquer indicador, e o
+ *  responsável nos dele. A importação exigia owner/admin, então quem responde
+ *  pelo número podia digitar 63 resultados na mão e não podia subir a planilha.
+ *
+ *  Linha de indicador alheio é contada e pulada aqui, e não deixada para a RLS:
+ *  a recusa do banco derrubaria o arquivo inteiro com um erro em inglês. */
+export async function importAreaEntries(rows: AreaEntryImportRow[]): Promise<ResultadoImportacaoArea> {
+  const zerado = { imported: 0, invalid: 0, notFound: 0, repetidos: 0, deOutros: 0 };
   try {
-    const { supabase, tenantId, role } = await actionContext();
-    if (!isAdminRole(role)) return { imported: 0, invalid: 0, notFound: 0, error: "Apenas owner/admin podem lançar resultados." };
+    const { supabase, tenantId, userId, role } = await actionContext();
+    const admin = isAdminRole(role);
 
     const [{ data: deps }, { data: unitsList }, { data: goals }] = await Promise.all([
       supabase.from("departments").select("id, name").eq("tenant_id", tenantId),
       supabase.from("units").select("id, name").eq("tenant_id", tenantId),
-      supabase.from("area_goals").select("id, name, department_id, unit_id, consolidation, unit").eq("tenant_id", tenantId),
+      fetchAll(() => supabase.from("area_goals").select("id, name, department_id, unit_id, consolidation, unit, owner_id").eq("tenant_id", tenantId).order("id")),
     ]);
     const depByName = new Map((deps ?? []).map((d) => [normTxt(d.name), d.id]));
     const unitByName = new Map((unitsList ?? []).map((u) => [normTxt(u.name), u.id]));
     const goalsArr = goals ?? [];
+    if (!admin && !goalsArr.some((g) => g.owner_id === userId)) {
+      return { ...zerado, error: "Você não é responsável por nenhum indicador. Só o responsável ou a administração lança resultados." };
+    }
 
-    // pré-carrega os lançamentos existentes p/ decidir insert vs update sem 1 query por linha
-    const goalIds = goalsArr.map((g) => g.id);
-    const { data: existingEntries } = goalIds.length
-      ? await supabase.from("area_goal_entries").select("id, area_goal_id, period, unit_id").in("area_goal_id", goalIds)
-      : { data: [] as { id: string; area_goal_id: string; period: string; unit_id: string | null }[] };
+    // Pré-carrega os lançamentos existentes para decidir entre criar e atualizar
+    // sem uma consulta por linha. fetchAll porque um ano cheio passa de 1000
+    // lançamentos: o que ficasse de fora da leitura viraria "novo" e bateria no
+    // índice único.
+    const { data: existingEntries, error: erroLeitura } = await fetchAll(() =>
+      supabase
+        .from("area_goal_entries")
+        .select("id, area_goal_id, period, unit_id, target_value, actual_value, numerator_value, denominator_value")
+        .eq("tenant_id", tenantId)
+        .order("id"),
+    );
+    if (erroLeitura) return { ...zerado, error: erroLeitura.message };
     const entryKey = (goalId: string, period: string, unitId: string | null) => `${goalId}|${period}|${unitId ?? ""}`;
-    const existingMap = new Map((existingEntries ?? []).map((e) => [entryKey(e.area_goal_id, e.period, e.unit_id), e.id]));
+    const existingMap = new Map((existingEntries ?? []).map((e) => [entryKey(e.area_goal_id, e.period, e.unit_id), e]));
 
-    const inserts: Database["public"]["Tables"]["area_goal_entries"]["Insert"][] = [];
-    const updates: { id: string; payload: Database["public"]["Tables"]["area_goal_entries"]["Update"] }[] = [];
+    // por chave: a mesma competência repetida no arquivo vira uma linha só, e vale o último valor
+    const gravar = new Map<string, Database["public"]["Tables"]["area_goal_entries"]["Insert"] & { id: string }>();
     let invalid = 0;
     let notFound = 0;
+    let repetidos = 0;
+    let deOutros = 0;
     for (const r of rows ?? []) {
       const name = (r.name ?? "").trim();
       const unit_id = r.orgUnit ? unitByName.get(normTxt(r.orgUnit)) ?? null : null;
@@ -422,8 +452,10 @@ export async function importAreaEntries(
         const dept_id = depByName.get(normTxt(r.department));
         if (dept_id) cands = cands.filter((g) => g.department_id === dept_id);
       }
-      if (cands.length !== 1) { notFound++; continue; }
+      if (cands.length === 0) { notFound++; continue; }
+      if (cands.length > 1) { repetidos++; continue; }
       const g = cands[0];
+      if (!admin && g.owner_id !== userId) { deOutros++; continue; }
 
       const target = parseNum(r.meta);
       let actual: number | null;
@@ -440,37 +472,51 @@ export async function importAreaEntries(
       if (target == null && actual == null && numV == null && denV == null) { invalid++; continue; }
 
       const periodDate = `${period}-01`;
-      const payload = { tenant_id: tenantId, area_goal_id: g.id, unit_id: g.unit_id, period: periodDate, target_value: target, actual_value: actual, numerator_value: numV, denominator_value: denV };
       const k = entryKey(g.id, periodDate, g.unit_id);
-      const existingId = existingMap.get(k);
-      if (existingId) updates.push({ id: existingId, payload });
-      else { inserts.push(payload); existingMap.set(k, "pending"); } // evita duplicar a mesma linha no arquivo
+      // o que já veio antes neste mesmo arquivo vale como "o que está lançado"
+      const atual = gravar.get(k) ?? existingMap.get(k);
+      // CÉLULA EM BRANCO NÃO APAGA o que já foi lançado. Quem sobe a planilha do
+      // ano só com as metas apagaria, sem aviso, o realizado dos meses fechados.
+      // Para limpar um valor, o caminho é o registro do próprio indicador.
+      // Na razão, o realizado sai do par; par incompleto mantém o conjunto antigo.
+      const manterRealizado = actual == null && !!atual;
+      gravar.set(k, {
+        id: atual?.id ?? crypto.randomUUID(),
+        tenant_id: tenantId,
+        area_goal_id: g.id,
+        unit_id: g.unit_id,
+        period: periodDate,
+        target_value: target ?? atual?.target_value ?? null,
+        actual_value: manterRealizado ? atual.actual_value : actual,
+        numerator_value: manterRealizado ? atual.numerator_value : numV,
+        denominator_value: manterRealizado ? atual.denominator_value : denV,
+      });
     }
 
-    let imported = 0;
-    if (inserts.length) {
-      const { error } = await supabase.from("area_goal_entries").insert(inserts);
-      if (error) return { imported: 0, invalid, notFound, error: error.message };
-      imported += inserts.length;
-    }
-    for (const u of updates) {
-      const { error } = await supabase.from("area_goal_entries").update(u.payload).eq("id", u.id);
-      if (error) return { imported, invalid, notFound, error: error.message };
-      imported += 1;
-    }
-
-    if (imported === 0) {
+    const linhas = [...gravar.values()];
+    if (linhas.length === 0) {
       return {
-        imported: 0, invalid, notFound,
-        error: notFound > 0
-          ? "Nenhum resultado lançado — indicador não encontrado. Confira Indicador + Unidade (+ Setor) exatamente como cadastrados."
-          : "Nenhuma linha válida — confira Indicador, Unidade, Competência (MM/AAAA) e os valores.",
+        ...zerado, invalid, notFound, repetidos, deOutros,
+        error: deOutros > 0
+          ? "Nenhum resultado lançado: os indicadores da planilha são de outro responsável."
+          : repetidos > 0
+            ? "Nenhum resultado lançado: há mais de um indicador com o mesmo nome nesta unidade. Renomeie um deles e importe de novo."
+            : notFound > 0
+              ? "Nenhum resultado lançado: indicador não encontrado. Confira Indicador + Unidade (+ Setor) exatamente como cadastrados."
+              : "Nenhuma linha válida: confira Indicador, Unidade, Competência (MM/AAAA) e os valores.",
       };
     }
+
+    // Uma gravação só, pelo id: ou entra tudo, ou não entra nada. Antes os novos
+    // iam num lote e os existentes um a um, e um erro no meio deixava metade do
+    // ano lançado (fora o tempo de 700 idas ao banco numa reimportação).
+    const { error } = await supabase.from("area_goal_entries").upsert(linhas, { onConflict: "id" });
+    if (error) return { ...zerado, invalid, notFound, repetidos, deOutros, error: error.message };
+
     revalidatePath("/metas-area");
-    return { imported, invalid, notFound };
+    return { imported: linhas.length, invalid, notFound, repetidos, deOutros };
   } catch (e) {
-    return { imported: 0, invalid: 0, notFound: 0, error: (e as Error).message };
+    return { ...zerado, error: (e as Error).message };
   }
 }
 
