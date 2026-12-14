@@ -135,8 +135,10 @@ export const requireContext = cache(async function requireContext(): Promise<Act
     isAdmin = true;
   } else {
     const membership = memberships?.[0];
+    // o desligado vem ANTES da empresa vazia: o banco não lhe devolve mais a
+    // empresa (14/12/2026), e sem esta ordem ele cairia em "criar empresa"
+    if (membership?.is_active === false) redirect("/suspenso");
     if (!membership || !membership.tenants) redirect("/onboarding");
-    if (membership.is_active === false) redirect("/suspenso");
     const t = membership.tenants as Tables<"tenants">;
     if (t.status !== "active") redirect("/suspenso");
     tenantDoVinculo = t;
