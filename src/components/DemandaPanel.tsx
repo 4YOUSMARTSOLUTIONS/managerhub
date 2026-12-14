@@ -130,6 +130,8 @@ export function DemandaPanel({
   // relida a cada ação, como status e prazo: antes ficava a foto da abertura, e
   // aprovar uma parte não mudava nada na tela até fechar e abrir (LUIZ, 07/12/2026).
   const [partes, setPartes] = useState<AssigneeState[]>([]);
+  /** quem cadastrou saiu da empresa: quem decide a reatribuição é o solicitante */
+  const [criadorSaiu, setCriadorSaiu] = useState(false);
   // o painel recebe um retrato da ação feito na hora do clique; sem estado local o
   // problema recém-salvo só apareceria ao reabrir
   const [problema, setProblema] = useState<string | null>(null);
@@ -146,7 +148,7 @@ export function DemandaPanel({
   const [pending, start] = useTransition();
   const router = useRouter();
 
-  const load = (id: string) => getDemandaTimeline(id).then((r) => { setEvents(r.events); setRequests(r.requests); setStatus(r.status); setDue(r.dueDate); setPartes(r.assigneeStates); });
+  const load = (id: string) => getDemandaTimeline(id).then((r) => { setEvents(r.events); setRequests(r.requests); setStatus(r.status); setDue(r.dueDate); setPartes(r.assigneeStates); setCriadorSaiu(r.criadorSaiu); });
 
   useEffect(() => {
     if (open && demanda) {
@@ -166,7 +168,8 @@ export function DemandaPanel({
   // ação (mais admin/owner). O banco aplica a mesma regra em pode_gerir_acao.
   const canManage = currentUserId === createdById || isAdmin;
   // prorrogação também é do solicitante (LUIZ, 23/11/2026), como a aprovação da conclusão
-  const podeDecidirPedido = (tipo: string) => canManage || (tipo === "prazo" && isRequester);
+  const podeDecidirPedido = (tipo: string) => canManage
+    || (isRequester && (tipo === "prazo" || (tipo === "reatribuicao" && criadorSaiu)));
   const finalizada = status === "done" || status === "cancelled";
   const overdue = !!due && !finalizada && isOverdue(due);
   const hasPendingPrazo = requests.some((r) => r.type === "prazo");
@@ -267,7 +270,7 @@ export function DemandaPanel({
                   ? `Pedido de prorrogação para ${r.newDueDate ? formatDate(r.newDueDate) : "—"}`
                   : r.type === "reatribuicao" ? "Pedido de reatribuição" : "Pedido de conclusão"}
               </div>
-              <div className="muted" style={{ fontSize: "0.8rem" }}>Por {r.requestedByName ?? "—"}{r.note ? ` · ${r.note}` : ""}</div>
+              <div className="muted" style={{ fontSize: "0.8rem" }}>Por {r.requestedByName ?? "—"}{r.paraQuem.length ? `, para ${r.paraQuem.map(shortName).join(", ")}` : ""}{r.note ? ` · ${r.note}` : ""}</div>
               {podeDecidirPedido(r.type) ? (
                 <div style={{ display: "flex", gap: "0.5rem", marginTop: "0.5rem", alignItems: "center", flexWrap: "wrap" }}>
                   <input className="input" placeholder="Observação (opcional)" value={mode === `dec:${r.id}` ? note : ""} onChange={(e) => { setMode(`dec:${r.id}`); setNote(e.target.value); }} style={{ flex: "1 1 200px", padding: "0.35rem 0.6rem", fontSize: "0.82rem" }} />
@@ -276,7 +279,7 @@ export function DemandaPanel({
                 </div>
               ) : (
                 <div className="soft" style={{ fontSize: "0.78rem", marginTop: 4 }}>
-                  {r.type === "prazo" ? "Aguardando aprovação do solicitante." : "Aguardando decisão de quem criou a ação."}
+                  {r.type === "prazo" || criadorSaiu ? "Aguardando aprovação do solicitante." : "Aguardando decisão de quem criou a ação."}
                 </div>
               )}
             </div>
@@ -341,7 +344,7 @@ export function DemandaPanel({
           {/* Ações de tratamento */}
           <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
             {isAssignee && !finalizada && !hasPendingPrazo && <Btn m="prazo" label="Solicitar prorrogação" />}
-            {/* o responsável não reatribui sozinho: pede, e quem cadastrou decide */}
+            {/* o responsável não reatribui sozinho: pede, e quem cadastrou decide (ou o solicitante, se essa pessoa saiu) */}
             {isAssignee && !canManage && !finalizada && !hasPendingReatribuicao && <Btn m="pedir-reassign" label="Solicitar reatribuição" />}
             {canManage && !finalizada && <Btn m="reassign" label="Reatribuir" />}
             {canManage && !finalizada && <Btn m="cancel" label="Cancelar" tone="danger" />}
@@ -374,7 +377,7 @@ export function DemandaPanel({
           )}
           {mode === "pedir-reassign" && (
             <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-              <span className="soft" style={{ fontSize: "0.8rem" }}>Indique para quem a demanda deve passar. Quem cadastrou a ação precisa aprovar.</span>
+              <span className="soft" style={{ fontSize: "0.8rem" }}>Indique para quem a demanda deve passar. {criadorSaiu ? "O solicitante" : "Quem cadastrou a ação"} precisa aprovar.</span>
               <PeoplePicker people={people} selected={reassignIds} onChange={setReassignIds} placeholder="Buscar responsável…" />
               <input className="input" placeholder="Motivo (opcional)" value={note} onChange={(e) => setNote(e.target.value)} />
               <button type="button" className="btn btn-primary btn-sm" disabled={pending || reassignIds.length === 0} style={{ alignSelf: "flex-start" }}

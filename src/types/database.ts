@@ -711,7 +711,7 @@ export type Database = {
         Relationships: []
       }
       demanda_requests: {
-        Row: { id: string; tenant_id: string; demanda_id: string; type: string; status: string; requested_by: string | null; new_due_date: string | null; note: string | null; decided_by: string | null; decided_at: string | null; decision_note: string | null; created_at: string }
+        Row: { id: string; tenant_id: string; demanda_id: string; type: string; status: string; requested_by: string | null; new_due_date: string | null; note: string | null; decided_by: string | null; decided_at: string | null; decision_note: string | null; created_at: string; new_assignees: string[] }
         // escrita só pelas RPCs do tratamento (20261203180000_tratamento_de_acoes_so_por_rpc)
         Insert: never
         Update: never

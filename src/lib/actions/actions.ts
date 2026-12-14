@@ -553,21 +553,23 @@ export async function demandaAssigneeReopen(demandaId: string, userId: string, n
 /** anexo de um comentário; `miniatura` só nas imagens que o navegador mostra (endereço de 10 min) */
 export type AnexoDoComentario = { id: string; filename: string; path: string; miniatura: string | null };
 export type TimelineEvent = { id: string; type: string; actorId: string | null; actorName: string | null; body: string | null; meta: Record<string, unknown>; createdAt: string; anexos: AnexoDoComentario[] };
-export type PendingReq = { id: string; type: string; newDueDate: string | null; note: string | null; requestedByName: string | null; createdAt: string };
+export type PendingReq = { id: string; type: string; newDueDate: string | null; note: string | null; requestedByName: string | null; createdAt: string; /** na reatribuição, para quem se pede que passe */ paraQuem: string[] };
 
 export async function getDemandaTimeline(demandaId: string): Promise<{
   events: TimelineEvent[]; requests: PendingReq[]; status: Enums<"action_status">; dueDate: string | null;
   /** a parte de cada responsável, lida de novo: aprovar ou reprovar uma parte muda isto (LUIZ, 07/12/2026) */
   assigneeStates: { id: string; name: string; doneRequestedAt: string | null; completedAt: string | null }[];
+  /** quem cadastrou a ação não está mais na empresa: a reatribuição passa a ser do solicitante (14/12/2026) */
+  criadorSaiu: boolean;
 }> {
   const { supabase, tenantId } = await actionContext();
   const [{ data: events }, { data: reqs }, { data: profs }, { data: dem }, { data: anexos }, { data: partes }] = await Promise.all([
     supabase.from("demanda_events").select("id, type, actor_id, body, meta, created_at").eq("demanda_id", demandaId).order("created_at", { ascending: true }),
-    supabase.from("demanda_requests").select("id, type, new_due_date, note, requested_by, created_at").eq("demanda_id", demandaId).eq("status", "pending"),
+    supabase.from("demanda_requests").select("id, type, new_due_date, note, requested_by, created_at, new_assignees").eq("demanda_id", demandaId).eq("status", "pending"),
     // fetchAll: a empresa passa de 1000 vínculos e o autor que ficasse de fora
     // aparecia sem nome na linha do tempo
-    fetchAll(() => supabase.from("memberships").select("user_id, profiles!memberships_user_id_fkey(full_name)").eq("tenant_id", tenantId).order("id")),
-    supabase.from("action_demandas").select("status, due_date").eq("id", demandaId).single(),
+    fetchAll(() => supabase.from("memberships").select("user_id, is_active, profiles!memberships_user_id_fkey(full_name)").eq("tenant_id", tenantId).order("id")),
+    supabase.from("action_demandas").select("status, due_date, actions(created_by)").eq("id", demandaId).single(),
     // os arquivos que vieram com os comentários (a RLS segue a visibilidade da ação)
     supabase.from("action_attachments").select("id, event_id, filename, path, content_type")
       .eq("demanda_id", demandaId).not("event_id", "is", null).order("created_at", { ascending: true }),
@@ -589,6 +591,7 @@ export async function getDemandaTimeline(demandaId: string): Promise<{
     anexosDe.set(a.event_id, lista);
   }
   const nameById = new Map((profs ?? []).map((m) => [m.user_id, (m.profiles as { full_name: string | null } | null)?.full_name ?? "—"]));
+  const criador = (dem?.actions as unknown as { created_by: string | null } | null)?.created_by ?? null;
   return {
     // migração: quando o autor não é usuário desta empresa, cai no rótulo guardado
     // em meta.author_label (nome como veio do sistema antigo)
@@ -601,9 +604,10 @@ export async function getDemandaTimeline(demandaId: string): Promise<{
         body: e.body, meta, createdAt: e.created_at, anexos: anexosDe.get(e.id) ?? [],
       };
     }),
-    requests: (reqs ?? []).map((r) => ({ id: r.id, type: r.type, newDueDate: r.new_due_date, note: r.note, requestedByName: r.requested_by ? nameById.get(r.requested_by) ?? null : null, createdAt: r.created_at })),
+    requests: (reqs ?? []).map((r) => ({ id: r.id, type: r.type, newDueDate: r.new_due_date, note: r.note, requestedByName: r.requested_by ? nameById.get(r.requested_by) ?? null : null, createdAt: r.created_at, paraQuem: (r.new_assignees ?? []).map((u) => nameById.get(u) ?? "—") })),
     status: (dem?.status ?? "open") as Enums<"action_status">,
     dueDate: dem?.due_date ?? null,
+    criadorSaiu: !!criador && !(profs ?? []).some((m) => m.user_id === criador && m.is_active),
     // na ordem da lista (acoes_da_pagina): pelo nome
     assigneeStates: (partes ?? [])
       .map((x) => ({ id: x.user_id, name: nameById.get(x.user_id) ?? "—", doneRequestedAt: x.done_requested_at, completedAt: x.completed_at }))
