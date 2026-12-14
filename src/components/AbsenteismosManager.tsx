@@ -2905,6 +2905,9 @@ function PainelConfirmacao({
           placeholder="O que o DP precisa saber para conferir."
           onChange={(e) => setC((x) => ({ ...x, note: e.target.value }))}
         />
+        <p className="soft" style={{ fontSize: "0.78rem", margin: "0.35rem 0 0" }}>
+          Este texto vai no e-mail a todos os destinatários do comunicado. Não inclua CPF, CID nem diagnóstico.
+        </p>
       </div>
 
       {erro && <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0 }}>{erro}</p>}

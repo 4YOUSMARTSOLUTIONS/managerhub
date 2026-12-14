@@ -5,6 +5,7 @@ import { sendMailBatch } from "@/lib/mailer";
 import { COR, FONTE, botao, escHtml, moldura, tituloDeSecao } from "@/lib/email-moldura";
 import { faixaDaAusencia } from "@/lib/absenteismo-horas";
 import { rotuloDoTipo } from "@/lib/ausentes";
+import { isValidCpf } from "@/lib/cpf";
 
 /**
  * O comunicado de absenteísmo.
@@ -78,7 +79,10 @@ type Linha = {
   primeiro_dia: string | null;
   /** primeiro dia inteiro de ausência, calculado no banco */
   ausencia_inicio: string | null;
+  /** "O que se sabe até agora", escrito ao lançar sem o motivo */
   reason_note: string | null;
+  /** "Observação", escrita ao informar o motivo (Efetivar ou lançar já com ele) */
+  note: string | null;
   snap_type_name: string | null;
   start_date: string | null;
   end_date: string | null;
@@ -226,6 +230,36 @@ function quando(evento: EventoComunicado, l: Linha, comMotivo: boolean): { princ
 }
 
 /**
+ * O CPF nunca sai por e-mail, nem quando vem colado de uma declaração. Sem a
+ * pontuação, só conta como CPF se os dígitos verificadores baterem: celular com
+ * DDD também tem 11 dígitos.
+ */
+const semCpf = (texto: string) => texto.replace(/(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/g, (n) =>
+  /\D/.test(n) || isValidCpf(n) ? "[CPF omitido]" : n);
+
+/**
+ * O que o gestor escreveu, inteiro, em todo e-mail da etapa de aviso. São dois
+ * campos: "O que se sabe até agora", do lançamento sem motivo (LUIZ,
+ * 09/12/2026), e a "Observação" de quem informa o motivo, no Efetivar ou no
+ * lançamento já com ele (LUIZ, 13/12/2026). Com os dois preenchidos, saem em
+ * separado, com o mesmo rótulo da ficha para o do lançamento. A observação de
+ * um rascunho não sai: só depois do envio ao DP.
+ */
+function observacoesDoGestor(evento: EventoComunicado, l: Linha): { rotulo: string; texto: string }[] {
+  const comMotivo = evento === "confirmado" || evento === "direto";
+  if (!comMotivo && evento !== "aberto" && evento !== "continua") return [];
+  const doLancamento = semCpf(l.reason_note?.trim() ?? "");
+  const doMotivo = comMotivo ? semCpf(l.note?.trim() ?? "") : "";
+  if (!doMotivo || doMotivo === doLancamento) {
+    return doLancamento ? [{ rotulo: "Observação do gestor", texto: doLancamento }] : [];
+  }
+  return [
+    { rotulo: "Observação do gestor", texto: doMotivo },
+    ...(doLancamento ? [{ rotulo: "O que se sabia no lançamento", texto: doLancamento }] : []),
+  ];
+}
+
+/**
  * Monta o comunicado (LUIZ, 08/12/2026): a moldura dos e-mails de ações e
  * chamados, o destaque com quem, quando e motivo, a observação do gestor
  * inteira, os dados do cadastro embaixo e o próximo passo em letra pequena.
@@ -352,11 +386,7 @@ function montar(
         ? "o DP confere o lançamento e aprova ou reprova."
         : "";
 
-  // a observação do gestor vai em todo e-mail da etapa de aviso: lançado, falta
-  // que continua, motivo confirmado e lançado já com o motivo (LUIZ, 09/12/2026;
-  // antes ia só no lançado, e o "Motivo confirmado" chegava sem ela)
-  const observacao = (evento === "aberto" || evento === "continua" || evento === "confirmado" || evento === "direto")
-    && l.reason_note?.trim() ? l.reason_note.trim() : "";
+  const observacoes = observacoesDoGestor(evento, l);
   const notaReprovacao = evento === "reprovado" && l.decision_note?.trim() ? l.decision_note.trim() : "";
 
   const url = `${appUrl}/absenteismos?lancamento=${encodeURIComponent(l.id)}`;
@@ -376,7 +406,7 @@ function montar(
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:separate"><tr>${destaque.map((d) =>
     `<td valign="top" width="33%" bgcolor="${COR.citacao}" style="background:${COR.citacao};border-top:1px solid ${COR.borda};border-bottom:1px solid ${COR.borda};padding:12px 14px;${FONTE}"><div style="font-size:12px;color:${COR.suave}">${escHtml(d.rotulo)}</div><div style="font-size:15px;font-weight:bold;color:${COR.texto};line-height:1.35">${escHtml(d.principal)}</div>${d.detalhe ? `<div style="font-size:12px;color:${COR.suave}">${escHtml(d.detalhe)}</div>` : ""}</td>`).join("")}</tr></table>
 ${alertaInss ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:16px 0 0"><tr><td bgcolor="${COR.alerta}" style="background:${COR.alerta};border-left:4px solid ${COR.alertaBorda};padding:10px 14px;${FONTE};font-size:14px;color:${COR.texto}"><strong>Alerta INSS.</strong> ${escHtml(alertaInss)}</td></tr></table>` : ""}
-${observacao ? citacao("Observação do gestor", observacao) : ""}
+${observacoes.map((o) => citacao(o.rotulo, o.texto)).join("\n")}
 ${notaReprovacao ? citacao("Motivo da reprovação", notaReprovacao) : ""}
 ${detalhes.length ? `${tituloDeSecao("Detalhes")}${tabela(detalhes)}` : ""}
 ${tituloDeSecao("Cadastro no lançamento")}${tabela(cadastro)}
@@ -401,7 +431,7 @@ ${botao(url, "Abrir o lançamento")}`;
     situacao, "",
     ...destaque.map((d) => `${d.rotulo}: ${d.principal}${d.detalhe ? `, ${d.detalhe}` : ""}`),
     ...(alertaInss ? ["", `Alerta INSS. ${alertaInss}`] : []),
-    ...(observacao ? ["", `Observação do gestor: ${observacao}`] : []),
+    ...observacoes.flatMap((o) => ["", `${o.rotulo}: ${o.texto}`]),
     ...(notaReprovacao ? ["", `Motivo da reprovação: ${notaReprovacao}`] : []),
     ...(detalhes.length ? ["", "Detalhes:", ...detalhes.map(([r, v]) => `${r}: ${v}`)] : []),
     "", "Cadastro no lançamento:", ...cadastro.map(([r, v]) => `${r}: ${v}`),
