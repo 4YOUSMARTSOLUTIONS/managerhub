@@ -568,9 +568,9 @@ export type Database = {
       // demais catálogos: hierarquia tem ordem, e sem ele a lista sairia
       // alfabética, com "Analista" acima de "Diretoria".
       hierarchy_levels: {
-        Row: { id: string; tenant_id: string; name: string; rank: number; active: boolean; created_at: string }
-        Insert: { id?: string; tenant_id: string; name: string; rank?: number; active?: boolean; created_at?: string }
-        Update: { id?: string; tenant_id?: string; name?: string; rank?: number; active?: boolean; created_at?: string }
+        Row: { id: string; tenant_id: string; name: string; rank: number; active: boolean; em_reunioes: boolean; created_at: string }
+        Insert: { id?: string; tenant_id: string; name: string; rank?: number; active?: boolean; em_reunioes?: boolean; created_at?: string }
+        Update: { id?: string; tenant_id?: string; name?: string; rank?: number; active?: boolean; em_reunioes?: boolean; created_at?: string }
         Relationships: []
       }
       membership_history: {
