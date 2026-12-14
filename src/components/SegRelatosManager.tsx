@@ -208,7 +208,7 @@ export function SegRelatosManager({
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}>
       {ehSeguranca && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.8rem" }}>
+        <div className="grade-de-numeros">
           <StatCard label="Aguardando triagem" value={contagem.aguardando} tone="amber" />
           <StatCard label="Em tratativa" value={contagem.tratativa} tone="blue" />
           <StatCard label="Tratados" value={contagem.tratados} tone="green" />
@@ -221,22 +221,22 @@ export function SegRelatosManager({
           className="input" placeholder="Buscar por descrição, tipo, local ou pessoa…"
           value={busca} onChange={(e) => setBusca(e.target.value)} style={{ maxWidth: 340 }}
         />
-        <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 190 }}>
+        <select className="select" value={status} onChange={(e) => setStatus(e.target.value)} style={{ maxWidth: 190, flex: "1 1 130px" }}>
           <option value="">Todos os status</option>
           {(Object.keys(SEG_RELATO_STATUS) as Enums<"seg_relato_status">[]).map((s) => (
             <option key={s} value={s}>{SEG_RELATO_STATUS[s]}</option>
           ))}
         </select>
-        <select className="select" value={tipo} onChange={(e) => setTipo(e.target.value)} style={{ maxWidth: 200 }}>
+        <select className="select" value={tipo} onChange={(e) => setTipo(e.target.value)} style={{ maxWidth: 200, flex: "1 1 130px" }}>
           <option value="">Todos os tipos</option>
           {tipos.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
-        <div style={{ display: "flex", gap: "0.5rem", marginLeft: "auto", flexWrap: "wrap" }}>
+        <div className="largo-no-celular primeiro-no-celular" style={{ display: "flex", gap: "0.5rem", marginLeft: "auto", flexWrap: "wrap" }}>
           {ehSeguranca && (
             // O arquivo circula por e-mail e pen drive, então ele sai SEM o
             // relator. A promessa de anonimato não pode depender de quem abre
             // a planilha depois.
-            <ExportButton
+            <span className="so-desktop"><ExportButton
               filename="relatos-de-seguranca.xlsx"
               sheetName="Relatos"
               headers={["Data", "Tipo", "Ocorrência", "Natureza", "Local", "Área", "Envolvidos", "Situação", "Triagem", "Descrição"]}
@@ -252,9 +252,9 @@ export function SegRelatosManager({
                 r.notaTriagem ?? "",
                 r.descricao,
               ])}
-            />
+            /></span>
           )}
-          <button type="button" className="btn btn-primary" onClick={() => setNovo(true)}>
+          <button type="button" className="btn btn-primary largo-no-celular" onClick={() => setNovo(true)}>
             <Plus size={15} /> Novo relato
           </button>
         </div>
@@ -272,9 +272,45 @@ export function SegRelatosManager({
       ) : lista.length === 0 ? (
         <p className="soft" style={{ fontSize: "0.85rem", margin: 0 }}>Nenhum relato com esses filtros.</p>
       ) : (
-        // Uma informação por coluna. Ocorrência, classificação, natureza,
-        // local e área empilhados na mesma célula viravam um bloco de texto
-        // que a pessoa tinha que decifrar linha a linha.
+        <>
+        {/* celular: um cartão por relato, sem tabela larga empurrando a tela */}
+        <div className="so-celular" style={{ display: "flex", flexDirection: "column", gap: "0.55rem" }}>
+          {lista.map((r) => {
+            const onde = [r.localId && nomeLocal.get(r.localId), r.areaId && nomeArea.get(r.areaId)].filter(Boolean).join(" · ");
+            const quem = r.envolvidos.map((e) => shortName(e.nome)).join(", ");
+            return (
+              <button
+                key={r.id} type="button" className="card" onClick={() => { setAberto(r.id); setCausa(r.causaId ?? ""); }}
+                style={{
+                  display: "flex", flexDirection: "column", gap: "0.35rem", width: "100%",
+                  padding: "0.75rem 0.85rem", textAlign: "left", cursor: "pointer", color: "inherit", font: "inherit",
+                }}
+              >
+                <span style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: "0.5rem" }}>
+                  <span style={{ fontWeight: 600, fontSize: "0.92rem", minWidth: 0 }}>
+                    {(r.ocorrenciaId && nomeOcorrencia.get(r.ocorrenciaId)) || nomeTipo.get(r.tipoId) || "Relato"}
+                  </span>
+                  <span style={{ flexShrink: 0 }}>
+                    <Badge tone={SEG_RELATO_STATUS_TONE[r.status]}>{SEG_RELATO_STATUS[r.status]}</Badge>
+                  </span>
+                </span>
+                <span className="muted" style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.3rem 0.6rem", fontSize: "0.8rem" }}>
+                  <span>{dataBr(r.occurredOn)}</span>
+                  <Badge variant="quiet" tone={SEG_NATUREZA_TONE[r.natureza]}>{nomeTipo.get(r.tipoId) ?? "—"}</Badge>
+                </span>
+                {onde && <span className="soft" style={{ fontSize: "0.76rem" }}>{onde}</span>}
+                {quem && <span className="soft" style={{ fontSize: "0.76rem" }}>Envolvidos: {quem}</span>}
+                {ehSeguranca && r.relator && (
+                  <span className="soft" style={{ fontSize: "0.76rem" }}>Relator: {shortName(r.relator)}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {/* Uma informação por coluna. Ocorrência, classificação, natureza, local e área
+            empilhados na mesma célula viravam um bloco de texto que a pessoa tinha que
+            decifrar linha a linha. */}
+        <div className="so-desktop">
         <table className="table">
           <thead>
             <tr>
@@ -321,6 +357,8 @@ export function SegRelatosManager({
             ))}
           </tbody>
         </table>
+        </div>
+        </>
       )}
 
       {detalhe && (

@@ -1,13 +1,13 @@
 "use client";
 
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ImageOff, ShieldAlert } from "lucide-react";
+import { ImageOff, MoreHorizontal, ShieldAlert } from "lucide-react";
 import { PeoplePicker, type Person } from "@/components/PeoplePicker";
 import { Badge } from "@/components/ui/Badge";
 import { SEG_NATUREZA, SEG_NATUREZA_TONE } from "@/lib/constants";
-import { hojeYmd } from "@/lib/format";
+import { hojeYmd, normalizar } from "@/lib/format";
 import { segIconeSrc } from "@/lib/avatar";
 import { criarRelato, editarRelato } from "@/lib/actions/seguranca";
 import type { Enums } from "@/types/database";
@@ -32,11 +32,16 @@ export type OcorrenciaOpt = {
   tipoIds: string[]; localIds: string[]; areaIds: string[];
 };
 
+/** Lado da figura no cartão. Com 44 as cenas detalhadas (incidentes) não se liam. */
+const FIGURA = 64;
+
 /** Cartão de escolha: figura quando o cliente cadastrou, ícone neutro quando não. */
 function Cartao({
-  nome, imagePath, marcado, onClick,
+  nome, imagePath, marcado, onClick, saida = false,
 }: {
   nome: string; imagePath: string | null; marcado: boolean; onClick: () => void;
+  /** a saída da lista ("Outra área"): não é item do cadastro, então leva as reticências */
+  saida?: boolean;
 }) {
   const [quebrou, setQuebrou] = useState(false);
   const src = segIconeSrc(imagePath);
@@ -48,40 +53,43 @@ function Cartao({
       aria-pressed={marcado}
       style={{
         display: "flex", flexDirection: "column", alignItems: "center", gap: "0.4rem",
-        padding: "0.6rem 0.4rem", cursor: "pointer", textAlign: "center",
+        padding: "0.6rem 0.35rem", cursor: "pointer", textAlign: "center",
         background: marcado ? "var(--mh-primary-soft)" : "var(--surface-2)",
         border: "1px solid " + (marcado ? "var(--mh-primary-500)" : "var(--border)"),
         borderRadius: "var(--mh-radius-lg)", color: "var(--mh-text-1)",
-        fontSize: "0.78rem", fontWeight: marcado ? 600 : 500, minHeight: 92,
+        fontSize: "0.78rem", fontWeight: marcado ? 600 : 500, minWidth: 0,
       }}
     >
       {src && !quebrou ? (
         // eslint-disable-next-line @next/next/no-img-element -- bucket público, mesmo racional do Avatar
         <img
           src={src} alt="" loading="lazy" onError={() => setQuebrou(true)}
-          style={{ width: 44, height: 44, borderRadius: "50%", objectFit: "cover" }}
+          style={{ width: FIGURA, height: FIGURA, borderRadius: "50%", objectFit: "cover" }}
         />
       ) : (
         <span
           aria-hidden
           style={{
-            width: 44, height: 44, borderRadius: "50%", background: "var(--mh-surface-1)",
+            width: FIGURA, height: FIGURA, borderRadius: "50%", background: "var(--mh-surface-1)",
             display: "flex", alignItems: "center", justifyContent: "center", color: "var(--mh-text-3)",
           }}
         >
-          <ImageOff size={18} />
+          {saida ? <MoreHorizontal size={30} /> : <ImageOff size={22} />}
         </span>
       )}
-      <span style={{ lineHeight: 1.2 }}>{nome}</span>
+      <span style={{ lineHeight: 1.2, maxWidth: "100%", overflowWrap: "break-word" }}>{nome}</span>
     </button>
   );
 }
 
-const grade = {
-  display: "grid",
-  gridTemplateColumns: "repeat(auto-fill, minmax(112px, 1fr))",
-  gap: "0.5rem",
-} as const;
+/** O cadastro já tem a própria saída ("Outro", "Outra área")? Então a tela não oferece outra. */
+const temSaida = (itens: { name: string }[]) => itens.some((i) => /^outr[oa]s?\b/.test(normalizar(i.name)));
+
+/** Os blocos, na ordem em que aparecem. */
+type Passo = "local" | "area" | "ocorrencia" | "fato";
+const PASSOS: Passo[] = ["local", "area", "ocorrencia", "fato"];
+
+const obrigatorio = <span style={{ color: "var(--mh-danger)" }}>*</span>;
 
 /**
  * O formulário do relato.
@@ -89,6 +97,19 @@ const grade = {
  * Escolha por cartão, e não por select, porque quem preenche costuma estar no
  * chão da operação e no celular. A figura é opcional: sem nenhuma cadastrada a
  * tela continua legível, só com o nome.
+ *
+ * EM PASSOS (LUIZ, 14/12/2026): cada bloco só aparece depois que o anterior foi
+ * escolhido (classificação, local, área, o que aconteceu, o fato). Trocar uma
+ * escolha fecha tudo o que vem abaixo dela, e a pessoa escolhe de novo. O que já
+ * foi digitado (descrição, envolvidos, data) não se perde: some da tela e volta
+ * quando ela chega ao fim outra vez. Passo sem nada cadastrado é pulado sozinho.
+ *
+ * Como o passo agora é obrigatório, ninguém pode ficar preso numa lista que não
+ * tem o seu caso: sem um "Outro" no cadastro, a tela oferece a saída, que grava
+ * o campo vazio em vez de empurrar a pessoa para uma opção errada.
+ *
+ * No celular é folha de tela cheia (mh-folha*, o padrão da Blitz), com o enviar
+ * sempre à vista, e a tela desce sozinha até o bloco que acabou de abrir.
  *
  * O modal fecha por X ou Cancelar, nunca por clique fora: perder um relato
  * digitado por um clique errado é o tipo de coisa que faz a pessoa não relatar
@@ -129,11 +150,17 @@ export function SegRelatoDialog({
   const [localId, setLocalId] = useState(editando?.localId ?? "");
   const [areaId, setAreaId] = useState(editando?.areaId ?? "");
   const [ocorrenciaId, setOcorrenciaId] = useState(editando?.ocorrenciaId ?? "");
+  // passo resolvido SEM item do cadastro: a pessoa tocou na saída da lista, ou o
+  // relato em edição foi gravado assim
+  const [semLocal, setSemLocal] = useState(!!editando && !editando.localId);
+  const [semArea, setSemArea] = useState(!!editando && !editando.areaId);
+  const [semOcorrencia, setSemOcorrencia] = useState(!!editando && !editando.ocorrenciaId);
   const [envolvidos, setEnvolvidos] = useState<string[]>(editando?.envolvidos ?? []);
   const [descricao, setDescricao] = useState(editando?.descricao ?? "");
   const [erro, setErro] = useState("");
   const [pendente, iniciar] = useTransition();
   const router = useRouter();
+  const blocos = useRef<Partial<Record<Passo, HTMLDivElement | null>>>({});
 
   const tiposAtivos = useMemo(() => tipos.filter((t) => t.active), [tipos]);
   const foco = useMemo(() => focos.find((f) => f.areaId === areaId) ?? null, [focos, areaId]);
@@ -163,17 +190,56 @@ export function SegRelatoDialog({
   );
   const tipoEscolhido = tiposAtivos.find((t) => t.id === tipoId);
 
+  // até onde os passos já foram resolvidos; lista vazia conta como resolvida
+  const localOk = !!tipoId && (locaisAtivos.length === 0 || !!localId || semLocal);
+  const areaOk = localOk && (areasVisiveis.length === 0 || !!areaId || semArea);
+  const ocorrenciaOk = areaOk && (ocorrenciasVisiveis.length === 0 || !!ocorrenciaId || semOcorrencia);
+
+  /** Depois de cada escolha, a tela desce até o bloco que abriu (o último visível). */
+  const descer = () => {
+    window.setTimeout(() => {
+      const aberto = PASSOS.map((p) => blocos.current[p]).filter(Boolean).at(-1);
+      const calmo = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      aberto?.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "nearest" });
+    }, 60);
+  };
+
+  // Tocar de novo no que já está marcado não faz nada: no celular, o toque duplo
+  // sem querer fecharia o formulário inteiro.
+  const fecharDaOcorrencia = () => { setOcorrenciaId(""); setSemOcorrencia(false); setErro(""); };
+  const fecharDaArea = () => { setAreaId(""); setSemArea(false); fecharDaOcorrencia(); };
+  const fecharDoLocal = () => { setLocalId(""); setSemLocal(false); fecharDaArea(); };
+
+  const escolherTipo = (id: string) => {
+    if (id === tipoId) return;
+    setTipoId(id); fecharDoLocal(); descer();
+  };
+  const escolherLocal = (id: string) => {
+    if (id === localId) return;
+    setLocalId(id); setSemLocal(false); fecharDaArea(); descer();
+  };
+  const escolherArea = (id: string) => {
+    if (id ? id === areaId : semArea) return;
+    setAreaId(id); setSemArea(!id); fecharDaOcorrencia(); descer();
+  };
+  const escolherOcorrencia = (id: string) => {
+    if (id ? id === ocorrenciaId : semOcorrencia) return;
+    setOcorrenciaId(id); setSemOcorrencia(!id); setErro(""); descer();
+  };
+
   const limpar = () => {
-    setData(hoje); setTipoId(""); setLocalId(""); setAreaId(""); setOcorrenciaId("");
-    setEnvolvidos([]); setDescricao(""); setErro("");
+    setData(hoje); setTipoId(""); fecharDoLocal(); setEnvolvidos([]); setDescricao("");
   };
 
   const fechar = () => { limpar(); onClose(); };
 
   const enviar = () => {
     setErro("");
-    if (!tipoId) { setErro("Escolha o tipo do relato."); return; }
-    if (!descricao.trim()) { setErro("Descreva o que aconteceu."); return; }
+    if (!tipoId) { setErro("Escolha a classificação do relato."); return; }
+    if (!localOk) { setErro("Escolha o local do ocorrido."); descer(); return; }
+    if (!areaOk) { setErro("Escolha a área."); descer(); return; }
+    if (!ocorrenciaOk) { setErro("Escolha o que aconteceu."); descer(); return; }
+    if (!descricao.trim()) { setErro("Descreva o que aconteceu."); descer(); return; }
     const payload = {
       occurred_on: data,
       tipo_id: tipoId,
@@ -199,27 +265,28 @@ export function SegRelatoDialog({
 
   return (
     <div
+      className="mh-folha-fundo"
       style={{
         position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)",
         backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)",
         display: "flex", alignItems: "flex-start", justifyContent: "center",
-        padding: "5vh 1rem", zIndex: 50, overflowY: "auto",
+        padding: "5vh 1rem", zIndex: 60, overflowY: "auto",
       }}
     >
-      <div className="card" style={{ width: "100%", maxWidth: 720, boxShadow: "var(--mh-shadow-e3)" }}>
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "1rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
+      <div className="card mh-folha" style={{ width: "100%", maxWidth: 760, boxShadow: "var(--mh-shadow-e3)" }}>
+        <div className="mh-folha-topo" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "0.9rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
           <h2 style={{ fontSize: "1.05rem", fontWeight: 700, margin: 0 }}>
             {editando ? "Editar relato" : "Novo relato"}
           </h2>
           <button
-            type="button" onClick={fechar} className="muted" aria-label="Fechar"
-            style={{ background: "none", border: "none", fontSize: "1.3rem", cursor: "pointer", lineHeight: 1 }}
+            type="button" onClick={fechar} className="icon-btn" aria-label="Fechar"
+            style={{ fontSize: "1.3rem", lineHeight: 1, minWidth: 40, minHeight: 40 }}
           >
             ×
           </button>
         </div>
 
-        <div style={{ padding: "1.25rem", display: "flex", flexDirection: "column", gap: "1.1rem" }}>
+        <div className="mh-folha-corpo" style={{ padding: "1.1rem 1.25rem", display: "flex", flexDirection: "column", gap: "1.1rem" }}>
           <div
             style={{
               display: "flex", gap: "0.55rem", alignItems: "flex-start",
@@ -236,31 +303,26 @@ export function SegRelatoDialog({
 
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: "0.8rem" }}>
             <div>
-              <label className="label">Data do ocorrido <span style={{ color: "var(--mh-danger)" }}>*</span></label>
+              <label className="label" htmlFor="relato-data">Data do ocorrido {obrigatorio}</label>
               {/* `max` no dia de hoje: relato é do que já aconteceu */}
-              <input className="input" type="date" value={data} max={hoje} onChange={(e) => setData(e.target.value)} />
+              <input id="relato-data" className="input" type="date" value={data} max={hoje} onChange={(e) => setData(e.target.value)} />
             </div>
           </div>
 
           <div>
-            <label className="label">Classificação <span style={{ color: "var(--mh-danger)" }}>*</span></label>
+            <label className="label">Classificação {obrigatorio}</label>
             {tiposAtivos.length === 0 ? (
               <p className="soft" style={{ fontSize: "0.82rem", margin: 0 }}>
                 Nenhum tipo de relato cadastrado. Peça ao administrador para cadastrar em Configurações, aba Segurança.
               </p>
             ) : (
               <>
-                <div style={grade}>
+                <div className="grade-de-figuras">
                   {tiposAtivos.map((t) => (
                     <Cartao
                       key={t.id} nome={t.name} imagePath={t.imagePath}
                       marcado={tipoId === t.id}
-                      onClick={() => {
-                        setTipoId(t.id);
-                        // o que estava escolhido pode nao pertencer a nova
-                        // classificacao; limpar evita gravar combinacao invalida
-                        setLocalId(""); setAreaId(""); setOcorrenciaId("");
-                      }}
+                      onClick={() => escolherTipo(t.id)}
                     />
                   ))}
                 </div>
@@ -276,38 +338,33 @@ export function SegRelatoDialog({
             )}
           </div>
 
-          {locaisAtivos.length > 0 && (
-            <div>
-              <label className="label">Local do ocorrido</label>
-              <div style={grade}>
+          {tipoId && locaisAtivos.length > 0 && (
+            <div ref={(el) => { blocos.current.local = el; }} className="surgir-no-celular">
+              <label className="label">Local do ocorrido {obrigatorio}</label>
+              <div className="grade-de-figuras">
                 {locaisAtivos.map((l) => (
                   <Cartao
                     key={l.id} nome={l.name} imagePath={l.imagePath}
-                    marcado={localId === l.id}
-                    onClick={() => {
-                      const novo = localId === l.id ? "" : l.id;
-                      setLocalId(novo);
-                      // área e ocorrência escolhidas podem não pertencer ao
-                      // novo local
-                      setAreaId(""); setOcorrenciaId("");
-                    }}
+                    marcado={localId === l.id} onClick={() => escolherLocal(l.id)}
                   />
                 ))}
               </div>
             </div>
           )}
 
-          {areasVisiveis.length > 0 && (
-            <div>
-              <label className="label">Área</label>
-              <div style={grade}>
+          {localOk && areasVisiveis.length > 0 && (
+            <div ref={(el) => { blocos.current.area = el; }} className="surgir-no-celular">
+              <label className="label">Área {obrigatorio}</label>
+              <div className="grade-de-figuras">
                 {areasVisiveis.map((a) => (
                   <Cartao
                     key={a.id} nome={a.name} imagePath={a.imagePath}
-                    marcado={areaId === a.id}
-                    onClick={() => { setAreaId(areaId === a.id ? "" : a.id); setOcorrenciaId(""); }}
+                    marcado={areaId === a.id} onClick={() => escolherArea(a.id)}
                   />
                 ))}
+                {!temSaida(areasVisiveis) && (
+                  <Cartao saida nome="Outra área" imagePath={null} marcado={semArea} onClick={() => escolherArea("")} />
+                )}
               </div>
             </div>
           )}
@@ -331,17 +388,19 @@ export function SegRelatoDialog({
             </div>
           )}
 
-          {ocorrenciasVisiveis.length > 0 && (
-            <div>
-              <label className="label">O que aconteceu</label>
-              <div style={grade}>
+          {areaOk && ocorrenciasVisiveis.length > 0 && (
+            <div ref={(el) => { blocos.current.ocorrencia = el; }} className="surgir-no-celular">
+              <label className="label">O que aconteceu {obrigatorio}</label>
+              <div className="grade-de-figuras">
                 {ocorrenciasVisiveis.map((o) => (
                   <Cartao
                     key={o.id} nome={o.name} imagePath={o.imagePath}
-                    marcado={ocorrenciaId === o.id}
-                    onClick={() => setOcorrenciaId(ocorrenciaId === o.id ? "" : o.id)}
+                    marcado={ocorrenciaId === o.id} onClick={() => escolherOcorrencia(o.id)}
                   />
                 ))}
+                {!temSaida(ocorrenciasVisiveis) && (
+                  <Cartao saida nome="Outro" imagePath={null} marcado={semOcorrencia} onClick={() => escolherOcorrencia("")} />
+                )}
               </div>
               {ocorrenciaId && (
                 <p className="soft" style={{ fontSize: "0.74rem", margin: "0.35rem 0 0" }}>
@@ -351,39 +410,48 @@ export function SegRelatoDialog({
             </div>
           )}
 
-          <div>
-            <label className="label">Colaboradores envolvidos</label>
-            <PeoplePicker
-              people={pessoas} selected={envolvidos} onChange={setEnvolvidos}
-              placeholder="Buscar colaborador…"
-            />
-            <p className="soft" style={{ fontSize: "0.74rem", margin: "0.35rem 0 0" }}>
-              Opcional. Condição insegura costuma ser sobre o lugar, não sobre alguém.
-              A unidade do relato vem do vínculo de quem foi citado; sem citação, do seu.
-            </p>
-          </div>
+          {ocorrenciaOk && (
+            <div
+              ref={(el) => { blocos.current.fato = el; }} className="surgir-no-celular"
+              style={{ display: "flex", flexDirection: "column", gap: "1.1rem" }}
+            >
+              <div>
+                <label className="label">Colaboradores envolvidos</label>
+                <PeoplePicker
+                  people={pessoas} selected={envolvidos} onChange={setEnvolvidos}
+                  placeholder="Buscar colaborador…"
+                />
+                <p className="soft" style={{ fontSize: "0.74rem", margin: "0.35rem 0 0" }}>
+                  Opcional. Condição insegura costuma ser sobre o lugar, não sobre alguém.
+                  A unidade do relato vem do vínculo de quem foi citado; sem citação, do seu.
+                </p>
+              </div>
 
-          <div>
-            <label className="label">Descreva o fato <span style={{ color: "var(--mh-danger)" }}>*</span></label>
-            <textarea
-              className="input" rows={4} value={descricao}
-              placeholder="Descreva o fato como você viu, sem opinião. Ex.: empilhadeira circulando com o garfo elevado na área de picking."
-              onChange={(e) => setDescricao(e.target.value)}
-            />
-          </div>
-
-          {erro && (
-            <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0, background: "var(--mh-danger-soft)", padding: "0.5rem 0.7rem", borderRadius: 8 }}>
-              {erro}
-            </p>
+              <div>
+                <label className="label" htmlFor="relato-descricao">Descreva o fato {obrigatorio}</label>
+                <textarea
+                  id="relato-descricao" className="input" rows={4} value={descricao}
+                  placeholder="Descreva o fato como você viu, sem opinião. Ex.: empilhadeira circulando com o garfo elevado na área de picking."
+                  onChange={(e) => { setDescricao(e.target.value); if (erro) setErro(""); }}
+                />
+              </div>
+            </div>
           )}
         </div>
 
-        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem", padding: "1rem 1.25rem", borderTop: "1px solid var(--border)" }}>
-          <button type="button" className="btn btn-ghost" disabled={pendente} onClick={fechar}>Cancelar</button>
-          <button type="button" className="btn btn-primary" disabled={pendente} onClick={enviar}>
-            {pendente ? "Enviando…" : editando ? "Salvar alterações" : "Enviar relato"}
-          </button>
+        <div className="mh-folha-rodape" style={{ display: "flex", flexDirection: "column", gap: "0.6rem", padding: "0.9rem 1.25rem", borderTop: "1px solid var(--border)" }}>
+          {/* o que falta fica no rodapé, sempre à vista no celular */}
+          {erro && (
+            <p role="alert" style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: 0, background: "var(--mh-danger-soft)", padding: "0.5rem 0.7rem", borderRadius: 8 }}>
+              {erro}
+            </p>
+          )}
+          <div className="grade-2-no-celular" style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem" }}>
+            <button type="button" className="btn btn-ghost" disabled={pendente} onClick={fechar}>Cancelar</button>
+            <button type="button" className="btn btn-primary" disabled={pendente} onClick={enviar}>
+              {pendente ? "Enviando…" : editando ? "Salvar alterações" : "Enviar relato"}
+            </button>
+          </div>
         </div>
       </div>
     </div>
