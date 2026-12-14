@@ -537,12 +537,14 @@ export function EmployeeDialog({
                 {desligamento && !employee?.dismissedAt && (
                   <p style={{ fontSize: "0.8rem", margin: 0, padding: "0.5rem 0.7rem", borderRadius: 8, background: "var(--mh-warning-soft)", color: "var(--mh-warning)" }}>
                     Ao salvar, o colaborador será desligado em {desligamento.split("-").reverse().join("/")} e perderá o acesso ao sistema.
+                    As ações abertas passam para o gestor imediato, que recebe um aviso com a lista.
                     {subordinadosAtivos > 0 && ` Ele é gestor de ${subordinadosAtivos} pessoa(s) ativa(s): troque o gestor delas depois.`}
                   </p>
                 )}
                 {!desligamento && employee?.dismissedAt && (
                   <p style={{ fontSize: "0.8rem", margin: 0, padding: "0.5rem 0.7rem", borderRadius: 8, background: "var(--mh-warning-soft)", color: "var(--mh-warning)" }}>
                     Ao salvar, o desligamento é desfeito e o colaborador volta a ter acesso.
+                    As ações que passaram para o gestor nos últimos 30 dias também voltam.
                   </p>
                 )}
               </>

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useOptimistic, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, Filter, MessageSquare, Pencil, Trash2, User } from "lucide-react";
+import { ArrowDown, ArrowRightLeft, ArrowUp, Check, ChevronDown, ChevronsUpDown, ClipboardCheck, Filter, MessageSquare, Pencil, Trash2, User } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Section } from "@/components/ui/Section";
@@ -23,11 +23,12 @@ import { confirmDialog } from "@/components/ui/confirm";
 import { MenuDeLinha } from "@/components/ui/MenuDeLinha";
 import { aoClicarNaLinha } from "@/lib/linha-clicavel";
 import { ActionDialog, type Opt } from "./ActionDialog";
+import { AcoesTransferirDialog } from "./AcoesTransferirDialog";
 import { ImportActionsDialog } from "./ImportActionsDialog";
 import { ExportActionsButton } from "./ExportActionsButton";
 import { DemandaPanel, type DemandaInfo, type AssigneeState } from "./DemandaPanel";
 import type { Enums } from "@/types/database";
-import { ABRIR_DEMANDA } from "@/lib/notificacao-destino";
+import { ABRIR_DEMANDA, ABRIR_TRANSFERENCIA } from "@/lib/notificacao-destino";
 import { tirarDaUrl } from "@/lib/abrir-pela-url";
 
 export type DemandaCard = {
@@ -369,7 +370,11 @@ export function ActionsManager({
   const [open, setOpen] = useState(false);
   // `?demanda=<id>` (aviso do sino) abre o painel daquela demanda. Outro aviso
   // com a tela já aberta troca a demanda: o pedido muda e o painel acompanha.
-  const pedido = useSearchParams().get(ABRIR_DEMANDA);
+  const naUrl = useSearchParams();
+  const pedido = naUrl.get(ABRIR_DEMANDA);
+  // aberta pelo botão ou pelo aviso de quem saiu sem gestor (`?transferir=1`)
+  const pedidoDeTransferir = isAdmin && naUrl.get(ABRIR_TRANSFERENCIA) === "1";
+  const [transferindo, setTransferindo] = useState(false);
   const painelDoPedido = (): Painel | null => {
     if (!pedido || !abrir) return null;
     const di = abrir.demandas.findIndex((d) => d.id === pedido);
@@ -773,6 +778,14 @@ export function ActionsManager({
                 também no aviso do botão: senão ele prometeria a base inteira e
                 entregaria só as do usuário */}
             {isOwner && <ExportActionsButton filters={filters} ordem={ordem} hasFilters={hasFilters || minhasLigado} />}
+            {isAdmin && (
+              <button
+                type="button" className="btn btn-ghost" onClick={() => setTransferindo(true)}
+                title="Passar ações de uma pessoa para outra, em lote"
+              >
+                <ArrowRightLeft size={15} aria-hidden /> Transferir
+              </button>
+            )}
             <button className="btn btn-primary" onClick={abrirNovaAcao}>+ Nova ação</button>
           </div>
         }
@@ -1013,6 +1026,9 @@ export function ActionsManager({
         />
       ) : (
         open && <CarregandoFormulario onClose={() => setOpen(false)} />
+      )}
+      {(transferindo || pedidoDeTransferir) && (
+        <AcoesTransferirDialog onClose={() => { setTransferindo(false); tirarDaUrl(ABRIR_TRANSFERENCIA); }} />
       )}
       {editErro && (
         <p style={{ color: "var(--mh-danger)", fontSize: "0.85rem", margin: "0.5rem 0" }}>{editErro}</p>

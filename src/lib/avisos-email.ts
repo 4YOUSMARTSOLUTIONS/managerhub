@@ -102,6 +102,31 @@ export type ResumoSemanal = {
   totalAprovacoes: number;
 };
 
+/** Uma ação que mudou de mãos: `dias` positivo = vencida há tantos dias. */
+export type AcaoRecebida = {
+  id: string; numero: string; titulo: string; prazo: string | null; dias: number | null;
+  /** como responsável: a conclusão já foi enviada e espera a aprovação */
+  enviada?: boolean;
+  /** como solicitante: quem são os responsáveis */
+  quem?: string | null;
+};
+
+export type TransferenciaDeAcoes = {
+  empresa: string;
+  /** quem recebe e de quem vieram */
+  nome: string;
+  de: string;
+  /** quem transferiu (ou desligou); nulo quando foi o próprio sistema */
+  por: string | null;
+  origem: "manual" | "desligamento" | "retorno";
+  motivo: string | null;
+  /** já cortadas; os totais são o número cheio */
+  responsavel: AcaoRecebida[];
+  totalResponsavel: number;
+  solicitante: AcaoRecebida[];
+  totalSolicitante: number;
+};
+
 export type EmailPronto = { assunto: string; html: string; texto: string };
 
 // ---------------------------------------------------------------------------
@@ -701,6 +726,69 @@ ${botao(`${appUrl}/acoes`, "Ver as minhas ações")}`;
     html: moldura({
       empresa: r.empresa, resumo: `Você tem ${frase}.`, corpo,
       rodape: "Você recebeu este e-mail porque é responsável ou solicitante dessas ações.<br>E-mail automático: as respostas não são lidas.",
+    }),
+    texto,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Ações que mudaram de mãos (14/12/2026)
+// ---------------------------------------------------------------------------
+
+/** Um e-mail só para quem recebe as ações de outra pessoa, no desligamento ou pela tela. */
+export function montarTransferencia(t: TransferenciaDeAcoes, appUrl: string): EmailPronto {
+  const total = t.totalResponsavel + t.totalSolicitante;
+  const de = nomeProprio(t.de);
+  const frase = `${total} ${total === 1 ? "ação" : "ações"} de ${de}`;
+  const primeiro = nomeProprio(t.nome).split(" ")[0] ?? "";
+  const titulo = `${primeiro ? `${primeiro}, você` : "Você"} recebeu ${frase}`;
+  const porque = t.origem === "desligamento"
+    ? `Com o desligamento, as ações abertas de ${de} passaram para você.`
+    : t.origem === "retorno"
+      ? "O desligamento foi desfeito, e estas ações voltaram para você."
+      : t.por ? `${nomeProprio(t.por)} transferiu estas ações para você.` : "Estas ações passaram para você.";
+  const oQueFazer = [
+    t.totalResponsavel > 0 && "Como responsável, conclua a ação ou peça prorrogação ou reatribuição.",
+    t.totalSolicitante > 0 && "Como solicitante, é você quem aprova a conclusão e a prorrogação.",
+  ].filter(Boolean).join(" ");
+  const urlDa = (id: string) => `${appUrl}/acoes?demanda=${id}`;
+
+  const prazo = (a: AcaoRecebida) => {
+    if (!a.prazo) return "Sem prazo";
+    const d = a.dias ?? 0;
+    return `Prazo ${dataBr(a.prazo)}${d > 0 ? `, venceu há ${dias(d)}` : d === 0 ? ", vence hoje" : ""}`;
+  };
+  const detalheResp = (a: AcaoRecebida) => (a.enviada ? `${prazo(a).split(",")[0]}, conclusão já enviada, esperando a aprovação` : prazo(a));
+  const detalheSol = (a: AcaoRecebida) =>
+    `${prazo(a)}${a.quem ? `. Responsável: ${listar(a.quem.split(", ").map(nomeCurto))}` : ""}`;
+  const linhas = (lista: AcaoRecebida[], detalhe: (a: AcaoRecebida) => string) => lista.map((a) => ({
+    url: urlDa(a.id), numero: a.numero, titulo: a.titulo, detalhe: detalhe(a), perigo: !a.enviada && (a.dias ?? 0) > 0,
+  }));
+
+  const corpo = `<p style="margin:0 0 8px;font-size:19px;line-height:1.35;font-weight:bold">🔁&nbsp; ${esc(titulo)}</p>
+<p style="margin:0;color:${COR.suave}">${esc(porque)} ${esc(oQueFazer)}</p>
+${t.motivo ? `<p style="margin:12px 0 0;padding:10px 14px;background:${COR.citacao};border-left:3px solid ${COR.borda};font-size:14px">${esc(t.motivo)}</p>` : ""}
+${t.totalResponsavel > 0 ? `${tituloDeSecao(`Como responsável (${t.totalResponsavel})`)}${tabelaDoResumo(linhas(t.responsavel, detalheResp))}${sobra(t.totalResponsavel - t.responsavel.length, "ação", "ações")}` : ""}
+${t.totalSolicitante > 0 ? `${tituloDeSecao(`Como solicitante (${t.totalSolicitante})`)}${tabelaDoResumo(linhas(t.solicitante, detalheSol))}${sobra(t.totalSolicitante - t.solicitante.length, "ação", "ações")}` : ""}
+${botao(`${appUrl}/acoes`, "Ver as minhas ações")}`;
+
+  const emTexto = (tituloDaLista: string, n: number, lista: AcaoRecebida[], detalhe: (a: AcaoRecebida) => string) => (n > 0 ? [
+    `${tituloDaLista} (${n}):`,
+    ...lista.map((a) => `- ${a.numero} ${cortar(umaLinha(a.titulo), 140)} (${detalhe(a)})`),
+    ...(n > lista.length ? [`E mais ${n - lista.length}, no Manager HUB.`] : []), "",
+  ] : []);
+  const texto = [
+    titulo, "", `${porque} ${oQueFazer}`, "", ...(t.motivo ? [t.motivo, ""] : []),
+    ...emTexto("Como responsável", t.totalResponsavel, t.responsavel, detalheResp),
+    ...emTexto("Como solicitante", t.totalSolicitante, t.solicitante, detalheSol),
+    `Ver as minhas ações: ${appUrl}/acoes`, "", "E-mail automático: as respostas não são lidas.",
+  ].join("\n");
+
+  return {
+    assunto: `🔁 Você recebeu ${total} ${total === 1 ? "ação" : "ações"} de ${nomeCurto(t.de)}`,
+    html: moldura({
+      empresa: t.empresa, resumo: porque, corpo,
+      rodape: "Você recebeu este e-mail porque estas ações passaram para você.<br>E-mail automático: as respostas não são lidas.",
     }),
     texto,
   };

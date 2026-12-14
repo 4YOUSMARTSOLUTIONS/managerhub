@@ -100,6 +100,12 @@ function eventText(e: TimelineEvent): string {
   }
   if (e.type === "prazo_requested" && e.meta.new_due_date) return `solicitou prorrogação para ${formatDate(String(e.meta.new_due_date))}`;
   if (e.type === "prazo_approved" && e.meta.new_due_date) return `aprovou a prorrogação para ${formatDate(String(e.meta.new_due_date))}`;
+  // mudança de mãos em lote, pela tela ou no desligamento (14/12/2026)
+  if (e.type === "transferred") {
+    const papel = e.meta.como === "solicitante" ? "o papel de solicitante" : "a responsabilidade";
+    const porque = e.meta.origem === "desligamento" ? ", no desligamento" : e.meta.origem === "retorno" ? ", com o desligamento desfeito" : "";
+    return `passou ${papel} de ${shortName(String(e.meta.deNome ?? ""))} para ${shortName(String(e.meta.paraNome ?? ""))}${porque}`;
+  }
   return EVENT_LABEL[e.type] ?? e.type;
 }
 

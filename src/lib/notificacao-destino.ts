@@ -11,6 +11,9 @@ export const AVALIAR_TODOS = "todos";
 /** `&nota=9`: a nota que a pessoa tocou no e-mail, já marcada (ela confirma na tela) */
 export const NOTA_DO_EMAIL = "nota";
 
+/** `?transferir=1` abre a janela de transferir ações (administrador e proprietário) */
+export const ABRIR_TRANSFERENCIA = "transferir";
+
 /**
  * Para onde uma notificação leva. O sino e o aviso no celular usam o mesmo
  * mapa: tocar no aviso do celular abre a mesma tela que clicar no sino.
@@ -35,6 +38,10 @@ export function destinoDaNotificacao(n: {
   if (n.plannerBoardId) return `/planner?quadro=${n.plannerBoardId}`;
   if (n.ticketId) return `/chamados?${ABRIR_CHAMADO}=${n.ticketId}`;
   if (n.demandaId) return `/acoes?${ABRIR_DEMANDA}=${n.demandaId}`;
+  // quem saiu deixou ações e não havia gestor para assumir: a janela de transferir
+  if (n.type === "acoes_sem_dono") return `/acoes?${ABRIR_TRANSFERENCIA}=1`;
+  // ações que mudaram de mãos em lote: a lista da pessoa
+  if (n.type.startsWith("acoes_")) return "/acoes";
   // aviso de chamado sem o id (o chamado foi excluído): ao menos a lista
   if (n.type === "ticket") return "/chamados";
   // treinamento não tem destino próprio na tabela: o tipo já diz para onde ir,

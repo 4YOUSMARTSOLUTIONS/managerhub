@@ -2824,6 +2824,13 @@ export type Database = {
       demanda_decide: { Args: { p_request: string; p_approve: boolean; p_note: string }; Returns: undefined }
       demanda_reopen: { Args: { p_demanda: string; p_note: string }; Returns: undefined }
       demanda_cancel: { Args: { p_demanda: string; p_note: string }; Returns: undefined }
+      // transferência em lote (14/12/2026): só owner/admin, conferido na função
+      acoes_transferir_pessoas: { Args: { p_tenant: string }; Returns: Json }
+      acoes_transferir_lista: { Args: { p_tenant: string; p_de: string }; Returns: Json }
+      acoes_transferir: {
+        Args: { p_tenant: string; p_de: string; p_para: string; p_demandas: string[]; p_acoes: string[]; p_motivo?: string | null }
+        Returns: Json
+      }
       demanda_reassign: { Args: { p_demanda: string; p_users: Json; p_note: string }; Returns: undefined }
       demanda_assignee_submit: { Args: { p_demanda: string }; Returns: undefined }
       demanda_assignee_decide: { Args: { p_demanda: string; p_user: string; p_approve: boolean; p_note: string }; Returns: undefined }

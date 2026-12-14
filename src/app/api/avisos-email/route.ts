@@ -1,8 +1,8 @@
 import { after, NextResponse, type NextRequest } from "next/server";
 import { APP_URL } from "@/lib/app-url";
 import {
-  montarAvisoDeItem, montarResumoSemanal,
-  type EmailPronto, type ItemDoAviso, type LinhaDoAviso, type PapelNoAviso, type ResumoSemanal,
+  montarAvisoDeItem, montarResumoSemanal, montarTransferencia,
+  type EmailPronto, type ItemDoAviso, type LinhaDoAviso, type PapelNoAviso, type ResumoSemanal, type TransferenciaDeAcoes,
 } from "@/lib/avisos-email";
 import { mascararSenhas } from "@/lib/chamados-importacao";
 import { sendMail } from "@/lib/mailer";
@@ -29,16 +29,17 @@ const PAUSA_MS = 200;
 type Reservado = {
   lote: string;
   para: string;
-  tipo: "acao" | "chamado" | "resumo";
+  tipo: "acao" | "chamado" | "resumo" | "transferencia";
   empresa: string;
   papel: PapelNoAviso;
   item: ItemDoAviso | null;
   linhas: LinhaDoAviso[];
-  dados: Omit<ResumoSemanal, "empresa"> | null;
+  dados: Omit<ResumoSemanal, "empresa"> | Omit<TransferenciaDeAcoes, "empresa"> | null;
 };
 
 function montar(r: Reservado): EmailPronto {
-  if (r.tipo === "resumo") return montarResumoSemanal({ ...r.dados!, empresa: r.empresa }, APP_URL);
+  if (r.tipo === "resumo") return montarResumoSemanal({ ...(r.dados as Omit<ResumoSemanal, "empresa">), empresa: r.empresa }, APP_URL);
+  if (r.tipo === "transferencia") return montarTransferencia({ ...(r.dados as Omit<TransferenciaDeAcoes, "empresa">), empresa: r.empresa }, APP_URL);
   let { item, linhas } = { item: r.item!, linhas: r.linhas };
   if (r.tipo === "chamado") {
     // conversa de chamado já teve senha escrita: o título e o motivo da recusa
