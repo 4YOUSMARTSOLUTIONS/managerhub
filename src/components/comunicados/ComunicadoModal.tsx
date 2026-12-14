@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import { Megaphone } from "lucide-react";
 import { Markdown } from "@/components/conhecimento/Markdown";
+import { ProfileDialog } from "@/components/ProfileDialog";
 import { TamanhosDialog } from "@/components/TamanhosDialog";
 import { abrirComunicado } from "@/lib/actions/comunicados";
 import { formatDate } from "@/lib/format";
@@ -36,6 +37,7 @@ export function ComunicadoModal({
   const [lido, setLido] = useState<ComunicadoAberto | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [tamanhos, setTamanhos] = useState(false);
+  const [perfil, setPerfil] = useState(false);
   // só no navegador (o portal precisa do <body>); no servidor e na hidratação, nada
   const noNavegador = useSyncExternalStore(semInscricao, () => true, () => false);
 
@@ -55,6 +57,7 @@ export function ComunicadoModal({
   function acionar() {
     if (!c?.botaoDestino) return;
     if (c.botaoDestino === "acao:meus_tamanhos") { setTamanhos(true); return; }
+    if (c.botaoDestino === "acao:meu_perfil") { setPerfil(true); return; }
     if (c.botaoDestino.startsWith("/")) { onClose(); router.push(c.botaoDestino); }
   }
 
@@ -127,6 +130,7 @@ export function ComunicadoModal({
         </div>
       </div>
       {tamanhos && <TamanhosDialog zIndex={zIndex + 10} onClose={() => setTamanhos(false)} />}
+      {perfil && <ProfileDialog zIndex={zIndex + 10} onClose={() => setPerfil(false)} onNavegar={() => { setPerfil(false); onClose(); }} />}
     </>,
     document.body,
   );

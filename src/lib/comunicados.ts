@@ -13,6 +13,8 @@ export const ABRIR_COMUNICADO = "abrir";
  */
 export const DESTINOS_DO_BOTAO: { value: string; label: string }[] = [
   { value: "acao:meus_tamanhos", label: "Meus tamanhos (abre a janela de tamanhos)" },
+  // 14/12/2026: a foto de perfil se troca ali
+  { value: "acao:meu_perfil", label: "Meu perfil (abre a janela com a foto)" },
   { value: "/ferias", label: "Férias" },
   { value: "/formularios", label: "Formulários" },
   { value: "/treinamentos", label: "Treinamentos" },

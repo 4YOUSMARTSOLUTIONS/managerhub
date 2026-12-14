@@ -52,7 +52,12 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
  * Nada do cadastro é editável aqui de propósito. A única coisa que o usuário altera
  * é a senha e a foto. Fecha só por X ou Cancelar, nunca por clique no fundo.
  */
-export function ProfileDialog({ onClose }: { onClose: () => void }) {
+export function ProfileDialog({ onClose, onNavegar = onClose, zIndex = 70 }: {
+  onClose: () => void;
+  /** ao sair para outra tela; aberto de dentro de um comunicado, fecha também o comunicado */
+  onNavegar?: () => void;
+  zIndex?: number;
+}) {
   const router = useRouter();
   const [p, setP] = useState<OwnProfile | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -70,7 +75,7 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-    <div style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex: 70, overflowY: "auto" }}>
+    <div style={{ position: "fixed", inset: 0, background: "rgba(3, 6, 14, 0.6)", backdropFilter: "blur(4px)", WebkitBackdropFilter: "blur(4px)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "5vh 1rem", zIndex, overflowY: "auto" }}>
       <div className="card" style={{ width: "100%", maxWidth: 640, boxShadow: "var(--mh-shadow-e3)" }}>
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "1rem 1.25rem", borderBottom: "1px solid var(--border)" }}>
           <h2 style={{ fontSize: "1.02rem", fontWeight: 700, margin: 0 }}>Meu perfil</h2>
@@ -126,14 +131,14 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
               </section>
 
               {cnh && (cnh.exige_cnh || cnh.exige_toxicologico || cnh.cnh || cnh.toxicologico) && (
-                <ResumoDaCnh m={cnh} onAbrir={onClose} />
+                <ResumoDaCnh m={cnh} onAbrir={onNavegar} />
               )}
 
               <section style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: "0.5rem", flexWrap: "wrap" }}>
                   <p style={sectionTitle}>Para os colegas</p>
                   <span style={{ flex: 1 }} />
-                  <Link href={linkDoPerfil(p.userId)} onClick={onClose} style={{ fontSize: "0.8rem", color: "var(--mh-primary-500)" }}>
+                  <Link href={linkDoPerfil(p.userId)} onClick={onNavegar} style={{ fontSize: "0.8rem", color: "var(--mh-primary-500)" }}>
                     Ver meu perfil
                   </Link>
                 </div>
@@ -155,8 +160,8 @@ export function ProfileDialog({ onClose }: { onClose: () => void }) {
       </div>
     </div>
     {/* fora do fundo do perfil (o backdrop-filter prenderia o position: fixed) e
-        acima dele (70): Esc fecha primeiro a de tamanhos */}
-    {tamanhos && <TamanhosDialog zIndex={80} onClose={() => setTamanhos(false)} />}
+        acima dele: Esc fecha primeiro a de tamanhos */}
+    {tamanhos && <TamanhosDialog zIndex={zIndex + 10} onClose={() => setTamanhos(false)} />}
     </>
   );
 }
@@ -255,8 +260,8 @@ function PhotoBlock({ profile, onDone }: { profile: OwnProfile; onDone: () => vo
           )}
         </div>
         <span className="soft" style={{ fontSize: "0.76rem", lineHeight: 1.5 }}>
-          Qualquer foto serve: você escolhe o enquadramento na próxima etapa.<br />
-          JPG, PNG ou WebP, até 2 MB.
+          {/* sem limite de tamanho aqui: o que sobe é só o recorte, de poucos KB */}
+          Escolha uma foto do celular ou do computador. Você ajusta o enquadramento na próxima etapa.
         </span>
         {erro && <span style={{ fontSize: "0.8rem", color: "var(--mh-danger)" }}>{erro}</span>}
       </div>

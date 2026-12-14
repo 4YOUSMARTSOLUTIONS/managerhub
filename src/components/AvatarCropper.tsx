@@ -31,15 +31,20 @@ export function AvatarCropper({
   const [zoom, setZoom] = useState(1);
   const [pos, setPos] = useState({ x: 0, y: 0 });
   const [arrastando, setArrastando] = useState(false);
+  const [naoAbriu, setNaoAbriu] = useState(false);
   const inicio = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
 
   useEffect(() => {
+    let vivo = true;
     const u = URL.createObjectURL(file);
     const el = new Image();
     // tudo dentro do onload: evita setState síncrono dentro do efeito
-    el.onload = () => { setFoto({ url: u, img: el }); setZoom(1); setPos({ x: 0, y: 0 }); };
+    el.onload = () => { if (!vivo) return; setNaoAbriu(false); setFoto({ url: u, img: el }); setZoom(1); setPos({ x: 0, y: 0 }); };
+    // HEIC fora do iPhone, arquivo corrompido: sem isto o círculo ficava vazio, sem explicação
+    // (o endereço descartado na limpeza também dá erro, e esse não conta)
+    el.onerror = () => { if (vivo) setNaoAbriu(true); };
     el.src = u;
-    return () => URL.revokeObjectURL(u);
+    return () => { vivo = false; URL.revokeObjectURL(u); };
   }, [file]);
 
   // escala mínima para a foto cobrir o quadro inteiro, sem sobrar buraco
@@ -124,9 +129,15 @@ export function AvatarCropper({
               style={{ width: "100%" }}
             />
           </div>
-          <span className="soft" style={{ fontSize: "0.76rem", textAlign: "center" }}>
-            Arraste a foto e use a barra para aproximar. O círculo mostra como ela vai aparecer.
-          </span>
+          {naoAbriu ? (
+            <span role="alert" style={{ fontSize: "0.82rem", textAlign: "center", color: "var(--mh-danger)" }}>
+              Não foi possível abrir esta foto. Feche e escolha outra, em JPG ou PNG.
+            </span>
+          ) : (
+            <span className="soft" style={{ fontSize: "0.76rem", textAlign: "center" }}>
+              Arraste a foto e use a barra para aproximar. O círculo mostra como ela vai aparecer.
+            </span>
+          )}
         </div>
 
         <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem", padding: "1rem 1.25rem", borderTop: "1px solid var(--border)" }}>
