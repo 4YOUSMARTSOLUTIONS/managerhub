@@ -850,7 +850,7 @@ ${secaoAusentes}
 ${secaoEntrevistas}
 ${botao(`${appUrl}/absenteismos`, "Abrir Absenteísmos")}`;
 
-  const rodape = `Você recebe este resumo de segunda a sábado, às 12:00 e às 18:00, ${escHtml(r.motivo)}. Quando não há sinalização nem ausência no dia, o resumo não é enviado. Dados de atestado ficam apenas no sistema.`;
+  const rodape = `Você recebe este resumo de segunda a sábado, às 12:00 e às 18:00, ${escHtml(r.motivo)}. Férias não entram neste resumo. Quando não há sinalização nem ausência no dia, o resumo não é enviado. Dados de atestado ficam apenas no sistema.`;
 
   const texto = [
     "📊 Absenteísmo do dia", frase, "",
@@ -861,7 +861,7 @@ ${botao(`${appUrl}/absenteismos`, "Abrir Absenteísmos")}`;
     ...tipos.flatMap((t) => [`${t.rotulo} (${t.lista.length}):`, ...t.lista.map((a) => `- ${a.nome ?? "Colaborador"}${a.matricula ? ` (${a.matricula})` : ""}: ${linhaAusente(a)}`)]),
     ...(ne ? ["", `Entrevistas de absenteísmo atrasadas (${ne}):`, ...entrevistas.map((e) => `- ${e.nome ?? "Colaborador"}${e.matricula ? ` (${e.matricula})` : ""}: ${linhaEntrevista(e)}`)] : []),
     "", `Abrir Absenteísmos: ${appUrl}/absenteismos`,
-    "", `Você recebe este resumo de segunda a sábado, às 12:00 e às 18:00, ${r.motivo}. Quando não há sinalização nem ausência no dia, o resumo não é enviado.`,
+    "", `Você recebe este resumo de segunda a sábado, às 12:00 e às 18:00, ${r.motivo}. Férias não entram neste resumo. Quando não há sinalização nem ausência no dia, o resumo não é enviado.`,
   ].join("\n");
 
   return { assunto, html: moldura({ empresa: r.empresa, resumo: frase, corpo, rodape }), texto };
