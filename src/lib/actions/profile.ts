@@ -87,7 +87,7 @@ export async function getOwnProfile(): Promise<OwnProfile | null> {
  * sessão e o cliente grava os cookies novos. Em Server Component essa escrita cai no
  * catch silencioso de src/lib/supabase/server.ts e o usuário ficaria com token velho.
  *
- * Não usa a RPC admin_set_password: ela é restrita a owner/admin e pularia justamente
+ * Não usa a RPC admin_set_password: ela é restrita a owner, admin e DP e pularia justamente
  * a exigência da senha atual.
  *
  * `createClient` direto, e NÃO `actionContext`: quem está com a senha padrão

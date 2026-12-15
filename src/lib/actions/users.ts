@@ -37,12 +37,18 @@ export async function createUser(
   }
 }
 
+/**
+ * Redefine a senha de acesso à mão. Proprietário e administrador desde sempre;
+ * o DP desde 15/12/2026 (LUIZ), menos para conta de proprietário ou
+ * administrador, o que o banco barra em `admin_set_password`. A pessoa troca a
+ * senha no próximo acesso, e a redefinição fica no log do sistema.
+ */
 export async function setUserPassword(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   try {
-    const { supabase } = await adminActionContext();
+    const { supabase } = await dpActionContext();
     const password = String(formData.get("password") ?? "");
     if (password.length < 8) return { error: "A senha deve ter ao menos 8 caracteres." };
 
@@ -66,10 +72,10 @@ export async function setUserPassword(
  * em voz alta e a pessoa ter de trocá-la depois, ela recebe o link e escolhe a
  * própria senha.
  *
- * `dpActionContext`, e não `adminActionContext` como a vizinha `setUserPassword`:
- * disparar o link não dá acesso a quem dispara — a mensagem vai para o e-mail do
- * cadastro, que só o dono lê. Definir a senha à mão é outra coisa, e continua
- * fora do alcance do RH.
+ * `dpActionContext`: disparar o link não dá acesso a quem dispara, porque a
+ * mensagem vai para o e-mail do cadastro, que só o dono lê. Definir a senha à
+ * mão (`setUserPassword`) também é do DP desde 15/12/2026, com a trava do banco
+ * para conta de proprietário e administrador.
  *
  * A resposta diz quando não há e-mail, e aqui isso é correto: quem está do outro
  * lado é o departamento pessoal olhando a ficha, não um anônimo na tela de
@@ -105,10 +111,10 @@ export async function enviarLinkDeRecuperacao(formData: FormData): Promise<Actio
 /**
  * Ativar e inativar colaborador é departamento pessoal, então o RH também faz.
  *
- * As vizinhas continuam em `adminActionContext` de propósito: `setUserPassword`
- * e `removeUser` são as duas coisas que ele expressamente não pode, e
- * `updateUserRole` é barrada no banco pelo trigger `memberships_rh_nao_define_papel`
- * mesmo que alguém a chame direto.
+ * `removeUser` continua em `adminActionContext` de propósito: é o que ele
+ * expressamente não pode, e `updateUserRole` é barrada no banco pelo trigger
+ * `memberships_rh_nao_define_papel` mesmo que alguém a chame direto. A
+ * `setUserPassword` passou ao DP em 15/12/2026.
  */
 export async function setMemberActive(formData: FormData): Promise<{ error?: string }> {
   try {

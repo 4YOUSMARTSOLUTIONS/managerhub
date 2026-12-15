@@ -46,6 +46,8 @@ const ENTITY_LABEL: Record<string, string> = {
   tamanho_pecas: "Peça de uniforme e EPI",
   comunicados: "Comunicado",
   ver_como_sessoes: "Ver como",
+  // redefinição de senha por proprietário, administrador ou DP (15/12/2026); a senha não vai para o log
+  senha: "Senha de acesso",
 };
 
 const ACTION_LABEL: Record<string, { label: string; tone: Tone }> = {

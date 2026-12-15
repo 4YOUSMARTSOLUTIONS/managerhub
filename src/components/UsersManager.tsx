@@ -111,13 +111,13 @@ export function UsersManager({
   canEdit?: boolean;
   /**
    * O recorte do RH, um degrau dentro do `canEdit`: ele cadastra e corrige a
-   * ficha, mas não mexe na CONTA. Some a redefinição de senha, a remoção, a
-   * importação em lote (que cria conta com senha padrão) e o seletor de perfil
-   * de acesso na ficha.
+   * ficha, mas não mexe no ACESSO. Some a remoção e o seletor de perfil de
+   * acesso na ficha. A redefinição de senha fica (15/12/2026), menos para conta
+   * de proprietário e administrador.
    *
-   * A tela é só a primeira camada: a senha e a remoção param no
-   * `adminActionContext`, e o perfil para no trigger `memberships_rh_nao_define_papel`,
-   * dentro do banco.
+   * A tela é só a primeira camada: a remoção para no `adminActionContext`, a
+   * senha de proprietário e administrador para em `admin_set_password`, e o
+   * perfil para no trigger `memberships_rh_nao_define_papel`, dentro do banco.
    */
   canManageAccess?: boolean;
   /** "Ver como" na ficha (09/12/2026): só o Proprietário */
@@ -410,7 +410,8 @@ export function UsersManager({
                           {canAct && (
                             <button className="icon-btn" type="button" title="Enviar link de recuperação de senha" onClick={() => enviarRecuperacao(e.userId, e.fullName)}><Ico d={ICON.mail} /></button>
                           )}
-                          {canManageAccess && (
+                          {/* o DP redefine também (15/12/2026), menos a de proprietário e administrador */}
+                          {(canManageAccess || (e.role !== "owner" && e.role !== "admin")) && (
                             <FormModal triggerLabel={<Ico d={ICON.lock} />} triggerClassName="icon-btn" triggerTitle="Redefinir senha" title={`Redefinir senha · ${e.fullName ?? ""}`} action={setUserPassword} submitLabel="Salvar senha">
                               <input type="hidden" name="user_id" value={e.userId} />
                               <div>

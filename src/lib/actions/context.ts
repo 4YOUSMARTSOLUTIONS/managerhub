@@ -142,7 +142,9 @@ export async function adminActionContext() {
  * action por action: trocar uma pela outra por engano é o tipo de erro que a RLS
  * não denuncia, porque lá o DP também está autorizado nessas tabelas.
  *
- * O que esta função NÃO cobre, de propósito: `setUserPassword` e `removeUser`.
+ * O que esta função NÃO cobre, de propósito: `removeUser`. A `setUserPassword`
+ * passou a usá-la em 15/12/2026; quem impede o DP de redefinir a senha de
+ * proprietário ou administrador é o banco (`admin_set_password`).
  * E a troca de perfil de acesso é barrada no banco, pelo trigger
  * `memberships_rh_nao_define_papel`, não aqui.
  */
