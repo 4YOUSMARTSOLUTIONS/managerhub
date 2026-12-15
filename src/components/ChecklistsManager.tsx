@@ -274,7 +274,7 @@ function ModelsView({ checklists, runs, departments, subdepartments, canEdit, on
       <div style={{ display: "flex", flexWrap: "wrap", gap: "0.7rem", alignItems: "flex-end", marginBottom: "1.1rem" }}>
         <div><label className="label">Setor</label><select className="select" value={dept} onChange={(e) => { setDept(e.target.value); setSub(""); }}><option value="">Todos</option>{departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}</select></div>
         <div><label className="label">Subsetor</label><select className="select" value={sub} onChange={(e) => setSub(e.target.value)}><option value="">Todos</option>{subOpts.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>
-        {/* criar é de Supervisão para cima; quem só executa não vê o botão */}
+        {/* criar é do nível mínimo (checklist_config) para cima; quem só executa não vê o botão */}
         {onNew && <div style={{ marginLeft: "auto" }}><button type="button" className="btn btn-primary" onClick={onNew}>+ Novo checklist</button></div>}
       </div>
       {filtered.length === 0 ? <EmptyState title="Nenhum checklist" description={onNew ? "Use “+ Novo checklist” para criar o primeiro modelo." : "Os checklists que você pode executar aparecem aqui."} /> : (

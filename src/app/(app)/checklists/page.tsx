@@ -63,7 +63,7 @@ export default async function ChecklistsPage() {
     supabase.from("positions").select("id, name").eq("tenant_id", tenant.id).order("name"),
     unitOr ? runsQuery.or(unitOr) : runsQuery,
     unitOr ? tasksQuery.or(unitOr) : tasksQuery,
-    // criar checklist: Supervisão para cima (checklist_config), owner/admin sempre
+    // criar checklist: do nível mínimo de checklist_config para cima (Analista desde 15/12/2026), owner/admin sempre
     supabase.rpc("checklist_pode_criar", { p_tenant: tenant.id }),
   ]);
   await purgaP;

@@ -106,7 +106,7 @@ export function MeetingRecords({
   aiEnabled: boolean;
   currentUserId: string;
   role: Enums<"member_role">;
-  /** proprietário, administrador, gerencial, Coordenação e Supervisão (`pode_criar_reuniao`) */
+  /** proprietário, administrador, gerencial, Coordenação, Supervisão e Analista (`pode_criar_reuniao`) */
   canCreate: boolean;
 }) {
   // dono, gerencial (manager) e owner sempre; pública → admin também; privada → participantes também. Criador não edita.
