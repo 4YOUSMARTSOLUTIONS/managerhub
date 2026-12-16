@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowUp, Bell, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { VoltarAoTopo } from "@/components/ui/VoltarAoTopo";
 import { NovaPublicacao, type PessoaParaReconhecer } from "@/components/inicio/NovaPublicacao";
 import { PublicacaoCard } from "@/components/inicio/PublicacaoCard";
 import { PessoasDoFeedProvider } from "@/components/inicio/Mencoes";
@@ -155,6 +156,7 @@ export function InicioFeed({
       {!haMais && lista.length > 3 && (
         <p className="soft" style={{ textAlign: "center", fontSize: "0.8rem", margin: "0.3rem 0 1rem" }}>Você chegou ao começo do Feed.</p>
       )}
+      <VoltarAoTopo />
     </div>
     </PessoasDoFeedProvider>
     </RegrasDeUsoProvider>

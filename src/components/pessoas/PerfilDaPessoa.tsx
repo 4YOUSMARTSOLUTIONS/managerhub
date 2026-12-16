@@ -6,6 +6,7 @@ import { Award, Mail, MessageCircle, Pencil, Phone, Users } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import { DetailSection, Field, FieldGrid } from "@/components/ui/Field";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { VoltarAoTopo } from "@/components/ui/VoltarAoTopo";
 import { useChatVivo } from "@/components/chat/ChatLiveProvider";
 import { PublicacaoCard } from "@/components/inicio/PublicacaoCard";
 import { PessoasDoFeedProvider } from "@/components/inicio/Mencoes";
@@ -269,6 +270,7 @@ function NoFeed({ perfil, meuId, inicial }: { perfil: Ativo; meuId: string; inic
           )}
         </>
       )}
+      <VoltarAoTopo />
     </div>
   );
 }
