@@ -420,6 +420,7 @@ export type Database = {
           is_ve_ausentes: boolean
           /** "Envia comunicados" (10/12/2026): gere os comunicados sem ser admin. Só owner/admin concedem. */
           is_envia_comunicados: boolean
+          is_redefine_senha: boolean
           fora_da_folha: boolean
           /** Sindicato atual (09/12/2026): decide a regra de início das férias. Só owner/admin/DP definem. */
           sindicato_id: string | null
@@ -448,6 +449,7 @@ export type Database = {
           is_ajusta_equipe?: boolean
           is_ve_ausentes?: boolean
           is_envia_comunicados?: boolean
+          is_redefine_senha?: boolean
           fora_da_folha?: boolean
           sindicato_id?: string | null
           manager_id?: string | null
@@ -475,6 +477,7 @@ export type Database = {
           is_ajusta_equipe?: boolean
           is_ve_ausentes?: boolean
           is_envia_comunicados?: boolean
+          is_redefine_senha?: boolean
           fora_da_folha?: boolean
           sindicato_id?: string | null
           manager_id?: string | null
@@ -2741,6 +2744,7 @@ export type Database = {
       tamanho_peca_salvar: { Args: { p_tenant: string; p_id: string | null; p_nome: string; p_opcoes: string[]; p_ativo?: boolean }; Returns: string }
       tamanho_pecas_ordenar: { Args: { p_tenant: string; p_ids: string[] }; Returns: undefined }
       pode_criar_reuniao: { Args: { p_tenant: string }; Returns: boolean }
+      pode_redefinir_senha: { Args: { p_user: string }; Returns: boolean }
       reuniao_niveis_pessoas: { Args: Record<PropertyKey, never>; Returns: Json }
       reuniao_convites_pegar: {
         Args: { p_segredo: string }

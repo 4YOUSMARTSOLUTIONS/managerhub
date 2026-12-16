@@ -41,6 +41,8 @@ export type EmployeeData = {
   isVeAusentes?: boolean;
   /** "Envia comunicados" (10/12/2026) */
   isEnviaComunicados?: boolean;
+  /** "Redefine senha" (16/12/2026) */
+  isRedefineSenha?: boolean;
   /** usa o sistema sem ser empregado da folha (sócios diretores, LUIZ 27/11/2026) */
   foraDaFolha?: boolean;
   /** sindicato atual (09/12/2026): decide a regra de início das férias */
@@ -392,6 +394,20 @@ export function EmployeeDialog({
                     <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
                       Escreve, envia, retira e acompanha os comunicados da empresa, como o administrador, sem ter
                       o perfil de administrador. Pode enviar para a empresa toda.
+                    </span>
+                  </span>
+                </label>
+                {/* Redefine senha (LUIZ, 16/12/2026): o TI redefine a senha de acesso
+                    sem ganhar o resto do acesso do DP. A trava é no banco
+                    (redefinir_senha_bloqueio), e só owner/admin concedem. */}
+                <label style={{ display: "flex", alignItems: "flex-start", gap: "0.5rem", cursor: "pointer", fontSize: "0.85rem" }}>
+                  <input type="checkbox" className="mh-switch" role="switch" name="is_redefine_senha" value="1" defaultChecked={employee?.isRedefineSenha ?? false} style={{ marginTop: 3 }} />
+                  <span>
+                    <strong>Redefine senha</strong>
+                    <span className="soft" style={{ display: "block", fontSize: "0.76rem" }}>
+                      Redefine a senha de acesso de um colaborador pelo perfil dele, em Pessoas. Não vale para
+                      proprietário, administrador nem para quem é do DP, e não dá acesso ao cadastro nem aos dados
+                      pessoais. A pessoa troca a senha no próximo acesso, e a redefinição fica no log.
                     </span>
                   </span>
                 </label>

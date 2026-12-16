@@ -143,8 +143,8 @@ export async function adminActionContext() {
  * não denuncia, porque lá o DP também está autorizado nessas tabelas.
  *
  * O que esta função NÃO cobre, de propósito: `removeUser`. A `setUserPassword`
- * passou a usá-la em 15/12/2026; quem impede o DP de redefinir a senha de
- * proprietário ou administrador é o banco (`admin_set_password`).
+ * não passa por ela: usa o `actionContext`, e quem pode redefinir a senha de
+ * quem (DP, marca "Redefine senha") é decidido no banco (`redefinir_senha_bloqueio`).
  * E a troca de perfil de acesso é barrada no banco, pelo trigger
  * `memberships_rh_nao_define_papel`, não aqui.
  */

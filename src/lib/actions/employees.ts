@@ -300,6 +300,8 @@ export async function updateEmployee(
           is_ve_ausentes: formData.get("is_ve_ausentes") === "1",
           // mesma trava no banco: só owner/admin concede (so_administracao_concede_envia_comunicados)
           is_envia_comunicados: formData.get("is_envia_comunicados") === "1",
+          // mesma trava no banco: só owner/admin concede (so_administracao_concede_redefine_senha)
+          is_redefine_senha: formData.get("is_redefine_senha") === "1",
         })
         .eq("tenant_id", tenantId)
         .eq("user_id", userId);

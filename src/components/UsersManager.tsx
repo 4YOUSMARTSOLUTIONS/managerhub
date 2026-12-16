@@ -384,6 +384,7 @@ export function UsersManager({
                       {e.isAjustaEquipe && <Badge variant="quiet">Ajusta equipes</Badge>}
                       {e.isVeAusentes && <Badge variant="quiet">Vê ausentes</Badge>}
                       {e.isEnviaComunicados && <Badge variant="quiet">Envia comunicados</Badge>}
+                      {e.isRedefineSenha && <Badge variant="quiet">Redefine senha</Badge>}
                       {e.foraDaFolha && <Badge variant="quiet">Fora da folha</Badge>}
                     </span>
                   </td>

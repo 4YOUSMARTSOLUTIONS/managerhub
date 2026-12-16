@@ -24,11 +24,14 @@ export default async function PerfilPage({ params }: { params: Promise<{ id: str
 
   const { tenant, user, role } = await requireContext();
   const supabase = await createClient();
-  const [{ data, error }, membros, { data: regrasDb }, pagina] = await Promise.all([
+  const [{ data, error }, membros, { data: regrasDb }, pagina, { data: podeSenha }] = await Promise.all([
     supabase.rpc("pessoa_perfil", { p_tenant: tenant.id, p_user: id }),
     getMembers(tenant.id),
     supabase.rpc("feed_minhas_regras", { p_tenant: tenant.id }),
     paginaDaPessoaNoFeed(id, "autor", null),
+    // "Redefinir senha" (16/12/2026): owner/admin, DP ou a marca "Redefine senha",
+    // com as exceções no banco; a própria senha se troca em Meu perfil
+    id === user.id ? Promise.resolve({ data: false }) : supabase.rpc("pode_redefinir_senha", { p_user: id }),
   ]);
   if (error || !data) notFound();
 
@@ -58,6 +61,7 @@ export default async function PerfilPage({ params }: { params: Promise<{ id: str
         regras={(regrasDb as SituacaoDasRegras | null) ?? { versao: 1, aceitoEm: null }}
         inicial={inicial}
         podeVerComo={role === "owner" && !(await verComoAtivo())}
+        podeRedefinirSenha={podeSenha === true && !(await verComoAtivo())}
       />
     </div>
   );

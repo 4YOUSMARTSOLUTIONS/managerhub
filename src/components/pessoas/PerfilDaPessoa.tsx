@@ -14,6 +14,7 @@ import type { PessoaParaReconhecer } from "@/components/inicio/NovaPublicacao";
 import { EditorDoPerfilPublico } from "@/components/pessoas/EditorDoPerfilPublico";
 import { LinkDaPessoa } from "@/components/pessoas/LinkDaPessoa";
 import { BotaoVerComo } from "@/components/ver-como/BotaoVerComo";
+import { BotaoRedefinirSenha } from "@/components/pessoas/BotaoRedefinirSenha";
 import { criarDm } from "@/lib/actions/chat";
 import { paginaDaPessoaNoFeed } from "@/lib/actions/feed";
 import { shortName } from "@/lib/format";
@@ -32,7 +33,7 @@ const EQUIPE_VISIVEL = 12;
  * a pessoa edita ramal e "Sobre mim".
  */
 export function PerfilDaPessoa({
-  perfil, hoje, meuId, pessoas, empresa, regras, inicial, podeVerComo = false,
+  perfil, hoje, meuId, pessoas, empresa, regras, inicial, podeVerComo = false, podeRedefinirSenha = false,
 }: {
   perfil: PerfilPessoa;
   hoje: string;
@@ -44,6 +45,8 @@ export function PerfilDaPessoa({
   inicial: PaginaDoFeed;
   /** "Ver como" (09/12/2026): só o Proprietário */
   podeVerComo?: boolean;
+  /** "Redefinir senha" (16/12/2026): o banco decide (`pode_redefinir_senha`) */
+  podeRedefinirSenha?: boolean;
 }) {
   if (!perfil.ativo) {
     return (
@@ -58,7 +61,7 @@ export function PerfilDaPessoa({
   }
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: "1rem", maxWidth: 760 }}>
-      <Cabecalho perfil={perfil} hoje={hoje} podeVerComo={podeVerComo} />
+      <Cabecalho perfil={perfil} hoje={hoje} podeVerComo={podeVerComo} podeRedefinirSenha={podeRedefinirSenha} />
       <RegrasDeUsoProvider empresa={empresa} inicial={regras}>
         <PessoasDoFeedProvider pessoas={pessoas} meuId={meuId}>
           <NoFeed perfil={perfil} meuId={meuId} inicial={inicial} />
@@ -68,7 +71,7 @@ export function PerfilDaPessoa({
   );
 }
 
-function Cabecalho({ perfil, hoje, podeVerComo }: { perfil: Ativo; hoje: string; podeVerComo: boolean }) {
+function Cabecalho({ perfil, hoje, podeVerComo, podeRedefinirSenha }: { perfil: Ativo; hoje: string; podeVerComo: boolean; podeRedefinirSenha: boolean }) {
   const { ativo: chatAtivo, abrirCanal, setBalaoAberto, recarregar } = useChatVivo();
   const [ramal, setRamal] = useState(perfil.ramal);
   const [sobreMim, setSobreMim] = useState(perfil.sobreMim);
@@ -120,6 +123,7 @@ function Cabecalho({ perfil, hoje, podeVerComo }: { perfil: Ativo; hoje: string;
           ) : (
             <>
               {podeVerComo && <BotaoVerComo alvoId={perfil.id} nome={perfil.nome} />}
+              {podeRedefinirSenha && <BotaoRedefinirSenha alvoId={perfil.id} nome={perfil.nome} />}
               {chatAtivo && (
                 <button type="button" className="btn btn-primary btn-sm" onClick={() => void chamarNoChat()} disabled={chamando} style={{ gap: "0.35rem" }}>
                   <MessageCircle size={15} /> {chamando ? "Abrindo…" : "Chamar no chat"}

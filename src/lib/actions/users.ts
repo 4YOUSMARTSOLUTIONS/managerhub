@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { adminActionContext, dpActionContext } from "./context";
+import { actionContext, adminActionContext, dpActionContext } from "./context";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { dispararRecuperacao } from "@/lib/reset-senha";
 import type { ActionState } from "./types";
@@ -39,16 +39,21 @@ export async function createUser(
 
 /**
  * Redefine a senha de acesso à mão. Proprietário e administrador desde sempre;
- * o DP desde 15/12/2026 (LUIZ), menos para conta de proprietário ou
- * administrador, o que o banco barra em `admin_set_password`. A pessoa troca a
- * senha no próximo acesso, e a redefinição fica no log do sistema.
+ * o DP desde 15/12/2026, menos para conta de proprietário ou administrador; a
+ * marca "Redefine senha" (o TI, 16/12/2026), menos para essas e para quem é do
+ * DP. A pessoa troca a senha no próximo acesso, e a redefinição fica no log.
+ *
+ * `actionContext`, e não uma trava de papel aqui: quem pode o quê, contra quem,
+ * é uma regra só, no banco (`redefinir_senha_bloqueio`, chamada por
+ * `admin_set_password`). A mesma regra decide se o botão aparece no perfil da
+ * pessoa (`pode_redefinir_senha`).
  */
 export async function setUserPassword(
   _prev: ActionState,
   formData: FormData,
 ): Promise<ActionState> {
   try {
-    const { supabase } = await dpActionContext();
+    const { supabase } = await actionContext();
     const password = String(formData.get("password") ?? "");
     if (password.length < 8) return { error: "A senha deve ter ao menos 8 caracteres." };
 
@@ -74,8 +79,8 @@ export async function setUserPassword(
  *
  * `dpActionContext`: disparar o link não dá acesso a quem dispara, porque a
  * mensagem vai para o e-mail do cadastro, que só o dono lê. Definir a senha à
- * mão (`setUserPassword`) também é do DP desde 15/12/2026, com a trava do banco
- * para conta de proprietário e administrador.
+ * mão (`setUserPassword`) também é do DP desde 15/12/2026, e da marca
+ * "Redefine senha" desde 16/12/2026, com a trava do banco.
  *
  * A resposta diz quando não há e-mail, e aqui isso é correto: quem está do outro
  * lado é o departamento pessoal olhando a ficha, não um anônimo na tela de
@@ -114,7 +119,8 @@ export async function enviarLinkDeRecuperacao(formData: FormData): Promise<Actio
  * `removeUser` continua em `adminActionContext` de propósito: é o que ele
  * expressamente não pode, e `updateUserRole` é barrada no banco pelo trigger
  * `memberships_rh_nao_define_papel` mesmo que alguém a chame direto. A
- * `setUserPassword` passou ao DP em 15/12/2026.
+ * `setUserPassword` passou ao DP em 15/12/2026 e à marca "Redefine senha" em
+ * 16/12/2026, com a regra no banco.
  */
 export async function setMemberActive(formData: FormData): Promise<{ error?: string }> {
   try {

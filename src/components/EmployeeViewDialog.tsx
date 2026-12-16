@@ -77,6 +77,7 @@ export function EmployeeViewDialog({
               {employee.isAjustaEquipe && <Badge variant="quiet">Ajusta equipes</Badge>}
               {employee.isVeAusentes && <Badge variant="quiet">Vê ausentes</Badge>}
               {employee.isEnviaComunicados && <Badge variant="quiet">Envia comunicados</Badge>}
+              {employee.isRedefineSenha && <Badge variant="quiet">Redefine senha</Badge>}
               {employee.foraDaFolha && <Badge variant="quiet">Fora da folha</Badge>}
             </div>
           </div>
