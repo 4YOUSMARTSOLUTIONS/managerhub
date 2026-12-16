@@ -10,8 +10,9 @@ export type NivelDeSessao = { id: string; nome: string; ativos: number; minutos:
 
 /**
  * Tempo sem uso que encerra a sessão, por nível, com o padrão da empresa
- * (8 horas quando nunca foi definido). Pedido do LUIZ para celular
- * compartilhado entre motoristas: o Operacional começa com 30 minutos.
+ * (8 horas quando nunca foi definido). Nasceu para o celular compartilhado
+ * entre motoristas, com o Operacional em 30 minutos; desde 16/12/2026 a
+ * Cervantes usa 72 horas para todos (LUIZ), e o nível ainda pode ter o seu.
  */
 export function SessaoManager({ padrao, niveis, canEdit }: {
   /** null = sem limite */

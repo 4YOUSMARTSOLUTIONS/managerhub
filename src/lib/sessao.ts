@@ -23,8 +23,15 @@ export const COOKIE_LIMITE = "mh_inat";
  */
 export const FOLGA_DO_SERVIDOR_S = 120;
 
+/**
+ * O maior tempo sem uso aceito, em minutos: 72 horas (LUIZ, 16/12/2026). Com 8
+ * horas, quem fechava o sistema à noite entrava de novo toda manhã; 72 horas
+ * cobrem a noite e o fim de semana. O banco confere o mesmo teto.
+ */
+export const MAX_MINUTOS_SEM_USO = 4320;
+
 /** Opções de tempo em Configurações (minutos). */
-export const OPCOES_DE_TEMPO = [15, 30, 60, 120, 240, 480, 720, 1440];
+export const OPCOES_DE_TEMPO = [15, 30, 60, 120, 240, 480, 720, 1440, 2880, MAX_MINUTOS_SEM_USO];
 
 export function rotuloDoTempo(min: number | null): string {
   if (min === null) return "Sem limite";

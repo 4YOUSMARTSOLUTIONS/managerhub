@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { actionContext, adminActionContext } from "./context";
 import type { ActionState } from "./types";
+import { MAX_MINUTOS_SEM_USO } from "@/lib/sessao";
 import { opcoesDeTelas, telasValidas, type GrupoDeTelas } from "@/lib/acesso-telas";
 import { isentoDoAcesso, lerRegrasDeAcesso } from "@/lib/acesso-telas-servidor";
 
@@ -52,13 +53,13 @@ export async function definirTelasDaPessoa(input: {
   }
 }
 
-const tempoValido = (m: number | null) => m === null || (Number.isInteger(m) && m >= 5 && m <= 1440);
+const tempoValido = (m: number | null) => m === null || (Number.isInteger(m) && m >= 5 && m <= MAX_MINUTOS_SEM_USO);
 
 /** Padrão da empresa para encerrar a sessão sem uso (null = sem limite). */
 export async function definirTempoPadrao(minutos: number | null): Promise<ActionState> {
   try {
     const { supabase, tenantId } = await adminActionContext();
-    if (!tempoValido(minutos)) return { error: "Escolha entre 5 minutos e 24 horas." };
+    if (!tempoValido(minutos)) return { error: "Escolha entre 5 minutos e 72 horas." };
     const { error } = await supabase.rpc("sessao_definir_padrao", { p_tenant: tenantId, p_minutos: minutos });
     if (error) return { error: error.message };
     revalidatePath("/configuracoes");
@@ -72,7 +73,7 @@ export async function definirTempoPadrao(minutos: number | null): Promise<Action
 export async function definirTempoDoNivel(nivelId: string, minutos: number | null): Promise<ActionState> {
   try {
     const { supabase, tenantId } = await adminActionContext();
-    if (!tempoValido(minutos)) return { error: "Escolha entre 5 minutos e 24 horas." };
+    if (!tempoValido(minutos)) return { error: "Escolha entre 5 minutos e 72 horas." };
     const { error } = await supabase.rpc("sessao_definir_nivel", { p_tenant: tenantId, p_nivel: nivelId, p_minutos: minutos });
     if (error) return { error: error.message };
     revalidatePath("/configuracoes");

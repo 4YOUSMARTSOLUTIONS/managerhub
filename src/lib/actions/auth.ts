@@ -9,6 +9,7 @@ import {
   mensagemBloqueio, type ChaveThrottle,
 } from "@/lib/auth-throttle";
 import type { ActionState } from "./types";
+import { MAX_MINUTOS_SEM_USO } from "@/lib/sessao";
 
 export async function signIn(
   _prev: ActionState,
@@ -83,7 +84,9 @@ export async function signOut(): Promise<void> {
   // com o "Ver como" aberto, sair do sistema também o encerra (fica a hora em Logs)
   await sairDoVerComo().catch(() => undefined);
   const supabase = await createClient();
-  await supabase.auth.signOut();
+  // só este aparelho (16/12/2026): o padrão da biblioteca é "global", e sair do
+  // celular compartilhado derrubava a pessoa também no computador dela
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }
 
@@ -93,7 +96,8 @@ export async function signOut(): Promise<void> {
  */
 export async function sairPorInatividade(minutos: number): Promise<void> {
   const supabase = await createClient();
-  await supabase.auth.signOut();
-  const min = Number.isInteger(minutos) && minutos > 0 && minutos <= 1440 ? minutos : 0;
+  // só este aparelho: a sessão parada aqui não diz nada do celular em uso
+  await supabase.auth.signOut({ scope: "local" });
+  const min = Number.isInteger(minutos) && minutos > 0 && minutos <= MAX_MINUTOS_SEM_USO ? minutos : 0;
   redirect(min ? `/login?motivo=inatividade&min=${min}` : "/login?motivo=inatividade");
 }
