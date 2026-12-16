@@ -1,4 +1,5 @@
 import { COR, FONTE, botao, escHtml, moldura, tituloDeSecao } from "@/lib/email-moldura";
+import { textoDaAusencia, type PeriodoDaEntrevista } from "@/lib/entrevistas";
 
 /**
  * Os e-mails da Entrevista de absenteísmo (LUIZ, 09/12/2026), montados a
@@ -23,6 +24,8 @@ export type EnvioDeEntrevista = {
   gestor: string | null;
   inicio: string;
   fim: string;
+  /** cada lançamento, quando a ausência veio em mais de um seguidos (16/12/2026) */
+  periodos?: PeriodoDaEntrevista[] | null;
   retorno: string;
   prazo: string;
 };
@@ -31,7 +34,7 @@ const br = (d: string) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
 
 export function montarEmailDaEntrevista(e: EnvioDeEntrevista, appUrl: string): { assunto: string; html: string; texto: string } {
   const quem = e.nome ?? "Colaborador";
-  const ausencia = e.inicio === e.fim ? br(e.inicio) : `${br(e.inicio)} a ${br(e.fim)}`;
+  const ausencia = textoDaAusencia(e, br);
   const urlPortal = `${appUrl}/absenteismos?aba=entrevistas`;
 
   const assunto = e.tipo === "nova"

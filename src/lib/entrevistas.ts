@@ -3,6 +3,23 @@
  * Absenteísmos > Entrevistas. O banco devolve só o que a pessoa alcança.
  */
 
+/** Um dos lançamentos de uma ausência que veio em mais de um, seguidos. */
+export type PeriodoDaEntrevista = { inicio: string; fim: string; tipo: string | null };
+
+/**
+ * A ausência em texto: "07/12 a 11/12" ou, quando veio em lançamentos
+ * seguidos (16/12/2026), "07/12 a 11/12 e 12/12 a 14/12". `fmt` formata a data.
+ */
+export function textoDaAusencia(
+  e: { inicio: string; fim: string; periodos?: PeriodoDaEntrevista[] | null },
+  fmt: (d: string) => string,
+): string {
+  const um = (i: string, f: string) => (i === f ? fmt(i) : `${fmt(i)} a ${fmt(f)}`);
+  const ps = e.periodos && e.periodos.length > 1 ? e.periodos : [{ inicio: e.inicio, fim: e.fim }];
+  const partes = ps.map((p) => um(p.inicio, p.fim));
+  return partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(", ")} e ${partes[partes.length - 1]}`;
+}
+
 export type EntrevistaRow = {
   id: string;
   lancamentoId: string;
@@ -13,9 +30,11 @@ export type EntrevistaRow = {
   unidadeId: string | null;
   unidade: string | null;
   tipo: string | null;
-  /** a ausência (AAAA-MM-DD) */
+  /** a ausência (AAAA-MM-DD); na que veio em lançamentos seguidos, do início do primeiro ao fim do último */
   inicio: string;
   fim: string;
+  /** cada lançamento, quando foram mais de um seguidos; nulo quando foi um só */
+  periodos?: PeriodoDaEntrevista[] | null;
   retorno: string;
   prazo: string;
   status: "pendente" | "realizada" | "dispensada";

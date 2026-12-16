@@ -12,7 +12,7 @@ import { Tabs } from "@/components/ui/Tabs";
 import { confirmDialog } from "@/components/ui/confirm";
 import { LinkDaPessoa } from "@/components/pessoas/LinkDaPessoa";
 import { desfazerEntrevista, dispensarEntrevista, listarEntrevistas, registrarEntrevista } from "@/lib/actions/entrevistas";
-import { indicadores, limitesDoMes, porGrupo, type EntrevistaRow, type ListaDeEntrevistas } from "@/lib/entrevistas";
+import { indicadores, limitesDoMes, porGrupo, textoDaAusencia, type EntrevistaRow, type ListaDeEntrevistas } from "@/lib/entrevistas";
 import { shortName } from "@/lib/format";
 
 const ddmm = (d: string | null) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "—");
@@ -165,7 +165,9 @@ export function EntrevistasDeAbsenteismo({
                   <td>{e.matricula ?? "—"}</td>
                   <td><LinkDaPessoa id={e.colaboradorId} title={e.nome ?? undefined}>{shortName(e.nome)}</LinkDaPessoa></td>
                   <td><span className="cell-trunc" title={e.tipo ?? undefined}>{e.tipo ?? "—"}</span></td>
-                  <td>{e.inicio === e.fim ? ddmm(e.inicio) : `${ddmm(e.inicio)} a ${ddmm(e.fim)}`}</td>
+                  <td title={e.periodos && e.periodos.length > 1 ? e.periodos.map((p) => `${textoDaAusencia(p, ddmm)}: ${p.tipo ?? "ausência"}`).join("\n") : undefined}>
+                    {textoDaAusencia(e, ddmm)}
+                  </td>
                   <td>{ddmm(e.retorno)}</td>
                   <td>{ddmm(e.prazo)}</td>
                   <td><span className="cell-trunc" title={e.gestor ?? undefined}>{e.souGestor ? "Você" : shortName(e.gestor)}</span></td>
@@ -348,8 +350,10 @@ function MarcarRealizada({ entrevista: e, hoje, link, onFechar, onFeito }: {
     >
       <div style={{ display: "flex", flexDirection: "column", gap: "0.7rem" }}>
         <p style={{ margin: 0, fontSize: "0.86rem" }}>
-          Confirme que a entrevista de absenteísmo foi feita no sistema da AMBEV. A ausência foi de{" "}
-          <strong>{ddmmaaaa(e.inicio)}</strong>{e.fim !== e.inicio && <> a <strong>{ddmmaaaa(e.fim)}</strong></>} ({e.tipo ?? "ausência"}).
+          Confirme que a entrevista de absenteísmo foi feita no sistema da AMBEV. A ausência foi{" "}
+          {e.inicio === e.fim && !(e.periodos && e.periodos.length > 1) ? "em" : "de"}{" "}
+          <strong>{textoDaAusencia(e, ddmmaaaa)}</strong> ({e.tipo ?? "ausência"})
+          {e.periodos && e.periodos.length > 1 ? `, lançada em ${e.periodos.length} partes seguidas. Uma entrevista só vale para a ausência inteira.` : "."}
         </p>
         {link && (
           <a href={link} target="_blank" rel="noopener noreferrer" style={{ fontSize: "0.84rem", color: "var(--mh-primary-500)", display: "inline-flex", alignItems: "center", gap: 4 }}>
