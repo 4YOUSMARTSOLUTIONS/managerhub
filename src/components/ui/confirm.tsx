@@ -23,7 +23,9 @@ export function confirmDialog(opts: ConfirmOpts): Promise<boolean> {
     document.body.appendChild(host);
     const root = createRoot(host);
 
+    let fechado = false;
     const close = (result: boolean) => {
+      fechado = true;
       resolve(result);
       // desmonta fora do ciclo de render
       setTimeout(() => {
@@ -45,7 +47,15 @@ export function confirmDialog(opts: ConfirmOpts): Promise<boolean> {
       close(result);
     };
 
-    root.render(<ConfirmOverlay opts={opts} onDone={dismiss} />);
+    // FORA da transição (17/12/2026). Chamado de dentro de um `start(async () =>
+    // ...)`, como no "Editar indicador" das metas individuais, o render desta
+    // raiz nova entrava na transição, e o React 19 só mostra o que está numa
+    // transição quando ela termina. Só que ela esperava justamente esta
+    // resposta: o diálogo nunca aparecia e o botão ficava em "Salvando…" para
+    // sempre. No setTimeout o render já não pertence à transição.
+    setTimeout(() => {
+      if (!fechado) root.render(<ConfirmOverlay opts={opts} onDone={dismiss} />);
+    }, 0);
   });
 }
 
