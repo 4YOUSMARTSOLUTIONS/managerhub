@@ -2689,6 +2689,7 @@ export type Database = {
       seg_cnh_importar: { Args: { p_tenant: string; p_linhas: Json; p_simular: boolean }; Returns: Json }
       seg_cnh_envio_registrar: { Args: { p_tenant: string; p_user: string; p_arquivo: string; p_arquivo_nome: string; p_lido: Json; p_status: string; p_motivo: string | null; p_numero: string | null; p_categoria: string | null; p_expedicao: string | null; p_vencimento: string | null }; Returns: string }
       seg_cnh_envios_para_conferir: { Args: { p_tenant: string }; Returns: Json }
+      seg_cnh_envio_confirmar: { Args: { p_envio: string; p_user: string; p_numero: string; p_categoria: string; p_expedicao: string; p_vencimento: string }; Returns: string[] }
       seg_cnh_envio_resolver: { Args: { p_envio: string; p_aplicar: boolean; p_numero: string | null; p_categoria: string | null; p_expedicao: string | null; p_vencimento: string | null; p_motivo: string | null }; Returns: undefined }
       seg_cnh_envio_arquivo: { Args: { p_envio: string }; Returns: string | null }
       seg_cnh_arquivo: { Args: { p_tenant: string; p_user: string }; Returns: string | null }

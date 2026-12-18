@@ -84,6 +84,18 @@ export function diasEntre(a: string, b: string): number {
 }
 
 /**
+ * A validade da CNH fecha com a emissão (18/12/2026): depois dela e no máximo
+ * 10 anos depois, que é o prazo máximo da lei, com folga de 60 dias. A mesma
+ * conta está em `seg_cnh_envio_confirmar`, no banco. Datas AAAA-MM-DD.
+ */
+export function validadeCoerente(emissao: string, validade: string): boolean {
+  if (validade <= emissao) return false;
+  const [y, m, d] = emissao.split("-").map(Number);
+  const limite = new Date(Date.UTC(y + 10, m - 1, d + 60)).toISOString().slice(0, 10);
+  return validade <= limite;
+}
+
+/**
  * O vencimento do toxicológico: 2 anos e 6 meses depois da coleta (CTB, art.
  * 148-A). É também o MÁXIMO que o banco aceita (`seg_toxicologico_gravar`), com a
  * mesma conta: o dia que não existe no mês de chegada vira o último dele (31/08

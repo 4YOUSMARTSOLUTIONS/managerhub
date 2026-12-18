@@ -5,7 +5,7 @@ import { actionContext, actionContextLeitura } from "./context";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { arquivoDoFormulario } from "@/lib/receber-arquivos";
 import { lerCnhNaOpenAI, MIMES_LEITURA_CNH } from "@/lib/cnh-ia";
-import { dataIso, diasEntre, numeroDaCnhValido, type CategoriaMinima } from "@/lib/seg-documentos";
+import { CATEGORIAS_CNH, dataIso, diasEntre, numeroDaCnh, numeroDaCnhValido, validadeCoerente, type CategoriaMinima } from "@/lib/seg-documentos";
 
 /**
  * CNH e toxicológico (LUIZ, 11/12/2026). Tudo pelas RPCs seg_* (as tabelas não
@@ -260,7 +260,14 @@ export type MinhaCnh = {
   exige_toxicologico: boolean;
   cnh: { numero: string | null; categoria: string | null; expedicao: string | null; vencimento: string | null; origem: string; atualizado_em: string; tem_arquivo?: boolean } | null;
   toxicologico: { data_exame: string | null; vencimento: string; origem: string; atualizado_em: string } | null;
-  ultimo_envio: { status: "aplicado" | "conferencia" | "recusado"; motivo: string | null; criado_em: string; resolvido_em: string | null } | null;
+  ultimo_envio: {
+    id: string;
+    /** "leitura": lida pela IA, esperando o colaborador conferir e confirmar */
+    status: "leitura" | "aplicado" | "conferencia" | "recusado";
+    motivo: string | null; criado_em: string; resolvido_em: string | null;
+    /** só na leitura que espera a confirmação (até 24 horas) */
+    lido?: LidoGuardado | null;
+  } | null;
 };
 
 export async function getMinhaCnh(): Promise<MinhaCnh | null> {
@@ -273,19 +280,36 @@ export async function getMinhaCnh(): Promise<MinhaCnh | null> {
   }
 }
 
+/** O que a tela mostra para o colaborador conferir (nulo = a IA não leu com certeza). */
+export type DadosParaConferir = {
+  nome: string | null;
+  numero: string | null;
+  categoria: string | null;
+  emissao: string | null;
+  validade: string | null;
+  incertos: string[];
+};
+
 export type ResultadoDoEnvio = {
-  status?: "aplicado" | "conferencia";
+  /** "leitura": confira e confirme; "conferencia": foi para a Segurança */
+  status?: "leitura" | "conferencia";
+  envioId?: string;
+  lido?: DadosParaConferir;
   /** o que mandou para a conferência, em linguagem de gente */
   motivos?: string[];
-  vencida?: boolean;
   error?: string;
 };
 
 /**
- * O colaborador manda o PDF da CNH digital (só PDF: foto não é aceita). A IA lê com três
- * leitores; entra sozinho só quando o CPF da CNH é o do cadastro, o número
- * fecha os dígitos verificadores e categoria e validade foram confirmadas. O
- * resto vai para a conferência da Segurança, com o arquivo.
+ * O colaborador manda o PDF da CNH digital (só PDF: foto não é aceita). A IA lê
+ * com três leitores e o resultado volta para ele CONFERIR e corrigir antes de
+ * gravar (LUIZ, 18/12/2026): a validade libera ou bloqueia a pessoa para
+ * dirigir e nunca pode ficar errada. Nada entra no cadastro aqui; quem grava é
+ * `confirmarMinhaCnh`.
+ *
+ * Vai para a conferência da Segurança, com o arquivo, só o que não dá para o
+ * colaborador resolver: a leitura que falhou de vez e o CPF que não deu para
+ * conferir contra o cadastro. CPF de outra pessoa é recusado.
  */
 export async function enviarMinhaCnh(fd: FormData): Promise<ResultadoDoEnvio> {
   try {
@@ -305,65 +329,95 @@ export async function enviarMinhaCnh(fd: FormData): Promise<ResultadoDoEnvio> {
       return { error: "O arquivo enviado não parece ser uma CNH. No app CNH do Brasil, exporte a sua CNH em PDF e envie aqui." };
     }
 
-    const [{ data: pessoal }, { data: minha }] = await Promise.all([
-      ctx.supabase.rpc("meu_perfil_pessoal").maybeSingle(),
-      ctx.supabase.rpc("seg_doc_minha", { p_tenant: ctx.tenantId }),
-    ]);
+    const { data: pessoal } = await ctx.supabase.rpc("meu_perfil_pessoal").maybeSingle();
     const cpfDoCadastro = (pessoal?.cpf ?? "").replace(/\D/g, "");
     if (lida?.cpf && cpfDoCadastro && lida.cpf !== cpfDoCadastro) {
       return { error: "O CPF desta CNH não é o seu. Envie a sua própria CNH." };
     }
-    const atual = (minha as unknown as MinhaCnh | null)?.cnh ?? null;
-    const hoje = (minha as unknown as MinhaCnh | null)?.hoje ?? new Date().toISOString().slice(0, 10);
 
     const motivos: string[] = [];
-    if (!lida) {
-      motivos.push("a leitura automática não funcionou agora");
-    } else {
-      if (!lida.cpf) motivos.push("o CPF não foi lido com certeza");
-      else if (!cpfDoCadastro) motivos.push("o seu cadastro está sem CPF para comparar");
-      if (!lida.numero || !numeroDaCnhValido(lida.numero)) motivos.push("o número de registro não foi confirmado");
-      if (!lida.categoria) motivos.push("a categoria não foi confirmada");
-      if (!lida.validade) motivos.push("a validade não foi confirmada");
-      // CNH antiga tem a validade ANOS antes; poucos dias de diferença é erro de
-      // digitação na planilha do DP (o caso do teste do LUIZ: 13/07 no documento,
-      // 17/07 na base), e aí vale o documento
-      if (lida.validade && atual?.vencimento && diasEntre(lida.validade, atual.vencimento) > 180) {
-        motivos.push("a validade é bem anterior à que já está cadastrada (CNH antiga?)");
-      }
-      if (lida.emissao && lida.validade && lida.emissao > lida.validade) motivos.push("a emissão está depois da validade");
-    }
-    const status: "aplicado" | "conferencia" = motivos.length > 0 ? "conferencia" : "aplicado";
+    if (!lida) motivos.push("a leitura automática não funcionou agora");
+    else if (!lida.cpf) motivos.push("o CPF não foi lido com certeza");
+    else if (!cpfDoCadastro) motivos.push("o seu cadastro está sem CPF para comparar");
+    const status: "leitura" | "conferencia" = motivos.length > 0 ? "conferencia" : "leitura";
 
-    // o arquivo fica guardado nos dois casos: na conferência a Segurança abre ele
+    // o arquivo fica guardado nos dois casos: a Segurança e o histórico abrem ele
     const ext = tipo === "application/pdf" ? "pdf" : tipo.split("/")[1] ?? "jpg";
     const caminho = `${ctx.tenantId}/${ctx.userId}/${crypto.randomUUID()}.${ext}`;
     const admin = createServiceClient();
     const { error: erroUpload } = await admin.storage.from(BUCKET).upload(caminho, new Uint8Array(bytes), { contentType: tipo });
     if (erroUpload) return { error: "Não foi possível guardar o arquivo. Tente de novo." };
 
+    // o número só vale se fechar os dígitos verificadores; senão o colaborador digita
+    const numero = lida?.numero && numeroDaCnhValido(lida.numero) ? lida.numero : null;
     const guardado: LidoGuardado | null = lida
       ? {
-          nome: lida.nome, numero: lida.numero, categoria: lida.categoria, validade: lida.validade, emissao: lida.emissao,
+          nome: lida.nome, numero, categoria: lida.categoria, validade: lida.validade, emissao: lida.emissao,
           cpf_confere: lida.cpf && cpfDoCadastro ? lida.cpf === cpfDoCadastro : null, incertos: lida.incertos,
         }
       : null;
-    const { error } = await admin.rpc("seg_cnh_envio_registrar", {
+    const { data: envioId, error } = await admin.rpc("seg_cnh_envio_registrar", {
       p_tenant: ctx.tenantId, p_user: ctx.userId, p_arquivo: caminho, p_arquivo_nome: arquivo.name.slice(0, 120),
       p_lido: guardado as unknown as never, p_status: status,
       p_motivo: motivos.length ? `Para conferir: ${motivos.join("; ")}.` : null,
-      p_numero: lida?.numero ?? null, p_categoria: lida?.categoria ?? null,
-      p_expedicao: lida?.emissao ?? null, p_vencimento: lida?.validade ?? null,
+      p_numero: null, p_categoria: null, p_expedicao: null, p_vencimento: null,
     });
     if (error) {
       await admin.storage.from(BUCKET).remove([caminho]);
       return { error: error.message };
     }
     revalidar();
+    if (status === "conferencia") return { status, motivos };
     return {
-      status, motivos,
-      vencida: status === "aplicado" && !!lida?.validade && diasEntre(hoje, lida.validade) < 0,
+      status, envioId: envioId as unknown as string,
+      lido: {
+        nome: guardado?.nome ?? null, numero, categoria: guardado?.categoria ?? null,
+        emissao: guardado?.emissao ?? null, validade: guardado?.validade ?? null, incertos: guardado?.incertos ?? [],
+      },
     };
+  } catch (e) {
+    return { error: mensagem(e) };
+  }
+}
+
+/**
+ * O colaborador conferiu, corrigiu se precisou e confirmou (18/12/2026). As
+ * regras são as mesmas no banco (`seg_cnh_envio_confirmar`); aqui elas voltam
+ * em português claro. O que ele mudou em relação à leitura o banco calcula e
+ * guarda no envio e no histórico, com o valor que a IA tinha lido.
+ */
+export async function confirmarMinhaCnh(input: {
+  envioId: string; numero: string; categoria: string; emissao: string; validade: string;
+}): Promise<{ ok?: true; vencida?: boolean; error?: string }> {
+  try {
+    const ctx = await actionContext();
+    const numero = numeroDaCnh(input.numero);
+    if (!numero || !numeroDaCnhValido(numero)) {
+      return { error: "O número de registro não confere. Confira os 11 dígitos do Nº REGISTRO na sua CNH." };
+    }
+    const categoria = (input.categoria ?? "").toUpperCase().trim();
+    if (!(CATEGORIAS_CNH as readonly string[]).includes(categoria)) return { error: "Escolha a categoria da sua CNH." };
+    const emissao = dataOuNulo(input.emissao);
+    const validade = dataOuNulo(input.validade);
+    if (!emissao) return { error: "Informe a data de emissão da sua CNH." };
+    if (!validade) return { error: "Informe a validade da sua CNH." };
+    const hoje = new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" });
+    if (emissao > hoje) return { error: "A data de emissão não pode ser depois de hoje. Confira na sua CNH." };
+    if (!validadeCoerente(emissao, validade)) {
+      return { error: validade <= emissao
+        ? "A validade precisa ser depois da data de emissão. Confira as duas datas na sua CNH."
+        : "A validade passa de 10 anos depois da emissão, o que não existe. Confira as duas datas na sua CNH." };
+    }
+
+    // o banco confere que o envio é desta pessoa e ainda espera a confirmação,
+    // e calcula ele mesmo o que foi corrigido em relação à leitura
+    const { error } = await createServiceClient().rpc("seg_cnh_envio_confirmar", {
+      p_envio: input.envioId, p_user: ctx.userId, p_numero: numero, p_categoria: categoria,
+      p_expedicao: emissao, p_vencimento: validade,
+    });
+    if (error) return { error: error.message };
+    revalidar();
+    return { ok: true, vencida: diasEntre(hoje, validade) < 0 };
   } catch (e) {
     return { error: mensagem(e) };
   }

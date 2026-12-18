@@ -1,5 +1,5 @@
 import { getPlatformOpenAI } from "@/lib/platform-integrations";
-import { CATEGORIAS_CNH, dataIso, numeroDaCnh } from "@/lib/seg-documentos";
+import { CATEGORIAS_CNH, dataIso, numeroDaCnh, validadeCoerente } from "@/lib/seg-documentos";
 import { pngDePixels } from "@/lib/png-simples";
 import { carregarPdfjs } from "@/lib/pdfjs-servidor";
 
@@ -168,7 +168,16 @@ export async function lerCnhNaOpenAI(arquivo: { bytes: ArrayBuffer; tipo: string
       : { type: "image_url", image_url: { url: `data:${tipo};base64,${base64}`, detail: "high" } }];
   }
 
-  const [a, ...outras] = await Promise.all([visionModel, ...conferentes(visionModel)].map((m) => lerCom(m, apiKey, documento)));
+  // Os três leem em paralelo; quem falhar tenta de novo uma vez (18/12/2026:
+  // a falha "A IA não devolveu uma leitura válida" costuma ser passageira).
+  const modelos = [visionModel, ...conferentes(visionModel)];
+  const resultados = await Promise.all(modelos.map((m) => lerCom(m, apiKey, documento)));
+  await Promise.all(resultados.map(async (r, i) => {
+    if (r.lido) return;
+    console.error("[cnh-ia] leitura falhou, tentando de novo:", modelos[i], r.error);
+    resultados[i] = await lerCom(modelos[i], apiKey, documento);
+  }));
+  const [a, ...outras] = resultados;
   if (!a.lido) return { error: a.error ?? "A leitura falhou." };
   for (const o of outras) if (!o.lido) console.error("[cnh-ia] conferência falhou:", o.error);
   const leituras = [a.lido, ...outras.flatMap((o) => (o.lido ? [o.lido] : []))];
@@ -182,7 +191,9 @@ export async function lerCnhNaOpenAI(arquivo: { bytes: ArrayBuffer; tipo: string
     const iguais = viram === campos.length && Boolean(principal)
       && campos.every((c) => normalizar(c.valor!) === normalizar(principal!));
     const altas = campos.filter((c) => c.alta).length;
-    const confirmado = iguais && !campos.some((c) => c.baixa) && altas >= (campos.length >= 3 ? 2 : campos.length);
+    // OS TRÊS precisam ter lido (18/12/2026). Antes a conta era feita com quem
+    // respondeu, e com dois leitores fora do ar a leitura de um só entrava.
+    const confirmado = campos.length >= 3 && iguais && !campos.some((c) => c.baixa) && altas >= 2;
     if (confirmado) return principal;
     if (viram >= 2) incertos.push(rotulo);
     return null;
@@ -193,8 +204,17 @@ export async function lerCnhNaOpenAI(arquivo: { bytes: ArrayBuffer; tipo: string
   const cpf = certo("cpf", "CPF", digitos);
   const numero = certo("numero_registro", "Número de registro", digitos);
   const categoria = certo("categoria", "Categoria", (v) => v.toUpperCase().replace(/[^A-E]/g, ""))?.toUpperCase().replace(/[^A-E]/g, "") ?? null;
-  const validade = certo("validade", "Validade");
-  const emissao = certo("emissao", "Emissão");
+  let validade = dataIso(certo("validade", "Validade"));
+  let emissao = dataIso(certo("emissao", "Emissão"));
+  // Datas que não fecham entre si não são aproveitadas: o colaborador preenche
+  // olhando a CNH. A validade é no máximo 10 anos depois da emissão (lei), com
+  // folga de 60 dias, e a emissão não pode ser no futuro.
+  const hojeIso = new Date().toISOString().slice(0, 10);
+  if (emissao && emissao > hojeIso) { emissao = null; incertos.push("Emissão"); }
+  if (emissao && validade && !validadeCoerente(emissao, validade)) {
+    validade = null;
+    incertos.push("Validade");
+  }
 
   return {
     data: {
@@ -203,9 +223,9 @@ export async function lerCnhNaOpenAI(arquivo: { bytes: ArrayBuffer; tipo: string
       cpf: cpf ? digitos(cpf) : null,
       numero: numeroDaCnh(numero),
       categoria: categoria && (CATEGORIAS_CNH as readonly string[]).includes(categoria) ? categoria : null,
-      validade: dataIso(validade),
-      emissao: dataIso(emissao),
-      incertos,
+      validade,
+      emissao,
+      incertos: [...new Set(incertos)],
     },
   };
 }
