@@ -32,6 +32,7 @@ export function RegisterDialog({
   startedAt,
   endedAt,
   pendente = false,
+  reaberto = false,
   draft,
   onDraftChange,
   pilares,
@@ -53,6 +54,8 @@ export function RegisterDialog({
   endedAt?: string | null;
   /** o sistema já encerrou a reunião: aqui só se conclui o registro */
   pendente?: boolean;
+  /** encerrada pelo sistema e reaberta para completar o registro (18/12/2026) */
+  reaberto?: boolean;
   draft?: OccurrenceDraft | null;
   onDraftChange?: (draft: OccurrenceDraft) => void;
   pilares: Opt[];
@@ -428,7 +431,9 @@ export function RegisterDialog({
           {encerrada ? (
             <div role="status" style={{ fontSize: "0.85rem", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", borderRadius: 8, padding: "0.6rem 0.8rem" }}>
               <strong>O sistema encerrou esta reunião{pendente && endedAt ? ` às ${formatTime(endedAt)}` : ""}.</strong>{" "}
-              O registro foi gravado com o que estava preenchido, mas as ações da lista não puderam ser criadas (falta responsável, prazo ou solicitante). Corrija-as e clique em Concluir registro.
+              {reaberto
+                ? "Você está completando o registro: inclua as anotações, as decisões e as ações, confira a presença e clique em Concluir registro. O horário e a duração da reunião ficam como foram gravados."
+                : "O registro foi gravado com o que estava preenchido, mas as ações da lista não puderam ser criadas (falta responsável, prazo ou solicitante). Corrija-as e clique em Concluir registro."}
             </div>
           ) : quaseEncerrando && startedAt && (
             <div role="status" style={{ fontSize: "0.85rem", background: "var(--mh-warning-soft)", borderLeft: "3px solid var(--mh-warning)", borderRadius: 8, padding: "0.6rem 0.8rem" }}>

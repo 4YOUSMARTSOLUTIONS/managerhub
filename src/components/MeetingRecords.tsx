@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { confirmDialog } from "@/components/ui/confirm";
 import { PERIODICITY } from "@/lib/constants";
 import { formatDate, formatTime, formatDateTime, formatDuration } from "@/lib/format";
-import { toggleSeries, deleteSeries, deleteOccurrence, startOccurrence, anticipateOccurrence, cancelOccurrence, loadMoreOccurrences, type OccurrenceDraft } from "@/lib/actions/meeting-records";
+import { toggleSeries, deleteSeries, deleteOccurrence, startOccurrence, anticipateOccurrence, cancelOccurrence, loadMoreOccurrences, reabrirRegistro, type OccurrenceDraft } from "@/lib/actions/meeting-records";
 import { OCC_PAGE_SIZE } from "@/lib/constants";
 import { horarioDoEncerramento } from "@/lib/reuniao-encerramento";
 import { getActionFormOptions, type ActionFormOptions } from "@/lib/actions/actions";
@@ -41,6 +41,8 @@ export type OccurrenceRow = {
   autoFinished: boolean;
   /** o sistema encerrou e falta concluir o registro (as ações só nascem aí) */
   registroPendente: boolean;
+  /** encerrada pelo sistema e reaberta para completar o registro (18/12/2026) */
+  reabertoEm: string | null;
   meetingLink: string | null;
   startedAt: string | null;
   endedAt: string | null;
@@ -269,6 +271,30 @@ export function MeetingRecords({
   const openCreate = () => { setEditing(undefined); setSeriesOpen(true); };
   const openEdit = (s: SeriesRow) => { setEditing(s); setSeriesOpen(true); };
   const openFinish = (o: OccurrenceRow) => { setFinishOcc(o); setFinishOpen(true); };
+
+  /**
+   * Completar o registro de uma reunião encerrada pelo sistema (LUIZ, 18/12/2026):
+   * até 48 horas depois, por quem registrou, o dono, o proprietário ou o
+   * administrador (o banco confere de novo em `reuniao_reabrir_registro`).
+   */
+  // a hora de quando a tela abriu basta para o prazo da tela; quem confere de verdade é o banco
+  const [abertaEm] = useState(() => Date.now());
+  const podeCompletar = (o: OccurrenceRow) => {
+    const s = seriesById.get(o.seriesId);
+    if (!s || o.status !== "finished" || !o.autoFinished || o.registroPendente || !o.endedAt) return false;
+    if (abertaEm - Date.parse(o.endedAt) > 48 * 3_600_000) return false;
+    const quem = o.registeredById === currentUserId || s.ownerUserId === currentUserId || role === "owner" || role === "admin";
+    return quem && canOperateSeries(s);
+  };
+  const [completando, iniciarCompletar] = useTransition();
+  const completar = (o: OccurrenceRow) => iniciarCompletar(async () => {
+    const r = await reabrirRegistro(o.id);
+    if (r.error || !r.draft) { toast.error(r.error ?? "Não foi possível abrir o registro."); return; }
+    const aberto: OccurrenceRow = { ...o, registroPendente: true, reabertoEm: new Date().toISOString(), draft: r.draft };
+    setOcc((cur) => cur.map((x) => (x.id === o.id ? aberto : x)));
+    setDetailOcc(null);
+    openFinish(aberto);
+  });
   const [confirmStart, setConfirmStart] = useState<SeriesRow | null>(null);
   // quando true, o início é antes da data agendada → fluxo de antecipação (pede a próxima reunião)
   const [anticipating, setAnticipating] = useState(false);
@@ -617,6 +643,12 @@ export function MeetingRecords({
                     {porConcluir.includes(o) && (
                       <button type="button" className="btn btn-primary btn-sm" onClick={() => openFinish(o)}>Concluir registro</button>
                     )}
+                    {podeCompletar(o) && (
+                      <button type="button" className="btn btn-ghost btn-sm" disabled={completando} onClick={() => completar(o)}
+                        title="A reunião foi encerrada pelo sistema: inclua anotações, decisões e ações em até 48 horas">
+                        Completar registro
+                      </button>
+                    )}
                     <button type="button" className="icon-btn" title="Ver detalhes" onClick={() => setDetailOcc(o)}><Ico d={ICON.eye} /></button>
                     {o.recordingsCount > 0 && (
                       <button type="button" className="icon-btn" title={`Gravações (${o.recordingsCount})`} onClick={() => setViewerOcc(o)}>🎙</button>
@@ -734,6 +766,7 @@ export function MeetingRecords({
         startedAt={finishOcc?.startedAt ?? null}
         endedAt={finishOcc?.endedAt ?? null}
         pendente={finishOcc?.registroPendente ?? false}
+        reaberto={!!finishOcc?.reabertoEm}
         draft={finishOcc ? (drafts[finishOcc.id] ?? finishOcc.draft) : null}
         onDraftChange={(d) => { if (finishOcc) setDrafts((p) => ({ ...p, [finishOcc.id]: d })); }}
         pilares={taxonomia?.pilares ?? []}
@@ -747,7 +780,12 @@ export function MeetingRecords({
         aiEnabled={aiEnabled}
       />
       {detailOcc && (
-        <MeetingOccurrenceDetail occurrenceId={detailOcc.id} onClose={() => setDetailOcc(null)} />
+        <MeetingOccurrenceDetail
+          occurrenceId={detailOcc.id}
+          onClose={() => setDetailOcc(null)}
+          onCompletar={podeCompletar(detailOcc) ? () => completar(detailOcc) : undefined}
+          completando={completando}
+        />
       )}
       {viewSeries && (
         <SeriesViewDialog

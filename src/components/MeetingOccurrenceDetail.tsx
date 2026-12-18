@@ -55,7 +55,13 @@ function TextBlock({ value }: { value: string | null }) {
   );
 }
 
-export function MeetingOccurrenceDetail({ occurrenceId, onClose }: { occurrenceId: string; onClose: () => void }) {
+export function MeetingOccurrenceDetail({ occurrenceId, onClose, onCompletar, completando = false }: {
+  occurrenceId: string;
+  onClose: () => void;
+  /** encerrada pelo sistema, dentro de 48 horas, e quem vê pode completar (18/12/2026) */
+  onCompletar?: () => void;
+  completando?: boolean;
+}) {
   const [detail, setDetail] = useState<OccurrenceDetail | null>(null);
   const [recordings, setRecordings] = useState<RecordingRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -126,6 +132,12 @@ export function MeetingOccurrenceDetail({ occurrenceId, onClose }: { occurrenceI
                 <p className="soft" style={{ fontSize: "0.8rem", margin: 0 }}>
                   O sistema encerrou esta reunião porque ela passou de 3 vezes o tempo previsto.
                   {detail.registroPendente && " Para concluir o registro e criar as ações anotadas, use Concluir registro na lista de registros."}
+                  {!detail.registroPendente && onCompletar && " Até 48 horas depois do encerramento, dá para completar o registro com as anotações, as decisões e as ações."}
+                </p>
+              )}
+              {detail.completadoEm && !detail.registroPendente && (
+                <p className="soft" style={{ fontSize: "0.8rem", margin: 0 }}>
+                  Registro completado depois{detail.completadoPor ? ` por ${detail.completadoPor}` : ""}, em {formatDateTime(detail.completadoEm)}.
                 </p>
               )}
 
@@ -213,8 +225,13 @@ export function MeetingOccurrenceDetail({ occurrenceId, onClose }: { occurrenceI
           )}
         </div>
 
-        <div style={{ display: "flex", justifyContent: "flex-end", padding: "1rem 1.25rem", borderTop: "1px solid var(--border)" }}>
+        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.6rem", padding: "1rem 1.25rem", borderTop: "1px solid var(--border)" }}>
           <button type="button" className="btn btn-ghost" onClick={onClose}>Fechar</button>
+          {onCompletar && detail && !detail.registroPendente && (
+            <button type="button" className="btn btn-primary" onClick={onCompletar} disabled={completando}>
+              {completando ? "Abrindo…" : "Completar registro"}
+            </button>
+          )}
         </div>
       </div>
     </div>

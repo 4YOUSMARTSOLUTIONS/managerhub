@@ -65,7 +65,7 @@ export async function loadMoreOccurrences(offset: number): Promise<OccurrenceRow
 
   let q = supabase
     .from("meeting_occurrences")
-    .select("id, series_id, occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, meeting_link, draft, registered_by, meeting_series(name), registrant:profiles!registered_by(full_name)")
+    .select("id, series_id, occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, registro_reaberto_em, meeting_link, draft, registered_by, meeting_series(name), registrant:profiles!registered_by(full_name)")
     .eq("tenant_id", tenantId)
     .is("deleted_at", null)
     .order("started_at", { ascending: false, nullsFirst: false })
@@ -102,6 +102,7 @@ export async function loadMoreOccurrences(offset: number): Promise<OccurrenceRow
       status: o.status,
       autoFinished: o.auto_finished ?? false,
       registroPendente: o.registro_pendente,
+      reabertoEm: o.registro_reaberto_em ?? null,
       meetingLink: o.meeting_link ?? null,
       startedAt: o.started_at,
       endedAt: o.ended_at,
@@ -138,6 +139,9 @@ export type OccurrenceDetail = {
   durationSeconds: number | null;
   autoFinished: boolean;
   registroPendente: boolean;
+  /** encerrada pelo sistema e completada depois (18/12/2026): quem reabriu e quando */
+  completadoPor: string | null;
+  completadoEm: string | null;
   /** as salas usadas, com a unidade no nome */
   salas: string[];
   meetingLink: string | null;
@@ -157,7 +161,7 @@ export async function getOccurrenceDetail(occurrenceId: string): Promise<Occurre
 
     const { data: occ } = await supabase
       .from("meeting_occurrences")
-      .select("occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, meeting_link, notes, decisions, transcript, registered_by, tenant_id, room_ids, meeting_series(name)")
+      .select("occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, registro_reaberto_por, registro_reaberto_em, meeting_link, notes, decisions, transcript, registered_by, tenant_id, room_ids, meeting_series(name)")
       .eq("id", occurrenceId)
       .maybeSingle();
     if (!occ) return null;
@@ -189,6 +193,7 @@ export async function getOccurrenceDetail(occurrenceId: string): Promise<Occurre
     for (const a of acts ?? []) if (a.requester_id) uids.add(a.requester_id);
     for (const a of asg ?? []) uids.add(a.user_id);
     if (occ.registered_by) uids.add(occ.registered_by);
+    if (occ.registro_reaberto_por) uids.add(occ.registro_reaberto_por);
     const { data: profs } = uids.size
       ? await supabase.from("profiles").select("id, full_name").in("id", [...uids])
       : { data: [] as { id: string; full_name: string | null }[] };
@@ -216,6 +221,8 @@ export async function getOccurrenceDetail(occurrenceId: string): Promise<Occurre
       durationSeconds: occ.duration_seconds,
       autoFinished: occ.auto_finished ?? false,
       registroPendente: occ.registro_pendente,
+      completadoPor: occ.registro_reaberto_por ? (nameById.get(occ.registro_reaberto_por) ?? null) : null,
+      completadoEm: occ.registro_reaberto_em ?? null,
       salas: occ.room_ids.map((id) => nomeDaSala.get(id)).filter((n): n is string => !!n),
       meetingLink: occ.meeting_link,
       registeredByName: occ.registered_by ? (nameById.get(occ.registered_by) ?? null) : null,
@@ -821,6 +828,26 @@ export async function saveOccurrenceDraft(
     const { data, error } = await supabase.rpc("reuniao_salvar_rascunho", { p_id: occurrenceId, p_draft: draft });
     if (error) return { error: error.message };
     return { ok: true, encerrada: data === "pendente" };
+  } catch (e) {
+    return { error: (e as Error).message };
+  }
+}
+
+/**
+ * Completar o registro de uma reunião encerrada pelo sistema (LUIZ, 18/12/2026):
+ * devolve o registro ao estado "por concluir", com o que já estava gravado no
+ * rascunho, para a tela de concluir. As regras (encerrada pelo sistema, até 48
+ * horas, quem registrou, o dono, o proprietário ou o administrador) ficam no
+ * banco, em `reuniao_reabrir_registro`.
+ */
+export async function reabrirRegistro(occurrenceId: string): Promise<{ draft?: OccurrenceDraft; error?: string }> {
+  try {
+    const { supabase } = await actionContext();
+    if (!occurrenceId) return { error: "Registro inválido." };
+    const { data, error } = await supabase.rpc("reuniao_reabrir_registro", { p_id: occurrenceId });
+    if (error) return { error: error.message };
+    revalidatePath(RP);
+    return { draft: data as unknown as OccurrenceDraft };
   } catch (e) {
     return { error: (e as Error).message };
   }

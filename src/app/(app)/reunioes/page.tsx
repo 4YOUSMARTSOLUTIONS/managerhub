@@ -45,7 +45,7 @@ export default async function MeetingRecordsPage() {
     supabase.from("rooms").select("id, name, unit_id, is_active").eq("tenant_id", tenant.id).order("name"),
     supabase
       .from("meeting_occurrences")
-      .select("id, series_id, occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, meeting_link, draft, registered_by, meeting_series(name), registrant:profiles!registered_by(full_name)")
+      .select("id, series_id, occurred_on, status, started_at, ended_at, duration_seconds, auto_finished, registro_pendente, registro_reaberto_em, meeting_link, draft, registered_by, meeting_series(name), registrant:profiles!registered_by(full_name)")
       .eq("tenant_id", tenant.id)
       .is("deleted_at", null)
       .order("started_at", { ascending: false, nullsFirst: false })
@@ -190,6 +190,7 @@ export default async function MeetingRecordsPage() {
       status: o.status,
       autoFinished: o.auto_finished ?? false,
       registroPendente: o.registro_pendente,
+      reabertoEm: o.registro_reaberto_em ?? null,
       meetingLink: o.meeting_link ?? null,
       startedAt: o.started_at,
       endedAt: o.ended_at,
